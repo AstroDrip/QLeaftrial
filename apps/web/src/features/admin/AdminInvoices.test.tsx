@@ -60,9 +60,19 @@ describe("admin invoices", () => {
     expect(within(invoice).getByText("Commercial Registration: CR-123")).toBeInTheDocument();
     expect(within(invoice).getByText("Customer a")).toBeInTheDocument();
     expect(within(invoice).getByText("Areca Palm")).toBeInTheDocument();
-    // 2 x 100 QAR: the line, the subtotal and the total. There is no delivery line.
-    expect(within(invoice).getAllByText("200 QAR")).toHaveLength(2);
+    // 2 x 100 QAR: the line amount (currency named once, in the column heading) and the total in the dark bar.
+    // Without a delivery line there is no subtotal either: it would only repeat the total.
+    expect(within(invoice).getByRole("columnheader", { name: "Amount (QAR)" })).toBeInTheDocument();
+    expect(within(invoice).getByRole("cell", { name: "200" })).toBeInTheDocument();
+    expect(invoice.querySelector(".invoice__item-meta")).toHaveTextContent("100 each");
+    expect(invoice.querySelector(".invoice__grand dd")).toHaveTextContent("200 QAR");
+    expect(invoice.querySelector(".invoice__payment")).toHaveTextContent(/^Cash on delivery$/);
+    expect(within(invoice).queryByText(/Payment pending|Paid/)).not.toBeInTheDocument();
     expect(within(invoice).queryByText("Delivery")).not.toBeInTheDocument();
+    expect(within(invoice).queryByText("Subtotal")).not.toBeInTheDocument();
+    // The customer comes first, before the items.
+    const customer = invoice.querySelector(".invoice__customer")!;
+    expect(customer.compareDocumentPosition(invoice.querySelector(".invoice__lines")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Print / save as PDF" }));
     expect(print).toHaveBeenCalledOnce();
@@ -78,8 +88,10 @@ describe("admin invoices", () => {
     );
 
     const invoice = await screen.findByTestId("invoice");
-    expect(within(invoice).getByText("Date and time (Qatar)")).toBeInTheDocument();
-    expect(within(invoice).getByText(/^29 October 2026.*12:30\s?am$/i)).toBeInTheDocument();
+    expect(within(invoice).getByText("Date")).toBeInTheDocument();
+    expect(within(invoice).getByText("29 October 2026")).toBeInTheDocument();
+    expect(within(invoice).getByText("Time (Qatar)")).toBeInTheDocument();
+    expect(within(invoice).getByText(/^12:30\s?am$/i)).toBeInTheDocument();
   });
 
   it("refuses to show an invoice for a declined order or an unknown id", async () => {

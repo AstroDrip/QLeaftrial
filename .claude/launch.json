@@ -4,14 +4,73 @@
     {
       "name": "qleaves-dev",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["cross-env", "PORT=3000", "NODE_USE_SYSTEM_CA=1", "npm", "run", "dev"],
+      "runtimeArgs": [
+        "cross-env",
+        "PORT=3000",
+        "NODE_USE_SYSTEM_CA=1",
+        "npm",
+        "run",
+        "dev"
+      ],
       "port": 5173
     },
     {
       "name": "qleaves-web-build-preview",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["vite", "preview", "--port", "4173", "--strictPort", "--config", "apps/web/vite.config.ts", "apps/web"],
+      "runtimeArgs": [
+        "vite",
+        "preview",
+        "--port",
+        "4173",
+        "--strictPort",
+        "--config",
+        "apps/web/vite.config.ts",
+        "apps/web"
+      ],
       "port": 4173
+    },
+    {
+      "name": "qleaves-dev-worktree",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "cross-env",
+        "PORT=3000",
+        "NODE_USE_SYSTEM_CA=1",
+        "npm",
+        "--prefix",
+        "C:\\Users\\HP\\Desktop\\qleaves\\.worktrees\\product-experience",
+        "run",
+        "dev"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "qleaves-build-preview-worktree",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "preview",
+        "--port",
+        "4173",
+        "--strictPort",
+        "--config",
+        "C:\\Users\\HP\\Desktop\\qleaves\\.worktrees\\product-experience\\apps\\web\\vite.config.ts",
+        "C:\\Users\\HP\\Desktop\\qleaves\\.worktrees\\product-experience\\apps\\web"
+      ],
+      "port": 4173
+    },
+    {
+      "name": "qleaves-e2e-dev",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "cross-env",
+        "NODE_USE_SYSTEM_CA=1",
+        "QLEAVES_API_PROXY=http://127.0.0.1:3100",
+        "concurrently",
+        "cd apps/api && npx tsx scripts/e2e-server.ts",
+        "npm run dev -w @qleaves/web"
+      ],
+      "port": 5173
     }
   ]
 }

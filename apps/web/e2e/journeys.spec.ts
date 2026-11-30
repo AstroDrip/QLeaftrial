@@ -269,7 +269,29 @@ test.describe("admin", () => {
     await expect(page.locator(".admin-pager__count")).toHaveText(/^26–\d+ of \d+$/);
   });
 
-  test.skip("22. invoice print layout matches the owner's reference", () => {
-    // Waits for the invoice reference the owner will supply (stage 8). Nothing to compare against yet.
+  test("22. invoice: the reference layout in English and Arabic, no overlaps, one printed A4 page", async ({ page }) => {
+    const order = (await (await page.request.get("/api/v1/admin/orders?page=1&tab=PENDING")).json()).items[0] as { id: string; orderNumber: string; invoiceToken: string; customerName: string };
+    for (const language of ["en", "ar"] as const) {
+      await page.addInitScript((value) => { try { localStorage.setItem("qleaves-language", value); } catch { /* private mode */ } }, language);
+      await page.goto(`/invoice/${order.orderNumber}?token=${order.invoiceToken}`);
+      const invoice = page.getByTestId("invoice");
+      await expect(invoice).toHaveAttribute("dir", language === "ar" ? "rtl" : "ltr");
+      // Band (logo, pattern), sheet (customer and facts, items, dark total bar with payment, footer), pattern base.
+      for (const part of [".invoice__band .invoice__logo", ".invoice__motif", ".invoice__customer", ".invoice__facts", ".invoice__lines tbody tr", ".invoice__grand", ".invoice__payment", ".invoice__foot", ".invoice__base"]) {
+        await expect(invoice.locator(part).first()).toBeVisible();
+      }
+      await expect(invoice).toContainText(order.customerName);
+      await expect(invoice.locator(".invoice__grand dd")).toHaveText(/^\d+ QAR$/);
+      await expect(invoice.locator(".invoice__customer")).toContainText(order.customerName);
+      expect(await audit(page)).toEqual({ overlaps: [], overflow: 0 });
+    }
+    await page.emulateMedia({ media: "print" });
+    const pdf = await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true });
+    expect(pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g)).toHaveLength(1);
+    await page.emulateMedia({ media: "screen" });
+    // The admin copy is the same sheet beside the admin menu.
+    await page.goto(`/admin/invoices/${order.id}`);
+    await expect(page.getByTestId("invoice").locator(".invoice__grand")).toBeVisible();
+    expect(await audit(page)).toEqual({ overlaps: [], overflow: 0 });
   });
 });

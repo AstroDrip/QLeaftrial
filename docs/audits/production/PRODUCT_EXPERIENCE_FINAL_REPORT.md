@@ -14,7 +14,7 @@ Written 2026-11-18. Branch `feature/product-experience` (worktree `.worktrees/pr
 | 5. Outdoor and large | Height, size note, pot, handling note; Where and Height filters; height on cards | `ac63181` |
 | 6. Homepage variety | Per-session, daily-renewed shelves and opening photos; no product twice | `a48f627` |
 | 7. Copy and catalogue | About wording, link-preview title, 0 QAR draft rule, Sparkle Plante photo report | `4a7fd75`, `42b72f2` |
-| 8. Invoice | Waiting for the owner's reference (journey 22 skipped until then) | none |
+| 8. Invoice | Phone-first layout after the owner's reference (2026-11-22): moss band with logo, contact and the site's gold leaf pattern, white sheet with date, order, items, totals, billed to and payment, legal numbers, pattern base; EN/AR; one A4 page in print | see git log |
 | 9. Admin speed, security, backups | Paged admin lists with search and sort, same-site check on admin changes, list indexes, backup and restore drill, owner checklist | `1445ed3` |
 | Owner request 2026-11-18 | Every 99 QAR product to 0 QAR, still published; customers see "Price coming soon", cannot order; migrations renamed to apply in order | `a335fee` |
 | 10. Final QA | Browser journeys on a safe test API, flaky Sheets test fixed, sweep, measurements, this report | `549fc29` and the commit with this file |
@@ -47,7 +47,7 @@ Written 2026-11-18. Branch `feature/product-experience` (worktree `.worktrees/pr
 | 19 | Public invoice only with its signed link | `journeys.spec.ts` |
 | 20 | Admin edits price and stock and replaces a photo (real upload); the shop shows them | `journeys.spec.ts` |
 | 21 | Admin products and orders in pages | `journeys.spec.ts` |
-| 22 | Invoice print against the owner's reference | skipped until the reference arrives |
+| 22 | Invoice layout in EN/AR, no overlaps, one printed A4 page, admin copy | `journeys.spec.ts` |
 
 The journeys run against `apps/api/scripts/e2e-server.ts`: its own throwaway SQLite database, never
 `apps/api/.env`, a fake email key whose requests never leave the computer, an in-memory stand-in for photo storage.
@@ -69,7 +69,6 @@ The journeys run against `apps/api/scripts/e2e-server.ts`: its own throwaway SQL
    push the branch right away: today's live code would show those plants as "0 QAR".
 2. The checklist in `docs/deployment/stage-9-owner-checklist.md`: Vercel variables, daily job, `pg_cron`, backup drill,
    CSP report check.
-3. Stage 8 when the invoice reference is ready.
 
 ## Known limits, stated plainly
 

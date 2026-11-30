@@ -1,56 +1,123 @@
-/* The invoice is always a light "paper" sheet, on screen and in print, so it reads the same as a PDF. */
 /* Customers see the same sheet outside the admin shell, so the spacing scale it uses is defined here too. */
 .invoice-public { --a-1: 4px; --a-2: 8px; --a-3: 12px; --a-4: 16px; --a-5: 24px; --a-6: 32px; --admin-radius: 10px; display: grid; gap: var(--a-4); }
 @media print {
   body:has(.invoice-public) .site-header, body:has(.invoice-public) .site-footer, body:has(.invoice-public) .floating-cart { display: none !important; }
   .invoice-public .invoice-toolbar { display: none; }
+  /* One A4 page: no skip link, no screen-height minimums or page padding that push a blank second page. */
+  body:has(.invoice-public) .skip-link, .admin-shell:has(.invoice) .skip-link { display: none !important; }
+  body:has(.invoice), body:has(.invoice) #root, body:has(.invoice) main, .admin-shell:has(.invoice) { min-height: 0 !important; }
+  .invoice-public { padding: 0 !important; margin: 0 !important; }
 }
-.invoice-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--a-3); }
+.invoice-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--a-3); width: 100%; max-width: 640px; margin-inline: auto; }
+
+/* The invoice: a compact, phone-first sheet in the site's colours. A short moss band (logo, contact, the site's gold
+   leaf line pattern in its own cell), a white sheet resting on the band with the customer first, then the items and a
+   dark total bar, and a gold-pattern base. Same on screen and in print. Every block has its own box, so the
+   decoration never lies under text. Layout follows the invoice's own width (container units and auto-fit grids),
+   so it fits beside the admin menu and on a phone. */
 .invoice {
   --inv-ink: #161f18;
-  --inv-muted: #5b655d;
-  --inv-line: #d9d6c4;
+  --inv-muted: #4f5a51;
+  --inv-soft: #6b7268;
+  --inv-line: #e4dfc0;
+  --inv-band: #28382b;
+  --inv-moss: #3f5b43;
+  --inv-gold: #e2b574;
+  --inv-on-band: #f6f1d6;
+  --inv-on-band-muted: rgba(246, 241, 214, .8);
+  --inv-pad: clamp(16px, 5cqi, 32px);
+  --inv-tuck: 24px;
+  container-type: inline-size;
   display: grid;
-  gap: var(--a-5);
   width: 100%;
-  max-width: 820px;
+  max-width: 640px;
   margin-inline: auto;
-  padding: clamp(var(--a-4), 5vw, 48px);
-  background: #fff;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #fffdec;
   color: var(--inv-ink);
-  border-radius: var(--admin-radius);
   font-size: .9rem;
   line-height: 1.5;
+  box-shadow: 0 18px 40px -24px rgba(22, 31, 24, .35);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 .invoice p, .invoice h1, .invoice h2 { margin: 0; }
-.invoice__muted { color: var(--inv-muted); font-size: .85rem; }
-.invoice__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--a-5); padding-bottom: var(--a-4); border-bottom: 2px solid var(--inv-ink); }
-.invoice__logo { display: block; width: 150px; height: auto; }
-.invoice__title { text-align: end; }
-.invoice__title h1 { font-family: var(--sans); font-size: 1.1rem; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; }
-html[lang="ar"] .invoice__title h1 { letter-spacing: 0; }
-.invoice dl { display: grid; gap: var(--a-1); margin: 0; }
-.invoice dl > div { display: flex; justify-content: space-between; gap: var(--a-4); }
-.invoice dt { color: var(--inv-muted); }
-.invoice dd { margin: 0; font-variant-numeric: tabular-nums; }
-.invoice__title dl { margin-top: var(--a-2); }
-.invoice__parties { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--a-5); }
-.invoice__parties h2 { margin-bottom: var(--a-1); color: var(--inv-muted); font-family: var(--sans); font-size: .7rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-html[lang="ar"] .invoice__parties h2 { letter-spacing: 0; }
-.invoice__start { text-align: start; }
-.invoice__status { display: inline-block; justify-self: start; margin-top: var(--a-1); padding: 2px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
-.invoice__status--paid { background: #dcefe0; color: #1d5a31; }
-.invoice__status--pending { background: #fbeccb; color: #6b4a06; }
-.invoice__status--failed { background: #f6d6d1; color: #7c2419; }
-.invoice__lines { width: 100%; border-collapse: collapse; }
-.invoice__lines th { padding: var(--a-2) var(--a-2); border-bottom: 1px solid var(--inv-ink); color: var(--inv-muted); font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-align: start; text-transform: uppercase; }
-.invoice__lines td { padding: var(--a-3) var(--a-2); border-bottom: 1px solid var(--inv-line); font-variant-numeric: tabular-nums; vertical-align: top; }
-.invoice__lines th:nth-child(n + 3), .invoice__lines td:nth-child(n + 3) { text-align: end; }
-.invoice .invoice__totals { width: min(100%, 320px); margin-inline-start: auto; }
-.invoice__totals > div { padding: var(--a-1) 0; }
-.invoice__grand { margin-top: var(--a-2); padding-top: var(--a-3) !important; border-top: 2px solid var(--inv-ink); font-size: 1.1rem; font-weight: 800; }
-.invoice__grand dt { color: var(--inv-ink); }
-.invoice__foot { display: grid; gap: var(--a-1); padding-top: var(--a-4); border-top: 1px solid var(--inv-line); text-align: center; }
+.invoice address { font-style: normal; }
+.invoice__muted { color: var(--inv-muted); font-size: .82rem; }
+
+/* Band: logo and contact beside the pattern tile. */
+.invoice__band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(64px, 18cqi, 112px);
+  gap: var(--a-4);
+  align-items: center;
+  padding: var(--inv-pad) var(--inv-pad) var(--a-5);
+  background: var(--inv-band);
+  color: var(--inv-on-band);
+  /* Covers the hairline seam where the band meets the band-coloured strip behind the sheet (rounding at some zooms). */
+  box-shadow: 0 1px 0 var(--inv-band);
+}
+.invoice__brand { display: grid; gap: var(--a-2); align-content: start; min-width: 0; }
+.invoice__logo { display: block; width: clamp(118px, 32cqi, 160px); height: auto; }
+.invoice__contact { display: grid; gap: 1px; color: var(--inv-on-band-muted); font-size: .78rem; line-height: 1.45; }
+.invoice__contact span { min-width: 0; overflow-wrap: anywhere; text-align: start; }
+/* The site's identity line pattern on a leaf-shaped tile, with a small gold seed inside the same cell. */
+.invoice__motif { position: relative; aspect-ratio: 1; border-radius: 62% 38% 58% 42% / 46% 58% 42% 54%; background: var(--inv-moss) url("/brand/review-pattern.svg") center / 150% auto; }
+.invoice__motif span { position: absolute; inset-block-end: 2%; inset-inline-start: 0; width: 24%; aspect-ratio: 1; border-radius: 50%; background: var(--inv-gold); box-shadow: 0 0 0 3px var(--inv-band); }
+
+/* The sheet rests on the band: the band colour continues behind its top edge as a background, not as an overlap. */
+.invoice__body { padding-inline: clamp(10px, 3cqi, 20px); background: linear-gradient(var(--inv-band) 0 var(--inv-tuck), transparent var(--inv-tuck)); }
+.invoice__sheet { display: grid; gap: var(--a-5); padding: var(--inv-pad); border-radius: 14px; background: #fff; box-shadow: 0 6px 18px -10px rgba(22, 31, 24, .3); }
+
+/* Small spaced labels, used for every heading inside the sheet. */
+.invoice__customer h2, .invoice__facts dt, .invoice__lines th { color: var(--inv-soft); font-family: var(--sans); font-size: .68rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.invoice[lang="ar"] .invoice__customer h2, .invoice[lang="ar"] .invoice__facts dt, .invoice[lang="ar"] .invoice__lines th { font-family: var(--arabic); font-size: .78rem; letter-spacing: 0; text-transform: none; }
+
+/* Top: the customer first, then the invoice facts in a tinted box at full width. */
+.invoice__top { display: grid; gap: var(--a-4); }
+.invoice__customer { display: grid; gap: 1px; align-content: start; min-width: 0; overflow-wrap: anywhere; }
+.invoice__customer h2 { margin-bottom: var(--a-1); }
+.invoice__name { font-size: 1.05rem; font-weight: 700; }
+/* Facts: label over value in a two-by-two grid (invoice no. | order no., date | time). On a narrow sheet each fact
+   gets a full row, so a long invoice number or date stays on one line. */
+.invoice .invoice__facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--a-3) var(--a-4); margin: 0; padding: var(--a-3) var(--a-4); border-radius: 10px; background: #fbf8e6; }
+.invoice__facts > div { display: grid; gap: 1px; align-content: start; min-width: 0; }
+@container (max-width: 480px) {
+  .invoice .invoice__facts { grid-template-columns: minmax(0, 1fr); gap: var(--a-2); }
+}
+.invoice__facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* Items: three columns that fit a phone; SKU and unit price on their own lines under the name. */
+.invoice__lines { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.invoice__lines th { padding: 0 0 var(--a-2); border-bottom: 2px solid var(--inv-moss); text-align: start; }
+.invoice__lines th:nth-child(2) { width: 3rem; text-align: center; }
+.invoice__lines th:nth-child(3) { width: 6.5rem; text-align: end; }
+.invoice__lines td { padding: var(--a-3) 0; border-bottom: 1px solid var(--inv-line); font-variant-numeric: tabular-nums; vertical-align: top; }
+.invoice__lines td:nth-child(2) { text-align: center; }
+.invoice__lines td:nth-child(3) { font-weight: 600; text-align: end; }
+.invoice__lines td:first-child { padding-inline-end: var(--a-3); }
+.invoice__item { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.invoice__item-meta { display: grid; justify-items: start; margin-top: 2px; color: var(--inv-soft); font-size: .78rem; }
+.invoice__item-meta > * { max-width: 100%; overflow-wrap: anywhere; }
+
+/* Summary: subtotal and delivery only when there is a delivery line, then the dark bar. */
+.invoice__summary { display: grid; gap: var(--a-2); width: min(100%, 320px); margin-inline-start: auto; }
+.invoice dl { margin: 0; }
+.invoice dd { margin: 0; }
+.invoice__totals { display: grid; gap: var(--a-1); }
+.invoice__totals > div { display: flex; justify-content: space-between; gap: var(--a-4); }
+.invoice__totals dt { color: var(--inv-muted); }
+.invoice__totals dd { font-variant-numeric: tabular-nums; text-align: end; }
+.invoice__grand { display: grid; gap: var(--a-2); padding: var(--a-3) var(--a-4); border-radius: 10px; background: var(--inv-band); color: var(--inv-on-band); }
+.invoice__grand dl > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--a-1) var(--a-4); }
+.invoice__grand dt { font-weight: 700; }
+.invoice__grand dd { font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.invoice__payment { padding-top: var(--a-2); border-top: 1px solid rgba(246, 241, 214, .2); color: var(--inv-on-band-muted); font-size: .8rem; }
+.invoice__foot { display: grid; gap: 2px; padding-top: var(--a-4); border-top: 1px solid var(--inv-line); text-align: center; }
+.invoice .invoice__thanks { margin-bottom: var(--a-1); color: var(--inv-moss); font-family: var(--serif); font-size: 1.05rem; }
+.invoice[lang="ar"] .invoice__thanks { font-family: var(--arabic); font-weight: 600; }
+.invoice__base { height: 40px; margin-top: clamp(10px, 3cqi, 20px); background: var(--inv-band) url("/brand/review-pattern.svg") left center / 120px auto repeat-x; }
 
 /* Invoices list */
 .invoice-filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--a-3) var(--a-4); }
@@ -69,8 +136,6 @@ html[lang="ar"] .invoice__parties h2 { letter-spacing: 0; }
 .invoice-row .primary-button { min-height: 34px; padding-inline: var(--a-3); font-size: .72rem; }
 
 @media (max-width: 720px) {
-  .invoice__parties { grid-template-columns: minmax(0, 1fr); }
-  .invoice__lines th:nth-child(2), .invoice__lines td:nth-child(2) { display: none; }
   .invoice-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--a-2); }
   .invoice-row__number { grid-column: 1; }
   .invoice-row__total { grid-column: 2; grid-row: 1; }
@@ -78,12 +143,13 @@ html[lang="ar"] .invoice__parties h2 { letter-spacing: 0; }
 }
 
 @media print {
-  @page { size: A4; margin: 14mm; }
+  @page { size: A4; margin: 12mm; }
   body, .admin-shell, .admin-shell .admin-content { background: #fff !important; color: #000 !important; }
   .admin-shell { display: block !important; }
   .admin-sidebar, .admin-topbar, .admin-backdrop, .invoice-toolbar, .floating-cart { display: none !important; }
   .admin-shell .admin-content { padding: 0 !important; }
   .admin-shell .page-shell { padding: 0 !important; max-width: none !important; }
-  .invoice { max-width: none; padding: 0; border-radius: 0; box-shadow: none; }
-  .invoice__lines tr, .invoice__totals, .invoice__parties { break-inside: avoid; }
+  .invoice { max-width: 150mm; box-shadow: none; }
+  .invoice__sheet { box-shadow: none; border: 1px solid #e4dfc0; }
+  .invoice__lines tr, .invoice__top, .invoice__summary, .invoice__foot { break-inside: avoid; }
 }
