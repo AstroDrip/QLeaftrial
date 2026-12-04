@@ -29,7 +29,7 @@ describe("orders on PostgreSQL", () => {
     const [{ version }] = await db.$queryRawUnsafe("select version()");
     expect(version).toMatch(/^PostgreSQL 17\./);
     const [{ count }] = await db.$queryRawUnsafe("select count(*)::int as count from \"_prisma_migrations\" where finished_at is not null");
-    expect(count).toBe(13);
+    expect(count).toBe(15);
   });
 
   it("creates exactly one order when the same key arrives many times at once", async () => {
@@ -47,24 +47,27 @@ describe("orders on PostgreSQL", () => {
     expect(retried.body.orderNumber).toBe(responses.find((response) => response.status === 201)!.body.orderNumber);
     expect(await db.order.count()).toBe(1);
     expect(await db.orderItem.count()).toBe(1);
-    expect((await inventoryFor(product.id)).quantity).toBe(stock - 2);
+    expect((await inventoryFor(product.id)).quantity).toBe(stock);
     // And exactly one email job and one sheet job for it.
     expect(await db.notificationOutbox.count({ where: { eventType: "ORDER_CREATED" } })).toBe(1);
     expect(await db.notificationOutbox.count({ where: { eventType: "SHEET_SYNC" } })).toBe(1);
   });
 
-  it("never sells more than the stock when many customers order the last plants together", async () => {
+  it("allocates the last plants only once when staff accept several pending requests concurrently", async () => {
     const product = await seededProduct("house-plant");
     await db.inventory.update({ where: { productId: product.id }, data: { quantity: 5 } });
     const body = validOrder({ items: [{ productId: product.id, quantity: 1 }] });
     // Separate clients (separate IP addresses as far as the rate limit is concerned is not needed: 10 per window).
     const responses = await Promise.all(Array.from({ length: 10 }, (_, index) => place(body, `pg-last-stock-${String(index).padStart(6, "0")}`)));
-    const created = responses.filter((response) => response.status === 201).length;
-    for (const response of responses) expect([201, 409]).toContain(response.status);
-    expect(created).toBe(5);
-    expect(responses.filter((response) => response.status === 409).every((response) => response.body.error.code === "INSUFFICIENT_STOCK")).toBe(true);
+    expect(responses.every((response) => response.status === 201)).toBe(true);
+    expect((await inventoryFor(product.id)).quantity).toBe(5);
+    const admin = await loggedInAgent();
+    const accepted = await Promise.all(responses.map((response) =>
+      admin.patch(`/api/v1/admin/orders/${response.body.id}/status`).send({ status: "CONFIRMED" })));
+    expect(accepted.every((response) => response.status === 200)).toBe(true);
+    expect(accepted.flatMap((response) => response.body.items).reduce((sum, item) => sum + item.reservedQuantity, 0)).toBe(5);
     expect((await inventoryFor(product.id)).quantity).toBe(0);
-    expect(await db.order.count()).toBe(5);
+    expect(await db.order.count()).toBe(10);
   });
 
   it("does not deadlock when two baskets hold the same plants in opposite order", async () => {
@@ -76,6 +79,10 @@ describe("orders on PostgreSQL", () => {
       `pg-opposite-order-${String(index).padStart(4, "0")}`,
     )));
     expect(responses.map((response) => response.status)).toEqual(Array(10).fill(201));
+    const admin = await loggedInAgent();
+    const accepted = await Promise.all(responses.map((response) =>
+      admin.patch(`/api/v1/admin/orders/${response.body.id}/status`).send({ status: "CONFIRMED" })));
+    expect(accepted.every((response) => response.status === 200)).toBe(true);
     expect((await inventoryFor(a.id)).quantity).toBe(90);
     expect((await inventoryFor(b.id)).quantity).toBe(90);
   });
@@ -91,7 +98,7 @@ describe("orders on PostgreSQL", () => {
     expect(statuses.every((status) => [200, 201, 409].includes(status))).toBe(true);
     const order = await db.order.findFirstOrThrow({ include: { items: true } });
     expect(await db.order.count()).toBe(1);
-    expect((await inventoryFor(product.id)).quantity).toBe(stock - order.items[0].quantity);
+    expect((await inventoryFor(product.id)).quantity).toBe(stock);
     for (const response of responses.filter((r) => r.status === 409)) expect(response.body.error.code).toBe("IDEMPOTENCY_KEY_REUSED");
   });
 
@@ -126,7 +133,7 @@ describe("orders on PostgreSQL", () => {
         return { code: failure.status, out: `${failure.stdout}${failure.stderr}` };
       }
     };
-    expect(run({})).toMatchObject({ code: 0, out: expect.stringContaining("all 13 migrations are applied") });
+    expect(run({})).toMatchObject({ code: 0, out: expect.stringContaining("all 15 migrations are applied") });
     // Pretend the newest migration was never applied.
     execFileSync(process.execPath, ["-e", `const pg=require("pg");const c=new pg.Client({connectionString:process.argv[1]});c.connect().then(()=>c.query("update \\"_prisma_migrations\\" set rolled_back_at=now() where migration_name='7_order_fingerprint_outbox_lease'")).then(()=>c.end())`, PG_TEST_URL], { cwd: fileURLToPath(new URL("../..", import.meta.url)) });
     try {

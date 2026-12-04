@@ -166,6 +166,8 @@ export function CategoryRail({
         if (to > loop * 2) { from -= loop; to -= loop; }
         glide = { from, to, start: time };
         frame.dataset.gliding = "";
+        // Let the browser apply the scroll-snap change before the first position write.
+        return;
       }
       const progress = Math.min((time - glide.start) / GLIDE_MS, 1);
       frame.scrollLeft = direction * (glide.from + (glide.to - glide.from) * easeInOut(progress));

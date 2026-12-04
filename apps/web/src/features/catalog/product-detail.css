@@ -64,3 +64,4 @@ html[lang="ar"] .plant-care__item dt, [dir="rtl"] .plant-care__item dt { font-si
 @media (min-width: 760px) {
   .plant-care__list { columns: 2; }
 }
+.product-detail__saved { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: 1rem; color: var(--text-muted); }

@@ -24,8 +24,10 @@ type CartState = {
   clear: () => void;
 };
 
-function clampQuantity(quantity: number, stock: number): number {
-  return Math.max(0, Math.min(Math.trunc(quantity), stock));
+export const MAX_CART_QUANTITY = 100;
+
+function clampQuantity(quantity: number): number {
+  return Math.max(0, Math.min(Math.trunc(quantity), MAX_CART_QUANTITY));
 }
 
 export const useCartStore = create<CartState>()(
@@ -33,9 +35,9 @@ export const useCartStore = create<CartState>()(
     (set, get) => ({
       items: [],
       addItem: (product) => {
-        if (product.stock <= 0) return false;
+        if (product.priceQar <= 0) return false;
         const existing = get().items.find((item) => item.id === product.id);
-        if (existing && existing.quantity >= product.stock) return false;
+        if (existing && existing.quantity >= MAX_CART_QUANTITY) return false;
 
         set((state) => {
           const current = state.items.find((item) => item.id === product.id);
@@ -48,7 +50,7 @@ export const useCartStore = create<CartState>()(
                 ? {
                     ...item,
                     ...product,
-                    quantity: clampQuantity(item.quantity + 1, product.stock),
+                    quantity: clampQuantity(item.quantity + 1),
                   }
                 : item,
             ),
@@ -61,7 +63,7 @@ export const useCartStore = create<CartState>()(
           items: state.items
             .map((item) =>
               item.id === id
-                ? { ...item, quantity: clampQuantity(quantity, item.stock) }
+                ? { ...item, quantity: clampQuantity(quantity) }
                 : item,
             )
             .filter((item) => item.quantity > 0),

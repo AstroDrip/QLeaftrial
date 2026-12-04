@@ -40,8 +40,8 @@ describe("fake orders, from the catalogue to delivery", () => {
     const lineA = order.items.find((item) => item.productId === a.id)!;
     expect(lineA).toMatchObject({ quantity: 3, unitPriceQar: a.priceQar, productName: a.name, sku: a.sku });
     expect(order.items).toHaveLength(2);
-    expect((await inventoryFor(a.id)).quantity).toBe(stockA - 3);
-    expect((await inventoryFor(b.id)).quantity).toBe(stockB - 1);
+    expect((await inventoryFor(a.id)).quantity).toBe(stockA);
+    expect((await inventoryFor(b.id)).quantity).toBe(stockB);
 
     // A later price change never rewrites the order.
     await prisma.product.update({ where: { id: a.id }, data: { priceQar: a.priceQar + 100 } });
@@ -82,8 +82,9 @@ describe("fake orders, from the catalogue to delivery", () => {
     const product = await seededProduct("snake-plant");
     const before = (await inventoryFor(product.id)).quantity;
     const placed = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 2 }] }));
-    expect((await inventoryFor(product.id)).quantity).toBe(before - 2);
     const admin = await loggedInAgent();
+    await admin.patch(`/api/v1/admin/orders/${placed.body.id}/status`).send({ status: "CONFIRMED" }).expect(200);
+    expect((await inventoryFor(product.id)).quantity).toBe(before - 2);
 
     await admin.patch(`/api/v1/admin/orders/${placed.body.id}/status`).send({ status: "declined" });
     const again = await admin.patch(`/api/v1/admin/orders/${placed.body.id}/status`).send({ status: "declined" });
@@ -124,7 +125,7 @@ describe("fake orders, from the catalogue to delivery", () => {
     expect(response.body.area).toBe("الوكرة");
   });
 
-  it("rolls the whole order back when one line runs out of stock, leaving the other products untouched", async () => {
+  it("records a mixed-stock basket without reserving any line at checkout", async () => {
     const plenty = await seededProduct("snake-plant");
     const scarce = await prisma.product.findUniqueOrThrow({ where: { slug: "aloe-vera" } });
     await prisma.inventory.update({ where: { productId: scarce.id }, data: { quantity: 1 } });
@@ -134,9 +135,9 @@ describe("fake orders, from the catalogue to delivery", () => {
       items: [{ productId: plenty.id, quantity: 2 }, { productId: scarce.id, quantity: 3 }],
     }));
 
-    expect(response.status).toBe(409);
-    expect(await prisma.order.count()).toBe(0);
-    expect(await prisma.orderItem.count()).toBe(0);
+    expect(response.status).toBe(201);
+    expect(await prisma.order.count()).toBe(1);
+    expect(await prisma.orderItem.count()).toBe(2);
     expect((await inventoryFor(plenty.id)).quantity).toBe(plentyBefore);
     expect((await inventoryFor(scarce.id)).quantity).toBe(1);
   });

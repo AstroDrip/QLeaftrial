@@ -1,10 +1,11 @@
 import { AdminPager, type PageSize } from "./admin-list";
-import { useEffect, useMemo, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useSiteLanguage } from "../../app/providers";
 import { adminApi } from "./admin-api";
-import { groupByDay, invoiceNumber, invoiceTotal, type PaymentFilter } from "./invoice-utils";
+import { groupByDay, invoiceNumber, invoiceTotal, invoiceWeek, isInvoiceable, type PaymentFilter } from "./invoice-utils";
+import { InvoiceDocument } from "./AdminInvoicePage";
 import "./invoice.css";
 
 const copy = {
@@ -34,13 +35,32 @@ export function AdminInvoicesPage() {
   const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSize>(25);
-  useEffect(() => { setPage(1); }, [from, to, payment, pageSize]);
+  const [search, setSearch] = useState("");
+  const [groupByWeek, setGroupByWeek] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const isArabic = language === "ar";
+  useEffect(() => { setPage(1); }, [from, to, payment, pageSize, search]);
   // One page of invoices from the server; the totals cover the whole filter and each day's total the whole day.
-  const params = { page, pageSize, from: from || undefined, to: to || undefined, payment };
+  const params = { page, pageSize, q: search.trim() || undefined, from: from || undefined, to: to || undefined, payment };
   const orders = useQuery({ queryKey: ["admin", "orders", "invoices", params], queryFn: () => adminApi.invoicesPage(params), placeholderData: keepPreviousData });
   const days = useMemo(() => groupByDay(orders.data?.items ?? []).map((group) => ({ ...group, totalQar: orders.data?.dayTotals[group.day] ?? group.totalQar })), [orders.data]);
   const totals = orders.data?.totals ?? { count: 0, totalQar: 0, paidQar: 0, unpaidQar: 0 };
   const metrics: Array<[string, string]> = [[t.invoices, String(totals.count)], [t.total, `QAR ${totals.totalQar}`], [t.paid, `QAR ${totals.paidQar}`], [t.unpaid, `QAR ${totals.unpaidQar}`]];
+  const batch = useMutation({ mutationFn: async () => {
+    const current = await Promise.all(selected.map(adminApi.order));
+    if (current.some((order) => !isInvoiceable(order))) throw new Error("A selected invoice is no longer available");
+    return current;
+  } });
+
+  if (batch.data) return (
+    <section className="page-shell admin-page invoice-batch">
+      <div className="invoice-toolbar">
+        <button type="button" className="primary-button primary-button--secondary" onClick={() => batch.reset()}>{isArabic ? "العودة إلى الفواتير" : "Back to invoices"}</button>
+        <button type="button" className="primary-button" onClick={() => window.print()}>{isArabic ? "طباعة / حفظ PDF" : "Print / save as PDF"}</button>
+      </div>
+      {batch.data.map((order) => <InvoiceDocument key={order.id} order={order} language={language} />)}
+    </section>
+  );
 
   return (
     <section className="page-shell admin-page" data-testid="admin-invoices-page">
@@ -51,6 +71,9 @@ export function AdminInvoicesPage() {
       </div>
 
       <div className="invoice-filters">
+        <label className="invoice-filters__search">{isArabic ? "البحث في الفواتير" : "Search invoices"}
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+        </label>
         <div className="segmented" role="group" aria-label={t.payment}>
           {(["all", "paid", "unpaid"] as const).map((mode) => (
             <button key={mode} type="button" aria-pressed={payment === mode} onClick={() => setPayment(mode)}>{t.modes[mode]}</button>
@@ -59,10 +82,20 @@ export function AdminInvoicesPage() {
         <label>{t.from}<input type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
         <label>{t.to}<input type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></label>
         {from || to ? <button type="button" className="primary-button primary-button--secondary" onClick={() => { setFrom(""); setTo(""); }}>{t.clear}</button> : null}
+        <label className="invoice-filters__grouping">{isArabic ? "التجميع" : "Grouping"}
+          <select value={groupByWeek ? "week" : "day"} onChange={(event) => setGroupByWeek(event.target.value === "week")}>
+            <option value="day">{isArabic ? "يومي" : "Daily"}</option>
+            <option value="week">{isArabic ? "أسبوعي" : "Weekly"}</option>
+          </select>
+        </label>
+        {selected.length > 0 ? <button type="button" className="primary-button" disabled={batch.isPending} onClick={() => batch.mutate()}>
+          {isArabic ? `معاينة الفواتير المحددة (${selected.length})` : `Preview selected invoices (${selected.length})`}
+        </button> : null}
       </div>
 
       {orders.isPending ? <p className="admin-state" role="status">{t.loading}</p> : null}
       {orders.isError ? <p className="admin-state" role="alert">{t.error}</p> : null}
+      {batch.isError ? <p className="admin-state" role="alert">{t.error}</p> : null}
 
       {orders.isSuccess ? (
         <>
@@ -70,13 +103,23 @@ export function AdminInvoicesPage() {
             {metrics.map(([label, value]) => <article key={label} className="metric-card"><p>{label}</p><strong>{value}</strong></article>)}
           </div>
           {days.length === 0 ? <p className="admin-empty">{t.empty}</p> : null}
-          {days.map((group) => (
-            <section key={group.day} className="invoice-day" aria-label={formatDay(group.day, language)}>
+          {days.map((group, index) => {
+            const week = invoiceWeek(group.day);
+            return <Fragment key={group.day}>
+            {groupByWeek && (!index || invoiceWeek(days[index - 1].day).start !== week.start) ? <h2>
+              {formatDay(week.start, language)} – {formatDay(week.end, language)}
+            </h2> : null}
+            <section className="invoice-day" aria-label={formatDay(group.day, language)}>
               <div className="invoice-day__head"><h2>{formatDay(group.day, language)}</h2><span>QAR {group.totalQar}</span></div>
               <ul className="invoice-rows">
                 {group.orders.map((order) => (
                   <li key={order.id} className="invoice-row">
-                    <span className="invoice-row__number" dir="ltr">{invoiceNumber(order)}</span>
+                    <label className="invoice-row__number invoice-row__select" dir="ltr">
+                      <input type="checkbox" checked={selected.includes(order.id)} aria-label={`${isArabic ? "تحديد" : "Select"} ${invoiceNumber(order)}`}
+                        disabled={!selected.includes(order.id) && selected.length >= 25}
+                        onChange={(event) => setSelected((items) => event.target.checked ? [...items, order.id] : items.filter((id) => id !== order.id))} />
+                      <span>{invoiceNumber(order)}</span>
+                    </label>
                     <span>{order.customerName}</span>
                     <span className="status-pill">{t.status[order.paymentStatus] ?? order.paymentStatus}</span>
                     <span className="invoice-row__total">QAR {invoiceTotal(order)}</span>
@@ -85,7 +128,8 @@ export function AdminInvoicesPage() {
                 ))}
               </ul>
             </section>
-          ))}
+            </Fragment>;
+          })}
           <AdminPager page={orders.data.page} pageSize={orders.data.pageSize} totalItems={orders.data.totalItems} totalPages={orders.data.totalPages}
             isArabic={language === "ar"} busy={orders.isFetching} onPage={(next) => { setPage(next); window.scrollTo({ top: 0, behavior: "smooth" }); }} onPageSize={setPageSize} />
         </>

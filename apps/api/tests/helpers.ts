@@ -10,13 +10,14 @@ type ValidOrder = {
   addressLine1: string;
   area: string;
   deliveryNotes?: string;
-  paymentMethod: "COD" | "PAYMENT_LINK";
+  paymentMethod: "COD" | "PAYMENT_LINK" | "FAWRAN";
   deliveryFeeQar: number;
   items: Array<{ productId: string; quantity: number; unitPriceQar?: number }>;
 };
 
 export async function resetDatabase(): Promise<void> {
   await prisma.rateLimitBucket.deleteMany();
+  await prisma.inventoryMovement.deleteMany();
   await (prisma as any).adminAuditLog.deleteMany();
   await (prisma as any).notificationOutbox.deleteMany();
   await prisma.orderItem.deleteMany();

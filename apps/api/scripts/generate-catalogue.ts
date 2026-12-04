@@ -14,6 +14,10 @@ try {
   const home = await writeHomeBootstrapFile(catalogue);
   console.log(`Homepage bootstrap: ${home.products} products (${home.path})`);
 } catch (error) {
+  if (process.env.QLEAVES_REQUIRE_CATALOGUE === "1") {
+    console.error("Public catalogue generation failed");
+    process.exitCode = 1;
+  }
   console.warn(`WARNING: public catalogue snapshot and homepage bootstrap NOT generated (${error instanceof Error ? error.name : "unknown error"}). The web build will use the committed homepage fallback.`);
 } finally {
   await prisma.$disconnect().catch(() => undefined);

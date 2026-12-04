@@ -186,6 +186,66 @@ test.describe("catalogue", () => {
 });
 
 test.describe("checkout", () => {
+  test("reseller checkout accepts a zero-stock plant and staff can source and dispatch it", async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const admin = await adminRequest(page.request);
+    const plant = await (await request.get("/api/v1/products/e2e-plant-004")).json();
+    const stockPath = `/api/v1/admin/products/${plant.id}`;
+    expect((await admin.patch(stockPath, { data: { stock: 0 } })).ok()).toBe(true);
+    try {
+      const phone = uniquePhone();
+      await readyCheckout(page, request, phone);
+      await page.click("button[type=submit]");
+      await page.waitForURL(/\/order\//);
+      const [order] = await ordersFor(request, phone);
+      await page.goto("/admin/orders");
+      const card = page.getByTestId(`order-${order.orderNumber}`);
+      await expect(card).toContainText("Reserved: 0 · To source: 1");
+      await card.getByRole("button", { name: "Accept", exact: true }).click();
+      await page.getByRole("tab", { name: /Accepted/ }).click();
+      await expect(card.getByRole("button", { name: "Out for delivery" })).toBeDisabled();
+      await card.getByLabel("Stock received").fill("1");
+      await card.getByRole("button", { name: "Allocate stock" }).click();
+      await expect(card).toContainText("Reserved: 1 · To source: 0");
+      await card.getByRole("button", { name: "Out for delivery" }).click();
+      await expect(card.getByRole("button", { name: "Complete" })).toBeEnabled();
+      await card.getByRole("button", { name: "Complete" }).click();
+      await page.getByRole("tab", { name: /Completed/ }).click();
+      await expect(card).toContainText("Fulfilled: 1");
+    } finally {
+      await admin.patch(stockPath, { data: { stock: plant.stock } });
+    }
+  });
+
+  test("Fawran waits for the final delivery charge and admin confirmation", async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const phone = uniquePhone();
+    await readyCheckout(page, request, phone);
+    await page.locator('select[name="payment"]').selectOption("fawran");
+    await expect(page.getByText(/wait for the shop to confirm the final amount/i)).toBeVisible();
+    await expect(page.getByText("fixture-only")).toHaveCount(0);
+    await page.click("button[type=submit]");
+    await page.waitForURL(/\/order\//);
+    await expect(page.getByText(/wait for the shop to confirm delivery/i)).toBeVisible();
+    const [order] = await ordersFor(request, phone);
+    const admin = await adminRequest(page.request);
+    await page.goto("/admin/orders");
+    const card = page.getByTestId(`order-${order.orderNumber}`);
+    await expect(card.getByRole("button", { name: "Confirm payment received" })).toBeDisabled();
+    const fee = await admin.patch(`/api/v1/admin/orders/${order.id}/delivery-fee`, { data: { deliveryFeeQar: 15 } });
+    expect(fee.ok()).toBe(true);
+    await page.reload();
+    await card.getByRole("button", { name: "Confirm payment received" }).click();
+    await expect(card.getByText(/Verified by/)).toBeVisible();
+    expect((await (await admin.get(`/api/v1/admin/orders/${order.id}`)).json()).status).toBe("PENDING");
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.evaluate(() => localStorage.setItem("qleaves-language", "ar"));
+    await page.reload();
+    await expect(card).toContainText("تم التحقق بواسطة");
+    expect(await card.locator(".admin-order-card__total").evaluate((total) => total.scrollWidth - total.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  });
+
   test("16 and 17. a dropped answer: the order is recovered after a refresh, once", async ({ page, request }) => {
     const phone = uniquePhone();
     await readyCheckout(page, request, phone);
@@ -230,6 +290,57 @@ test.describe("checkout", () => {
 
 test.describe("admin", () => {
   test.beforeEach(async ({ page }) => { await adminRequest(page.request); });
+
+  test("admin filters stay within the viewport at every requested width in English and Arabic", async ({ page }, info) => {
+    test.setTimeout(150_000);
+    const widths = info.project.name === "phone" ? [320, 375, 390, 430, 768] : [1024, 1280, 1440, 1600, 1920];
+    for (const language of ["en", "ar"] as const) {
+      await page.goto("/admin/orders");
+      await page.evaluate((value) => localStorage.setItem("qleaves-language", value), language);
+      for (const [path, filter] of [["orders", ".admin-order-filters"], ["products", ".admin-products-search"], ["invoices", ".invoice-filters"]]) {
+        await page.goto(`/admin/${path}`);
+        await expect(page.locator("html")).toHaveAttribute("lang", language);
+        const controls = page.locator(filter);
+        await expect(controls).toBeVisible();
+        for (const width of widths) {
+          await page.setViewportSize({ width, height: 900 });
+          const overflow = await controls.evaluate((element) => {
+            const viewport = document.documentElement.clientWidth;
+            return Math.max(0, ...[element, ...element.querySelectorAll("input, select, button")].map((control) => {
+              const { left, right } = control.getBoundingClientRect();
+              return Math.max(-left, right - viewport);
+            }));
+          });
+          expect(overflow, `${path}, ${language}, ${width}px`).toBeLessThanOrEqual(1);
+          if (width === 390 || width === 1440) await controls.screenshot({ path: info.outputPath(`${path}-${language}-${width}.png`) });
+        }
+      }
+    }
+  });
+
+  test("finds invoices by invoice number and prints selected Arabic invoices on separate A4 pages", async ({ page }, info) => {
+    await page.goto("/admin/invoices");
+    const firstNumber = (await page.locator(".invoice-row__number span").first().textContent())!.trim();
+    await page.getByRole("searchbox", { name: "Search invoices" }).fill(firstNumber);
+    await expect(page.locator(".invoice-row")).toHaveCount(1);
+    await page.getByRole("searchbox", { name: "Search invoices" }).clear();
+    await page.getByLabel("Grouping").selectOption("week");
+    await expect(page.getByRole("heading", { name: /Mon.*–.*Sun/ }).first()).toBeVisible();
+    const selection = page.locator(".invoice-row input[type=checkbox]");
+    await selection.nth(0).check();
+    await selection.nth(1).check();
+    await page.getByRole("button", { name: "Preview selected invoices (2)" }).click();
+    await expect(page.getByTestId("invoice")).toHaveCount(2);
+    await page.evaluate(() => window.localStorage.setItem("qleaves-language", "ar"));
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+    await selection.nth(0).check();
+    await selection.nth(1).check();
+    await page.getByRole("button", { name: /معاينة الفواتير المحددة/ }).click();
+    await expect(page.getByTestId("invoice").first()).toHaveAttribute("dir", "rtl");
+    const pdf = await page.pdf({ path: info.outputPath("selected-arabic-invoices.pdf"), format: "A4", printBackground: true, preferCSSPageSize: true });
+    expect(pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g)).toHaveLength(2);
+  });
 
   test("20. editing a product and replacing its photo reach the shop", async ({ page, request }) => {
     await page.goto("/admin/products");

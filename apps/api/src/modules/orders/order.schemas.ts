@@ -28,14 +28,20 @@ export const deliveryLocationSchema = z.object({
   confirmedAt: z.string().datetime(),
 }).strict();
 
+export const transferReferenceSchema = z.string().trim().min(1).max(120).regex(/^[\p{L}\p{N} ._/-]+$/u);
+
 export const createOrderSchema = z.object({
   customerName: z.string().trim().min(2).max(120),
-  phone: z.string().trim().min(5).max(40),
+  phone: z.string().trim().min(5).max(40).refine((value) => {
+    const digits = value.replace(/[^0-9٠-٩۰-۹]/g, "");
+    return /^[+0-9٠-٩۰-۹ ()-]+$/.test(value) && digits.length >= 7 && digits.length <= 15;
+  }, "Enter a valid phone number"),
   email: z.string().email().max(200),
   addressLine1: z.string().trim().min(3).max(240),
   area: z.string().trim().refine((value) => DELIVERY_AREAS.includes(value), "Choose your municipality in Qatar"),
   deliveryNotes: z.string().trim().max(500).optional(),
-  paymentMethod: z.enum(["COD", "PAYMENT_LINK"]),
+  paymentMethod: z.enum(["COD", "PAYMENT_LINK", "FAWRAN"]),
+  transactionReference: transferReferenceSchema.optional(),
   // Delivery is no longer priced. Older cached storefront pages may still send this; it is ignored.
   deliveryFeeQar: z.number().int().nonnegative().optional(),
   items: z.array(z.object({ productId: z.string().min(1), quantity: z.number().int().positive().max(100) })).min(1).max(50),
@@ -47,6 +53,8 @@ export const createOrderSchema = z.object({
   expectedSubtotalQar: z.number().int().nonnegative().max(10_000_000).optional(),
 }).strict().refine((order) => !(order.deliveryLocation && order.deliveryLocationManual), {
   message: "Send either a confirmed location or a manual address, not both",
+}).refine((order) => !order.transactionReference || order.paymentMethod === "FAWRAN", {
+  message: "A transfer reference can only be supplied for Fawran",
 });
 
 export const updateOrderStatusSchema = z.object({

@@ -33,7 +33,8 @@ const photo = (name: string, width = 640, height = 640): ProductMedia[] => [
 const layers = (container: HTMLElement) => [...container.querySelectorAll(".photo-crossfade__layer")];
 const loadAll = (container: HTMLElement) => act(async () => {
   for (const img of container.querySelectorAll("img")) fireEvent.load(img);
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await Promise.resolve();
+  await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 });
 
 describe("product photo slideshows", () => {
@@ -43,7 +44,7 @@ describe("product photo slideshows", () => {
     vi.stubGlobal("IntersectionObserver", FakeObserver);
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: reducedMotion && query.includes("reduced-motion"), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
   });
-  afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
   describe("crossfade", () => {
     it("keeps the current photograph fully shown until the next one has loaded, then fades it in and removes the old one", async () => {
@@ -91,13 +92,14 @@ describe("product photo slideshows", () => {
     }
 
     it("changes photograph by itself while on screen, with no scrolling, and stops when off screen", async () => {
+      vi.spyOn(Math, "random").mockReturnValue(0.5);
       vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
       const { container } = renderCard([...photo("a"), ...photo("b"), ...photo("c")]);
       expect(container.querySelector("[data-photos]")).toHaveAttribute("data-photos", "3");
       expect(activeSlideshowCount()).toBe(0);
       setVisible(true);
       expect(activeSlideshowCount()).toBe(1);
-      act(() => { vi.advanceTimersByTime(6_000); });
+      act(() => { vi.advanceTimersByTime(5_000); });
       expect(container.querySelectorAll(".photo-crossfade__layer img")[1]).toHaveAttribute("src", "/media/b-640.webp");
       setVisible(false);
       expect(activeSlideshowCount()).toBe(0);
@@ -124,12 +126,13 @@ describe("product photo slideshows", () => {
 
   describe("product page gallery", () => {
     it("plays by itself, and a chosen photograph holds for a while before it carries on", async () => {
+      vi.spyOn(Math, "random").mockReturnValue(0.5);
       vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
       const { container } = render(<ProductGallery media={[...photo("a"), ...photo("b"), ...photo("c")]} alt="Plant" isArabic={false} />);
       setVisible(true);
       const pressed = () => screen.getAllByRole("button", { name: /Photo \d of 3/ }).findIndex((button) => button.getAttribute("aria-pressed") === "true");
       expect(pressed()).toBe(0);
-      act(() => { vi.advanceTimersByTime(7_000); });
+      act(() => { vi.advanceTimersByTime(5_000); });
       expect(pressed()).toBe(1);
 
       fireEvent.click(screen.getByRole("button", { name: "Photo 3 of 3" }));

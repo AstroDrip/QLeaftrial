@@ -106,3 +106,4 @@
   .home-stage__blur { display: none !important; }
   .home-stage__sheet::after { box-shadow: none; }
 }
+.product-grid.home-shelf-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }

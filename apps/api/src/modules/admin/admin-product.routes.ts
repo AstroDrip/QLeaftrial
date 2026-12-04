@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { actorFrom } from "./audit.js";
 import { requireAdmin } from "../auth/auth.middleware.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { createAdminProductSchema, describeProductPhotoSchema, productPhotoSchema, productUploadMetadataSchema, reorderProductPhotosSchema, replaceProductImagesSchema, updateAdminProductSchema } from "./admin-product.schemas.js";
@@ -58,7 +59,7 @@ adminProductRouter.post("/admin/products", async (request, response) => {
   if (!parsed.success) {
     throw new ApiError(400, "VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid product");
   }
-  response.status(201).json(await createAdminProduct(parsed.data));
+  response.status(201).json(await createAdminProduct(parsed.data, actorFrom(response.locals)));
 });
 
 adminProductRouter.patch("/admin/products/:id", async (request, response) => {
@@ -68,7 +69,7 @@ adminProductRouter.patch("/admin/products/:id", async (request, response) => {
   }
 
   response.setHeader("Cache-Control", "no-store");
-  response.json(await updateAdminProduct(request.params.id, parsed.data));
+  response.json(await updateAdminProduct(request.params.id, parsed.data, actorFrom(response.locals)));
 });
 
 adminProductRouter.put("/admin/products/:id/images", async (request, response) => {

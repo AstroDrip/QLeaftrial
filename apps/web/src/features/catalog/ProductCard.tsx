@@ -14,7 +14,7 @@ import { useAutoAdvance } from "./photo-autoplay";
 import { distinctPhotos } from "./product-photos";
 import { useReducedMotion } from "../../lib/use-reduced-motion";
 
-const CARD_PHOTO_MS = 4_500;
+const CARD_PHOTO_MS = 3_600;
 const CARD_SIZES = "(max-width: 520px) 50vw, (max-width: 1024px) 33vw, 280px";
 
 function orientationOf(media: ProductMedia | undefined): "portrait" | "square" {
@@ -74,7 +74,7 @@ export function ProductCard({
         ) : (
           <ProductImage media={photos[0] ?? product.image} alt={alt} loading={eager ? "eager" : "lazy"} sizes={CARD_SIZES} />
         )}
-        {orderingEnabled && !product.inStock ? <span className="product-card__badge">{content.product.outOfStock}</span> : null}
+        {orderingEnabled && !product.inStock && forSale(product) ? <span className="product-card__badge">{isArabic ? "متاح للطلب" : "Available to order"}</span> : null}
         {orderingEnabled && product.inStock && forSale(product) && product.compareAtPriceQar && product.compareAtPriceQar > product.priceQar ? (
           <span className="product-card__badge product-card__badge--offer">{isArabic ? "عرض" : "Offer"}</span>
         ) : null}
@@ -86,7 +86,7 @@ export function ProductCard({
       </Heading>
       {/* Pinned to the card bottom so prices and buttons line up across a row. */}
       {product.heightCm ? <p className="product-card__size">{isArabic ? `الارتفاع نحو ${product.heightCm} سم` : `About ${product.heightCm} cm tall`}</p> : null}
-      <div className="product-card__footer">
+      <div className={`product-card__footer${orderingEnabled ? " product-card__footer--ordering" : ""}`}>
         <div className="product-card__meta">
           <span className="product-card__category">{localized.category}</span>
           {orderingEnabled ? <ProductPrice className="product-card__price" priceQar={product.priceQar} compareAtPriceQar={product.compareAtPriceQar} isArabic={isArabic} /> : null}

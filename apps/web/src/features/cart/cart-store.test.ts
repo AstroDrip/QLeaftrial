@@ -16,7 +16,7 @@ describe("cart store", () => {
     useCartStore.setState({ items: [] });
   });
 
-  it("adds products, merges duplicates, and clamps quantity to stock", () => {
+  it("adds products, merges duplicates, and allows quantities above stock", () => {
     useCartStore.getState().addItem(plant);
     useCartStore.getState().addItem(plant);
     useCartStore.getState().addItem(plant);
@@ -25,19 +25,21 @@ describe("cart store", () => {
     expect(useCartStore.getState().items).toEqual([
       expect.objectContaining({
         id: "plant-1",
-        quantity: 3,
+        quantity: 4,
         stock: 3,
         priceQar: 180,
       }),
     ]);
-    expect(cartSubtotal(useCartStore.getState().items)).toBe(540);
+    expect(cartSubtotal(useCartStore.getState().items)).toBe(720);
+    useCartStore.getState().setQuantity(plant.id, 101);
+    expect(useCartStore.getState().items[0]?.quantity).toBe(100);
   });
 
-  it("updates and removes items without allowing unavailable products", () => {
-    useCartStore.getState().addItem({ ...plant, stock: 0 });
+  it("allows priced plants with no stock and rejects unpriced plants", () => {
+    useCartStore.getState().addItem({ ...plant, priceQar: 0, stock: 0 });
     expect(useCartStore.getState().items).toEqual([]);
 
-    useCartStore.getState().addItem(plant);
+    useCartStore.getState().addItem({ ...plant, stock: 0 });
     useCartStore.getState().setQuantity(plant.id, 2);
     expect(useCartStore.getState().items[0]?.quantity).toBe(2);
 

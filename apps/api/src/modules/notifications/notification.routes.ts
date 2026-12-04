@@ -22,9 +22,10 @@ function workerAuthorised(header: string | undefined): boolean {
 // With ?cleanup=1 (the daily Vercel job) it also tidies the product image store; the frequent trigger does not.
 const worker = async (req: { get(name: string): string | undefined; query: Record<string, unknown> }, res: { setHeader(name: string, value: string): void; json(body: unknown): void }) => {
   if (!workerAuthorised(req.get("Authorization"))) throw new ApiError(401, "AUTHENTICATION_REQUIRED", "Authentication required");
-  const notifications = await processDueNotifications({ limit: 20, budgetMs: 20_000 });
+  const cleanupOnly = req.query.cleanup === "only";
+  const notifications = cleanupOnly ? undefined : await processDueNotifications({ limit: 20, budgetMs: 20_000 });
   let storage: unknown;
-  if (req.query.cleanup === "1") {
+  if (cleanupOnly || req.query.cleanup === "1") {
     try {
       storage = await sweepProductStorage();
     } catch (error) {

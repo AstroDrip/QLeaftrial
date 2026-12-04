@@ -123,6 +123,12 @@ function createPrismaClient(): PrismaClient {
 
 export const prisma = globalForPrisma.prisma ?? createPrismaClient();
 
+export async function disconnectDatabase() {
+  await prisma.$disconnect();
+  const pool = globalForPrisma.pgPool;
+  if (pool && !pool.ending) await pool.end();
+}
+
 // In serverless execution environments (Vercel), freezing and resuming execution
 // can cause multiple client instantiations if not explicitly saved on globalThis.
 globalForPrisma.prisma = prisma;

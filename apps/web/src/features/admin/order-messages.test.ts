@@ -17,6 +17,21 @@ const products = [{ id: "p1", name: "Areca Palm" }, { id: "p2", name: "Orchid" }
 const origin = "https://qleaves.qa";
 
 describe("customer WhatsApp messages", () => {
+  it.each([
+    ["PENDING", "PENDING", "awaiting confirmation", "بانتظار التأكيد"],
+    ["PENDING", "PAID", "Payment confirmed", "تم تأكيد الدفع"],
+    ["CONFIRMED", "PAID", "Payment confirmed", "تم تأكيد الدفع"],
+    ["CONFIRMED", "PENDING", "awaiting confirmation", "بانتظار التأكيد"],
+    ["CONFIRMED", "FAILED", "Payment was not received", "تعذر تأكيد الدفع"],
+    ["CANCELLED", "PENDING", "No payment was confirmed", "لم يتم تأكيد"],
+    ["CANCELLED", "PAID", "refund follow-up", "متابعة رد المبلغ"],
+    ["DELIVERED", "PAID", "Payment confirmed", "تم تأكيد الدفع"],
+    ["DELIVERED", "PENDING", "payment is unconfirmed", "الدفع غير مؤكد"],
+  ])("covers %s with %s in both languages", (status, paymentStatus, en, ar) => {
+    const saved = order({ status, paymentStatus, paymentMethod: "FAWRAN", transactionReference: "fixture-ref" });
+    expect(whatsappText({ order: saved, origin, language: "en" })).toContain(en);
+    expect(whatsappText({ order: saved, origin, language: "ar" })).toContain(ar);
+  });
   it("thanks the customer and links their invoice once the order is accepted or completed", () => {
     for (const status of ["CONFIRMED", "DELIVERED"]) {
       const text = whatsappText({ order: order({ status }), language: "en", origin });

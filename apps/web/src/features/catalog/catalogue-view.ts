@@ -1,6 +1,6 @@
 import type { SiteLanguage } from "../../content/locales";
 import type { CatalogueMedia, CatalogueProduct } from "./catalogue-types";
-import type { ProductListParams, ProductListResponse, ProductMedia, ProductSummary } from "./product-types";
+import type { ProductDetail, ProductListParams, ProductListResponse, ProductMedia, ProductSummary } from "./product-types";
 import { searchProducts } from "./search";
 import { canonicalCategory } from "./shop-categories";
 import { inSize, placementValues } from "./product-size";
@@ -18,6 +18,16 @@ function mediaToSummary(medium: CatalogueMedia | null): ProductMedia | null {
     width: medium.width,
     height: medium.height,
     purpose: medium.purpose === "catalog" || medium.purpose === "detail" ? medium.purpose : undefined,
+    photoKey: medium.photoKey,
+  };
+}
+
+export function catalogueProductToDetail(product: CatalogueProduct): ProductDetail {
+  const summary = catalogueProductToSummary(product, "en");
+  const { description, descriptionAr, watering, wateringAr, humidity, humidityAr, soil, soilAr, temperature, temperatureAr } = product;
+  return {
+    ...summary, description, descriptionAr, watering, wateringAr, humidity, humidityAr,
+    soil, soilAr, temperature, temperatureAr, media: summary.media ?? [],
   };
 }
 

@@ -8,22 +8,22 @@ describe("orders and admin operations", () => {
   beforeEach(resetDatabase);
   afterAll(() => prisma.$disconnect());
 
-  it("creates an order at server-side prices and decrements inventory", async () => {
+  it("creates an order at server-side prices and leaves pending stock available", async () => {
     const product = await seededProduct("house-plant");
     const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({
       items: [{ productId: product.id, quantity: 2, unitPriceQar: 1 }],
     }));
     expect(response.status).toBe(201);
     expect(response.body).toEqual(expect.objectContaining({ orderNumber: expect.stringMatching(/^QL-/), subtotalQar: product.priceQar * 2 }));
-    expect(await inventoryFor(product.id)).toMatchObject({ quantity: 10 });
+    expect(await inventoryFor(product.id)).toMatchObject({ quantity: 12 });
   });
 
-  it("rejects orders that exceed stock without creating a record", async () => {
+  it("records requests above physical stock without deducting inventory", async () => {
     const product = await seededProduct("house-plant");
     const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 99 }] }));
-    expect(response.status).toBe(409);
-    expect(response.body.error.code).toBe("INSUFFICIENT_STOCK");
-    expect(await prisma.order.count()).toBe(0);
+    expect(response.status).toBe(201);
+    expect(await prisma.order.count()).toBe(1);
+    expect(await inventoryFor(product.id)).toMatchObject({ quantity: 12 });
   });
 
   it("lists orders and updates status for an authenticated admin", async () => {
@@ -136,7 +136,7 @@ describe("orders and admin operations", () => {
     expect(await inventoryFor(fiddleLeaf.id)).toMatchObject({ quantity: 6 });
   });
 
-  it("rolls back an edited acceptance when replacement stock changed", async () => {
+  it("accepts a replacement with less stock than requested and reports the shortage", async () => {
     const housePlant = await seededProduct("house-plant");
     const fiddleLeaf = await prisma.product.findUniqueOrThrow({ where: { slug: "fiddle-leaf-fig" } });
     const agent = await loggedInAgent();
@@ -158,15 +158,15 @@ describe("orders and admin operations", () => {
         }],
       });
 
-    expect(rejected.status).toBe(409);
-    expect(rejected.body.error.code).toBe("INSUFFICIENT_STOCK");
-    expect(await inventoryFor(housePlant.id)).toMatchObject({ quantity: 11 });
-    expect(await inventoryFor(fiddleLeaf.id)).toMatchObject({ quantity: 8 });
+    expect(rejected.status).toBe(200);
+    expect(rejected.body.items[0]).toMatchObject({ reservedQuantity: 8, shortageQuantity: 1 });
+    expect(await inventoryFor(housePlant.id)).toMatchObject({ quantity: 12 });
+    expect(await inventoryFor(fiddleLeaf.id)).toMatchObject({ quantity: 0 });
     expect(await prisma.order.findUnique({ where: { id: created.body.id }, include: { items: true } }))
       .toMatchObject({
-        status: "PENDING",
-        subtotalQar: housePlant.priceQar,
-        items: [expect.objectContaining({ productId: housePlant.id, quantity: 1 })],
+        status: "CONFIRMED",
+        subtotalQar: fiddleLeaf.priceQar * 9,
+        items: [expect.objectContaining({ productId: fiddleLeaf.id, quantity: 9 })],
       });
   });
 
@@ -176,6 +176,7 @@ describe("orders and admin operations", () => {
     const created = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({
       items: [{ productId: product.id, quantity: 2 }],
     }));
+    await agent.patch(`/api/v1/admin/orders/${created.body.id}/status`).send({ status: "CONFIRMED" }).expect(200);
     expect(await inventoryFor(product.id)).toMatchObject({ quantity: 10 });
 
     const declined = await agent

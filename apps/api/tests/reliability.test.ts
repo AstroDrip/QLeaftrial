@@ -51,8 +51,7 @@ describe("placing an order exactly once", () => {
     expect(retry.body.id).toBe(first.body.id);
     expect(retry.body.orderNumber).toBe(first.body.orderNumber);
     expect(await prisma.order.count()).toBe(1);
-    // Stock was taken once, not twice.
-    expect((await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } })).quantity).toBe(11);
+    expect((await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } })).quantity).toBe(12);
   });
 
   it("creates one order when a double tap sends two requests at the same moment", async () => {
@@ -130,7 +129,7 @@ describe("placing an order exactly once", () => {
     expect(await prisma.order.count()).toBe(0);
   });
 
-  it("lets only one of two customers buy the last item", async () => {
+  it("records both requests for the last item without reserving stock", async () => {
     const product = await seededProduct("house-plant");
     await prisma.inventory.update({ where: { productId: product.id }, data: { quantity: 1 } });
     const body = validOrder({ items: [{ productId: product.id, quantity: 1 }] });
@@ -141,9 +140,9 @@ describe("placing an order exactly once", () => {
       request(app).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(body),
     ]);
 
-    expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
-    expect(await prisma.order.count()).toBe(1);
-    expect((await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } })).quantity).toBe(0);
+    expect(results.map((result) => result.status)).toEqual([201, 201]);
+    expect(await prisma.order.count()).toBe(2);
+    expect((await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } })).quantity).toBe(1);
   });
 });
 

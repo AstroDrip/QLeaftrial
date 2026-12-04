@@ -4,6 +4,7 @@ import { requireAdmin } from "../auth/auth.middleware.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { getStoreSettings, updateStoreSettings } from "./store-settings.service.js";
 import { applyEdgeOnlyCacheHeaders } from "../../middleware/cache-headers.js";
+import { fawranRecipient } from "../orders/fawran.js";
 
 export const storeSettingsRouter = Router();
 
@@ -12,12 +13,14 @@ export const storeSettingsRouter = Router();
 // the About page. Checkout re-checks "ordering enabled" on the server, so a stale copy is harmless.
 storeSettingsRouter.get("/storefront/settings", async (_request, response) => {
   applyEdgeOnlyCacheHeaders(response);
-  response.json(await getStoreSettings());
+  const recipient = fawranRecipient();
+  response.json({ ...await getStoreSettings(), ...(recipient ? { fawran: recipient } : {}) });
 });
 
 storeSettingsRouter.get("/admin/storefront-settings", requireAdmin, async (_request, response) => {
   response.setHeader("Cache-Control", "no-store");
-  response.json(await getStoreSettings());
+  const recipient = fawranRecipient();
+  response.json({ ...await getStoreSettings(), ...(recipient ? { fawran: recipient } : {}) });
 });
 
 storeSettingsRouter.put("/admin/storefront-settings", requireAdmin, async (request, response) => {

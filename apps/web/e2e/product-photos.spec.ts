@@ -43,6 +43,8 @@ for (const language of ["en", "ar"] as const) {
       const slideshow = card(page, "three-photos").locator("[data-photos]");
       // The first visit can wait on the test server compiling the page.
       await expect(slideshow).toHaveAttribute("data-photos", "3", { timeout: 20_000 });
+      await slideshow.scrollIntoViewIfNeeded();
+      await expect(slideshow).toBeInViewport({ ratio: 0.6 });
       const boxBefore = await slideshow.boundingBox();
       const frames = await slideshow.evaluate((element) => new Promise<Array<{ photo: string | null; opacities: number[] }>>((resolve) => {
         const out: Array<{ photo: string | null; opacities: number[] }> = [];
@@ -75,7 +77,7 @@ for (const language of ["en", "ar"] as const) {
       const thumbs = page.locator(".product-gallery__thumb");
       await expect(thumbs).toHaveCount(3, { timeout: 20_000 });
       await expect(thumbs.nth(0)).toHaveAttribute("aria-pressed", "true");
-      // The first automatic change comes 3 to 6 seconds after the photo is on screen.
+      // An automatic change follows the first photograph once the gallery is visible.
       await expect(thumbs.nth(1)).toHaveAttribute("aria-pressed", "true", { timeout: 12_000 });
       await thumbs.nth(2).click();
       await expect(thumbs.nth(2)).toHaveAttribute("aria-pressed", "true");

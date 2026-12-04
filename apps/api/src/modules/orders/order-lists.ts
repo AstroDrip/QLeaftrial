@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { containsText, pageOf, pageQuerySchema, qatarDayOf, qatarDayStart, skipFor, type Page } from "../../lib/paging.js";
 import { ADMIN_ORDER_INCLUDE_FOR_LISTS } from "./order.service.js";
+import type { Prisma } from "../../../generated/sqlite/index.js";
 
 // Paged admin views of orders and invoices: filtering, counting and adding up happen in the database, so the
 // admin stays quick with thousands of orders.
@@ -43,8 +44,8 @@ export async function listOrdersPage(query: z.infer<typeof orderPageSchema>): Pr
 }
 
 /** Every order id in a finished tab (declined or completed), for "Clear" (deleted in chunks of 100). */
-export async function orderIdsInTab(tab: "CANCELLED" | "DELIVERED"): Promise<string[]> {
-  const rows = await db.order.findMany({ where: { status: tab }, select: { id: true } });
+export async function orderIdsInTab(where: Prisma.OrderWhereInput): Promise<string[]> {
+  const rows = await db.order.findMany({ where, select: { id: true } });
   return rows.map((row: { id: string }) => row.id);
 }
 
@@ -66,7 +67,8 @@ const nextDay = (day: string) => new Date(qatarDayStart(day).getTime() + 24 * 60
 export async function listInvoicesPage(query: z.infer<typeof invoicePageSchema>) {
   const createdAt = { ...(query.from ? { gte: qatarDayStart(query.from) } : {}), ...(query.to ? { lt: nextDay(query.to) } : {}) };
   const payment = query.payment === "paid" ? { paymentStatus: "PAID" } : query.payment === "unpaid" ? { paymentStatus: { not: "PAID" } } : {};
-  const where = { status: { not: "CANCELLED" }, ...(query.from || query.to ? { createdAt } : {}), ...payment, ...searchWhere(query.q) };
+  const where = { status: { not: "CANCELLED" }, ...(query.from || query.to ? { createdAt } : {}), ...payment,
+    ...searchWhere(query.q?.replace(/^INV-/i, "")) };
   const sum = async (extra: object) => {
     const grouped = await db.order.groupBy({ by: ["paymentStatus"], where: { ...where, ...extra }, _sum: { subtotalQar: true, deliveryFeeQar: true }, _count: { _all: true } });
     let paidQar = 0; let unpaidQar = 0; let count = 0;

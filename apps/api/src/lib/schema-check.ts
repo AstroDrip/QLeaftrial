@@ -6,6 +6,8 @@ const db = prisma as unknown as {
   order: { findFirst(args: unknown): Promise<unknown> };
   notificationOutbox: { findFirst(args: unknown): Promise<unknown> };
   adminAuditLog: { findFirst(args: unknown): Promise<unknown> };
+  orderItem: { findFirst(args: unknown): Promise<unknown> };
+  inventoryMovement: { findFirst(args: unknown): Promise<unknown> };
 };
 
 export type SchemaState = "current" | "outdated";
@@ -21,9 +23,11 @@ export function isMissingSchema(error: unknown): boolean {
 export async function requiredSchemaState(): Promise<SchemaState> {
   try {
     await Promise.all([
-      db.order.findFirst({ select: { id: true, idempotencyKey: true, requestFingerprint: true } }),
+      db.order.findFirst({ select: { id: true, idempotencyKey: true, requestFingerprint: true, transactionReference: true, paymentVerifiedAt: true, paymentVerifiedBy: true, refundRequiredAt: true } }),
       db.notificationOutbox.findFirst({ select: { id: true, dedupeKey: true, leaseExpiresAt: true } }),
       db.adminAuditLog.findFirst({ select: { id: true } }),
+      db.orderItem.findFirst({ select: { reservedQuantity: true, fulfilledQuantity: true } }),
+      db.inventoryMovement.findFirst({ select: { id: true } }),
     ]);
     return "current";
   } catch (error) {

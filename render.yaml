@@ -1,0 +1,71 @@
+services:
+  - type: web
+    name: qleaves-staging
+    runtime: node
+    region: singapore
+    plan: 0.5c-512mb
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/v1/ready
+    buildCommand: npm ci --include=dev && npm run prisma:generate -w @qleaves/api && npm run supabase:status && npm run catalog:generate -w @qleaves/api && npm run build
+    startCommand: node apps/api/dist/server.js
+    envVars:
+      - key: NODE_VERSION
+        value: 24.23.0
+      - key: NODE_ENV
+        value: production
+      - key: QLEAVES_DATABASE_PROVIDER
+        value: postgresql
+      - key: QLEAVES_WEB_DIST
+        value: apps/web/dist
+      - key: QLEAVES_STAGING
+        value: "1"
+      - key: QLEAVES_REQUIRE_CATALOGUE
+        value: "1"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: PUBLIC_SITE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: RATE_LIMIT_SALT
+        generateValue: true
+      - fromGroup: qleaves-staging-worker
+  - type: cron
+    name: qleaves-staging-outbox
+    runtime: node
+    region: singapore
+    plan: 0.5c-512mb
+    autoDeployTrigger: "off"
+    schedule: "*/5 * * * *"
+    buildCommand: node --check scripts/run-render-cron.mjs
+    startCommand: node scripts/run-render-cron.mjs
+    envVars:
+      - key: NODE_VERSION
+        value: 24.23.0
+      - key: QLEAVES_WORKER_URL
+        sync: false
+      - fromGroup: qleaves-staging-worker
+
+  - type: cron
+    name: qleaves-staging-storage-cleanup
+    runtime: node
+    region: singapore
+    plan: 0.5c-512mb
+    autoDeployTrigger: "off"
+    schedule: "0 3 * * *"
+    buildCommand: node --check scripts/run-render-cron.mjs
+    startCommand: node scripts/run-render-cron.mjs --cleanup
+    envVars:
+      - key: NODE_VERSION
+        value: 24.23.0
+      - key: QLEAVES_WORKER_URL
+        sync: false
+      - fromGroup: qleaves-staging-worker
+
+envVarGroups:
+  - name: qleaves-staging-worker
+    envVars:
+      - key: CRON_SECRET
+        generateValue: true

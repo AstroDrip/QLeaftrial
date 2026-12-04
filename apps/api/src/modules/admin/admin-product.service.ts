@@ -1,4 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
+import type { Prisma } from "../../../generated/sqlite/index.js";
+import type { Actor } from "./audit.js";
+import { setAvailableStock } from "../orders/inventory.js";
 import { z } from "zod";
 import { containsText, pageOf, pageQuerySchema, skipFor } from "../../lib/paging.js";
 import { ApiError } from "../../middleware/error-handler.js";
@@ -264,7 +267,6 @@ type TransactionDatabase = {
 };
 
 const productRepository = prisma.product as unknown as AdminProductRepository;
-const productCreateRepository = prisma.product as unknown as AdminProductCreateRepository;
 const transactionDatabase = prisma as unknown as TransactionDatabase;
 
 type AdminProductDeleteRepository = {
@@ -379,6 +381,7 @@ export async function getAdminProduct(id: string): Promise<AdminProduct> {
 export async function updateAdminProduct(
   id: string,
   input: UpdateAdminProductInput,
+  actor: Actor = { id: null, name: "Admin" },
 ): Promise<AdminProduct> {
   return transactionDatabase.$transaction(async (transaction) => {
     const existing = await transaction.product.findUnique({
@@ -407,17 +410,10 @@ export async function updateAdminProduct(
           select: adminProductSelection,
         });
 
-    const inventory = input.stock === undefined
-      ? await transaction.inventory.findUnique({
-          where: { productId: id },
-          select: { quantity: true },
-        })
-      : await transaction.inventory.upsert({
-          where: { productId: id },
-          create: { productId: id, quantity: input.stock },
-          update: { quantity: input.stock },
-          select: { quantity: true },
-        });
+    if (input.stock !== undefined) {
+      await setAvailableStock(transaction as unknown as Prisma.TransactionClient, id, input.stock, actor);
+    }
+    const inventory = await transaction.inventory.findUnique({ where: { productId: id }, select: { quantity: true } });
 
     return toAdminProduct({ ...product, inventory });
   });
@@ -457,7 +453,7 @@ function mediaRows(
     }));
 }
 
-export async function createAdminProduct(input: CreateAdminProductInput): Promise<AdminProduct> {
+export async function createAdminProduct(input: CreateAdminProductInput, actor: Actor = { id: null, name: "Admin" }): Promise<AdminProduct> {
   // A product without a confirmed price (0 QAR) is kept as an unpublished draft instead of being refused; it can be
   // published once it has a price.
   const published = input.priceQar > 0;
@@ -477,7 +473,9 @@ export async function createAdminProduct(input: CreateAdminProductInput): Promis
   const finalStoragePaths = finalizedImages.map((image) => image.storagePath);
 
   try {
-    const product = await productCreateRepository.create({
+    const product = await prisma.$transaction(async (tx) => {
+      const repository = tx.product as unknown as AdminProductCreateRepository;
+      const created = await repository.create({
       data: {
         slug: input.slug,
         sku: input.sku,
@@ -503,6 +501,10 @@ export async function createAdminProduct(input: CreateAdminProductInput): Promis
         },
       },
       select: adminProductSelection,
+      });
+      await tx.inventoryMovement.create({ data: { productId: created.id, kind: "INITIAL",
+        before: 0, after: input.stock, quantity: input.stock, reason: "Product created", adminUserId: actor.id, adminName: actor.name } });
+      return created;
     });
 
     if (stagedPaths.length > 0) {

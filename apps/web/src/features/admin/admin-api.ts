@@ -1,5 +1,6 @@
 import type { AdminPage } from "./admin-list";
 import { errorFromResponse } from "../../lib/api-error";
+import type { StoreSettings } from "../../app/providers";
 import { createProductImageVariants, type ProductImageVariant } from "./product-image-variants";
 
 export interface AdminSession { name: string }
@@ -130,6 +131,10 @@ export type CreateAdminProductInput = CreateAdminProductFields & {
 };
 
 export interface AdminOrderItem {
+  availableQuantity?: number;
+  reservedQuantity?: number;
+  shortageQuantity?: number;
+  fulfilledQuantity?: number;
   id: string;
   productId: string;
   productName: string;
@@ -179,7 +184,11 @@ export interface AdminOrder {
   addressLine1: string;
   area: string;
   deliveryNotes?: string | null;
-  paymentMethod: "COD" | "PAYMENT_LINK";
+  paymentMethod: "COD" | "PAYMENT_LINK" | "FAWRAN";
+  transactionReference?: string | null;
+  paymentVerifiedAt?: string | null;
+  paymentVerifiedBy?: string | null;
+  refundRequiredAt?: string | null;
   subtotalQar: number;
   deliveryFeeQar: number;
   /** Below the free-delivery threshold: the charge is still to be agreed with the customer. */
@@ -220,14 +229,7 @@ export interface AdminDashboard {
   pendingDeliveryQar?: number;
 }
 
-export interface StoreSettings {
-  orderingEnabled: boolean;
-  commercialRegistration: string | null;
-  ecommerceLicense: string | null;
-  businessAddress: string | null;
-  supportEmail: string | null;
-  supportPhone: string | null;
-}
+export type { StoreSettings } from "../../app/providers";
 
 export interface AdminSalesReport {
   orders: number;
@@ -448,8 +450,13 @@ export const adminApi = {
   ordersPage: (params: OrderPageParams): Promise<AdminPage<AdminOrder, Record<OrderTab, number>>> =>
     request(`/admin/orders?${listQuery(params)}`),
   order: (id: string): Promise<AdminOrder> => request<AdminOrder>(`/admin/orders/${encodeURIComponent(id)}`),
-  clearOrderTab: (tab: "CANCELLED" | "DELIVERED"): Promise<{ deleted: number }> =>
-    request(`/admin/orders/clear-tab`, { method: "POST", body: JSON.stringify({ tab }) }),
+  orderClearCount: (tab: "CANCELLED" | "DELIVERED"): Promise<{ count: number }> =>
+    request(`/admin/orders/clear-count?tab=${tab}`),
+  clearOrderTab: (tab: "CANCELLED" | "DELIVERED", expectedCount?: number): Promise<{ deleted: number }> =>
+    request(`/admin/orders/clear-tab`, { method: "POST", body: JSON.stringify({ tab, expectedCount }) }),
+  restoreOrder: (id: string) => request<AdminOrder>(`/admin/orders/${encodeURIComponent(id)}/restore`, { method: "POST" }),
+  allocateOrderStock: (id: string, input: { itemId: string; receivedQuantity: number; receiptId: string; reason?: string }) =>
+    request<AdminOrder>(`/admin/orders/${encodeURIComponent(id)}/allocate-stock`, { method: "POST", body: JSON.stringify(input) }),
   invoicesPage: (params: InvoicePageParams): Promise<AdminPage<AdminOrder> & { totals: InvoiceTotals; dayTotals: Record<string, number> }> =>
     request(`/admin/invoices?${listQuery(params)}`),
   updateOrderStatus: (id: string, status: string) =>
@@ -504,7 +511,8 @@ export const adminApi = {
       method: "PUT",
       body: JSON.stringify({ orderingEnabled }),
     }),
-  updateBusinessSettings: (settings: Omit<StoreSettings, "orderingEnabled">): Promise<StoreSettings> =>
+  storefrontSettings: () => request<StoreSettings>("/admin/storefront-settings"),
+  updateBusinessSettings: (settings: Omit<StoreSettings, "orderingEnabled" | "fawran">): Promise<StoreSettings> =>
     request<StoreSettings>("/admin/storefront-settings", {
       method: "PUT",
       body: JSON.stringify(settings),

@@ -29,14 +29,20 @@ function FadeLayer({ layer, photo, onReady, ...image }: { layer: Layer; photo: P
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (layer.shown) return;
-    const img = box.current?.querySelector("img");
-    if (!img) return;
+    const layerElement = box.current;
+    const img = layerElement?.querySelector("img");
+    if (!layerElement || !img) return;
     let cancelled = false;
     const reveal = () => {
       if (cancelled) return;
       // decode() resolves once the picture can be painted in full; a failure still reveals (the browser shows what it has).
       const ready = typeof img.decode === "function" ? img.decode().catch(() => undefined) : Promise.resolve();
-      void ready.then(() => { if (!cancelled) requestAnimationFrame(() => onReady(layer.key)); });
+      void ready.then(() => {
+        if (cancelled) return;
+        // Cached images can decode before the first paint. Commit the hidden style before revealing it.
+        window.getComputedStyle(layerElement).opacity;
+        requestAnimationFrame(() => { if (!cancelled) onReady(layer.key); });
+      });
     };
     if (img.complete && img.naturalWidth > 0) reveal();
     else {

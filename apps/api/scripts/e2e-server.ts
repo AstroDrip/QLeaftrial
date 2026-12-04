@@ -34,6 +34,8 @@ Object.assign(process.env, {
   SUPABASE_SERVICE_ROLE_KEY: "",
   SUPABASE_PRODUCT_IMAGE_BUCKET: "e2e-photos",
   RATE_LIMIT_SALT: "e2e-rate-limit-salt-not-real",
+  FAWRAN_RECIPIENT_NAME: "E2E test merchant",
+  FAWRAN_RECIPIENT_IDENTIFIER: "fixture-only",
   DATABASE_URL: "",
 });
 

@@ -74,18 +74,18 @@ describe("CartPage", () => {
     expect(minus).toBeDisabled();
   });
 
-  it("stops the plus at the stock available and only accepts digits when typing", async () => {
-    useCartStore.setState({ items: [{ ...useCartStore.getState().items[0], quantity: 11 }] });
+  it("stops the plus at the order limit and only accepts digits when typing", async () => {
+    useCartStore.setState({ items: [{ ...useCartStore.getState().items[0], quantity: 99 }] });
     render(<MemoryRouter><CartPage /></MemoryRouter>);
     const group = screen.getByRole("group", { name: /house plant quantity/i });
     const [, field, plus] = [...group.children] as HTMLElement[];
 
     await userEvent.click(plus);
     expect(plus).toBeDisabled();
-    expect(useCartStore.getState().items[0]?.quantity).toBe(12);
+    expect(useCartStore.getState().items[0]?.quantity).toBe(100);
 
     await userEvent.type(field, "abc");
-    expect(field).toHaveValue("12");
+    expect(field).toHaveValue("100");
   });
 
   function cartAfter(entries: string[]) {

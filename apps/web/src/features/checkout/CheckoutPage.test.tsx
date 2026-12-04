@@ -22,9 +22,10 @@ const plant = (priceQar: number, quantity = 1) => ({ id: "plant-1", slug: "plant
 
 // Geo requests get a fixed Qatar answer; everything else goes to the test's own fetch mock.
 const reverseAnswer: Record<string, unknown> = { inQatar: true, formattedAddress: "Ali Bin Abdulla Street, Souq Waqif, Qatar", area: "Souq Waqif", street: "Ali Bin Abdulla Street", landmark: null, precision: "street" };
-function renderCheckout(fetchMock = vi.fn()) {
+function renderCheckout(fetchMock = vi.fn(), settings = {}) {
   vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input).includes("/api/v1/geo/")) return Promise.resolve({ ok: true, status: 200, json: async () => reverseAnswer } as Response);
+    if (String(input) === "/api/v1/storefront/settings") return Promise.resolve({ ok: true, json: async () => settings } as Response);
     return fetchMock(input, init);
   }));
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -60,6 +61,15 @@ describe("CheckoutPage", () => {
     expect(summary).toHaveTextContent("DeliveryTo be confirmed");
     expect(summary).toHaveTextContent("Total before delivery20 QAR");
     expect(summary).not.toHaveTextContent(/Free/);
+  });
+
+  it("offers configured Fawran but tells small orders to wait before transferring", async () => {
+    useCartStore.setState({ items: [plant(100)] });
+    renderCheckout(vi.fn(), { fawran: { name: "Fixture merchant", identifier: "fixture-only" } });
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: /payment method/i }), await screen.findByRole("option", { name: "Fawran" }));
+    expect(screen.getByText(/wait for the shop to confirm the final amount/i)).toBeVisible();
+    expect(screen.queryByText(/fixture-only/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/transfer reference/i)).not.toBeInTheDocument();
   });
 
   it("at 149 QAR still shows the notice; at exactly 150 QAR delivery is free and there is no notice", async () => {

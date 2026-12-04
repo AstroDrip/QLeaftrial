@@ -11,6 +11,7 @@ datasource db {
 enum PaymentMethod {
   COD
   PAYMENT_LINK
+  FAWRAN
 }
 
 enum PaymentStatus {
@@ -169,6 +170,10 @@ model Order {
   paymentMethod   PaymentMethod
   paymentStatus   PaymentStatus @default(PENDING)
   paymentUrl      String?
+  transactionReference String?
+  paymentVerifiedAt DateTime?
+  paymentVerifiedBy String?
+  refundRequiredAt DateTime?
   editSummary     String?
   status          OrderStatus   @default(PENDING)
   subtotalQar     Int
@@ -272,6 +277,23 @@ model OrderDeliveryLocation {
   createdAt        DateTime @default(now())
 }
 
+model InventoryMovement {
+  id          String   @id @default(cuid())
+  productId   String
+  orderId     String?
+  kind        String
+  before      Int
+  after       Int
+  quantity    Int
+  reason      String
+  adminUserId String?
+  adminName   String
+  createdAt   DateTime @default(now())
+
+  @@index([productId, createdAt])
+  @@index([orderId])
+}
+
 model OrderItem {
   id           String   @id @default(cuid())
   orderId      String
@@ -282,6 +304,8 @@ model OrderItem {
   sku          String
   unitPriceQar Int
   quantity     Int
+  reservedQuantity Int @default(0)
+  fulfilledQuantity Int @default(0)
   createdAt    DateTime @default(now())
 
   @@index([orderId])

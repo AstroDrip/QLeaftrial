@@ -39,7 +39,7 @@ function ProductShelf({ shelf, orderingEnabled, viewAll, start }: { shelf: Shelf
         <h2 id={`home-${shelf.id}`}>{shelf.title}</h2>
         <Link to={shelf.link}>{viewAll}</Link>
       </div>
-      <ul className="product-grid">
+      <ul className="product-grid home-shelf-grid">
         {shelf.items.map((product) => <ProductCard key={product.id} product={product} orderingEnabled={orderingEnabled} headingLevel={3} startPhoto={start[product.id] ?? 0} />)}
       </ul>
     </section>

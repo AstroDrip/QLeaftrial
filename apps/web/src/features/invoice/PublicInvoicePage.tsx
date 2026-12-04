@@ -1,9 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useSiteLanguage } from "../../app/providers";
 import { Seo } from "../../components/Seo";
 import { InvoiceDocument } from "../admin/AdminInvoicePage";
-import { fetchPublicInvoice } from "./invoice-api";
+import { fetchPublicInvoice, submitTransferReference } from "./invoice-api";
 import "../admin/invoice.css";
 
 const copy = {
@@ -17,12 +18,18 @@ export function PublicInvoicePage() {
   const token = search.get("token") ?? "";
   const { language } = useSiteLanguage();
   const t = copy[language];
+  const isArabic = language === "ar";
+  const [reference, setReference] = useState("");
   const invoice = useQuery({
     queryKey: ["public-invoice", orderNumber, token],
     queryFn: () => fetchPublicInvoice(orderNumber, token),
     enabled: Boolean(orderNumber && token),
     retry: false,
     staleTime: 60_000,
+  });
+  const transfer = useMutation({
+    mutationFn: () => submitTransferReference(orderNumber, token, reference),
+    onSuccess: () => { setReference(""); void invoice.refetch(); },
   });
 
   return (
@@ -35,6 +42,18 @@ export function PublicInvoicePage() {
       {invoice.isPending && token ? <p role="status">{t.loading}</p> : null}
       {invoice.isError || !token ? <p role="alert">{t.missing}</p> : null}
       {invoice.data ? <InvoiceDocument order={invoice.data} language={language} /> : null}
+      {invoice.data?.canSubmitTransferReference && !transfer.isSuccess ? (
+        <form className="invoice-toolbar" onSubmit={(event) => { event.preventDefault(); transfer.mutate(); }}>
+          <label>{isArabic ? "مرجع تحويل فوراً" : "Fawran transfer reference"}
+            <input value={reference} onChange={(event) => setReference(event.target.value)} required maxLength={120} disabled={transfer.isPending} />
+          </label>
+          <button type="submit" className="primary-button" disabled={transfer.isPending}>{isArabic ? "إرسال المرجع" : "Submit reference"}</button>
+        </form>
+      ) : null}
+      {transfer.isError ? <p role="alert">{isArabic ? "تعذر إرسال المرجع. يرجى التواصل مع المتجر." : "Could not submit the reference. Please contact the shop."}</p> : null}
+      {transfer.isSuccess || (invoice.data?.transferReferenceSubmitted && invoice.data.paymentStatus === "PENDING") ? (
+        <p role="status">{isArabic ? "تم إرسال المرجع. الدفع بانتظار التحقق." : "Reference submitted. Payment is pending verification."}</p>
+      ) : null}
     </section>
   );
 }

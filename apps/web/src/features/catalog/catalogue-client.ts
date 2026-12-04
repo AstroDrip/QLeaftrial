@@ -121,6 +121,7 @@ async function fetchJson(url: string, timeoutMs: number, signal?: AbortSignal): 
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
+  if (signal?.aborted) abort();
   try {
     const response = await fetch(url, { signal: controller.signal, headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error(`Catalogue request failed (${response.status})`);
@@ -174,14 +175,18 @@ export async function fetchCatalogue(signal?: AbortSignal, onProgress?: (catalog
 }
 
 /** The catalogue for display: the browser's saved copy at once, then refreshed in the background. */
-export function useCatalogue() {
+export function useCatalogue(enabled = true) {
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: CATALOGUE_QUERY_KEY,
+    enabled,
     queryFn: ({ signal }) => fetchCatalogue(signal, (catalogue) => {
       // Shown as soon as it is known, unless something at least as fresh is already on screen.
-      queryClient.setQueryData<LoadedCatalogue>(CATALOGUE_QUERY_KEY, (current) =>
-        current && catalogueFreshness(current) >= catalogueFreshness(catalogue) && !(catalogue.source === "live" && current.source !== "live") ? current : catalogue);
+      queryClient.setQueryData<LoadedCatalogue>(CATALOGUE_QUERY_KEY, (current) => {
+        if (!current) return catalogue;
+        const difference = catalogueFreshness(catalogue) - catalogueFreshness(current);
+        return difference > 0 || (difference === 0 && catalogue.source === "live") ? catalogue : current;
+      });
     }),
     initialData: () => {
       const cached = readCachedCatalogue();
@@ -190,6 +195,7 @@ export function useCatalogue() {
     initialDataUpdatedAt: () => readCachedCatalogue()?.savedAt,
     staleTime: 60_000,
     retry: 1,
+    refetchOnWindowFocus: true,
   });
 }
 

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useSiteLanguage } from "../../app/providers";
-import { cartSubtotal, useCartStore } from "./cart-store";
+import { cartSubtotal, MAX_CART_QUANTITY, useCartStore } from "./cart-store";
 import { Seo } from "../../components/Seo";
 import { FreeDeliveryProgress } from "./FreeDeliveryProgress";
 import { TrashIcon } from "../../components/icons";
 
 // A minus and a plus on either side of the number; the number can still be typed over.
-function CartQuantity({ id, name, quantity, stock, onCommit, quantityLabel, decreaseLabel, increaseLabel }: { id: string; name: string; quantity: number; stock: number; onCommit: (id: string, quantity: number) => void; quantityLabel: string; decreaseLabel: string; increaseLabel: string }) {
+function CartQuantity({ id, name, quantity, onCommit, quantityLabel, decreaseLabel, increaseLabel }: { id: string; name: string; quantity: number; onCommit: (id: string, quantity: number) => void; quantityLabel: string; decreaseLabel: string; increaseLabel: string }) {
   const [draft, setDraft] = useState(String(quantity));
   useEffect(() => setDraft(String(quantity)), [quantity]);
   return (
@@ -27,7 +27,7 @@ function CartQuantity({ id, name, quantity, stock, onCommit, quantityLabel, decr
         }}
         onBlur={() => { if (draft.trim() === "") setDraft(String(quantity)); }}
       />
-      <button type="button" aria-label={`${increaseLabel} ${name}`} disabled={quantity >= stock} onClick={() => onCommit(id, quantity + 1)}>+</button>
+      <button type="button" aria-label={`${increaseLabel} ${name}`} disabled={quantity >= MAX_CART_QUANTITY} onClick={() => onCommit(id, quantity + 1)}>+</button>
     </div>
   );
 }
@@ -129,7 +129,7 @@ export function CartPage() {
               </div>
 
               <div className="cart-item__actions">
-                <CartQuantity id={item.id} name={isArabic ? item.nameAr?.trim() || item.name : item.name} quantity={item.quantity} stock={item.stock} onCommit={setQuantity} quantityLabel={content.cart.quantity} decreaseLabel={isArabic ? "إنقاص" : "Decrease"} increaseLabel={isArabic ? "زيادة" : "Increase"} />
+                <CartQuantity id={item.id} name={isArabic ? item.nameAr?.trim() || item.name : item.name} quantity={item.quantity} onCommit={setQuantity} quantityLabel={content.cart.quantity} decreaseLabel={isArabic ? "إنقاص" : "Decrease"} increaseLabel={isArabic ? "زيادة" : "Increase"} />
                 <button type="button" className="cart-item__remove" aria-label={`${content.cart.remove}: ${isArabic ? item.nameAr?.trim() || item.name : item.name}`} title={content.cart.remove} onClick={() => removeItem(item.id)}>
                   <TrashIcon />
                 </button>

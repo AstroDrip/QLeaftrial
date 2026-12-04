@@ -43,7 +43,7 @@
 .admin-session-state { padding: var(--a-6); }
 
 /* ---------- Page structure ---------- */
-.admin-shell .page-shell { gap: var(--a-5); padding: 0; max-width: 1180px; }
+.admin-shell .page-shell { grid-template-columns: minmax(0, 1fr); gap: var(--a-5); padding: 0; max-width: 1180px; }
 .admin-shell .page-shell__header { gap: var(--a-2); padding-bottom: var(--a-4); border-color: var(--admin-border); }
 .admin-shell .page-shell__header h1 { font-size: clamp(2rem, 4vw, 3rem); }
 .admin-shell .eyebrow { color: var(--admin-accent); }
@@ -137,8 +137,8 @@
 .admin-order-card__header h2 { margin: var(--a-1) 0 2px; font-family: var(--sans); font-size: 1rem; font-weight: 700; line-height: 1.3; }
 .admin-order-card__contact { display: flex; flex-wrap: wrap; gap: 2px var(--a-3); color: var(--admin-muted); font-size: .8rem; }
 .admin-order-card__contact a { overflow-wrap: anywhere; }
-.admin-order-card__total { display: grid; flex-shrink: 0; justify-items: end; gap: 2px; text-align: end; }
-.admin-order-card__total strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.admin-order-card__total { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; max-inline-size: 55%; justify-items: end; gap: 2px; text-align: end; overflow-wrap: anywhere; }
+.admin-order-card__total strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .admin-order-card__total span { color: var(--admin-muted); font-size: .72rem; }
 .admin-shell .status-pill { background: #39634a; color: #eff8ed; }
 .admin-order-summary-lines { display: grid; gap: var(--a-1); margin: 0; padding: 0; list-style: none; }
@@ -466,3 +466,19 @@ html[lang="ar"] .admin-location__title { letter-spacing: 0; }
 .admin-order-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--a-2) var(--a-4); margin-bottom: var(--a-4); }
 .admin-order-filters__search { flex: 1 1 240px; }
 .admin-shell .admin-order-filters__search input { flex: 1 1 auto; min-width: 0; }
+
+@media (max-width: 720px) {
+  .admin-products-search, .admin-order-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .admin-products-sort, .admin-order-filters label { display: grid; }
+  .admin-shell .admin-products-sort select,
+  .admin-shell .admin-order-filters select,
+  .admin-shell .admin-products-search__input { width: 100%; min-width: 0; }
+}
+.admin-order-stock { min-width: 0; color: var(--admin-muted); font-size: .8rem; }
+.admin-order-stock p { margin-block: .25rem; }
+.admin-order-stock form { display: grid; gap: .5rem; width: min(100%, 22rem); padding-block: .5rem; }
+.admin-order-stock label { display: grid; gap: .25rem; min-width: 0; }

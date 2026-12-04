@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod";
 import { requireAdmin } from "../auth/auth.middleware.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import {
@@ -11,10 +12,12 @@ import {
 } from "./order.schemas.js";
 import {
   acceptEditedOrder,
+  allocateOrderShortage,
   createOrder,
   dashboardStats,
   deleteOrder,
   deleteOrders,
+  deletableOrdersWhere,
   listOrders,
   salesReport,
   updateOrderStatus,
@@ -109,9 +112,20 @@ orderRouter.get("/admin/invoices", requireAdmin, async (req, res) => {
 orderRouter.post("/admin/orders/clear-tab", async (req, res) => {
   const tab = req.body?.tab;
   if (tab !== "CANCELLED" && tab !== "DELIVERED") throw new ApiError(400, "VALIDATION_ERROR", "Only declined or completed orders can be cleared");
-  const ids = await orderIdsInTab(tab);
-  for (let index = 0; index < ids.length; index += 100) await deleteOrders(ids.slice(index, index + 100), actorFrom(res.locals));
-  res.json({ deleted: ids.length });
+  const ids = await orderIdsInTab(deletableOrdersWhere(tab));
+  if (req.body?.expectedCount !== undefined && req.body.expectedCount !== ids.length) {
+    throw new ApiError(409, "ORDER_COUNT_CHANGED", "The eligible order count has changed. Confirm the new count before clearing");
+  }
+  let deleted = 0;
+  for (let index = 0; index < ids.length; index += 100) deleted += await deleteOrders(ids.slice(index, index + 100), actorFrom(res.locals), tab);
+  res.json({ deleted });
+});
+
+orderRouter.get("/admin/orders/clear-count", async (req, res) => {
+  const tab = req.query.tab;
+  if (tab !== "CANCELLED" && tab !== "DELIVERED") throw new ApiError(400, "VALIDATION_ERROR", "Unknown order tab");
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ count: (await orderIdsInTab(deletableOrdersWhere(tab))).length });
 });
 
 orderRouter.get("/admin/orders/:id", async (req, res) => {
@@ -132,6 +146,27 @@ orderRouter.patch("/admin/orders/:id/status", async (req, res) => {
   const order = await updateOrderStatus(req.params.id, parsed.data.status, actorFrom(res.locals));
   res.json(toAdminOrder(order));
   afterResponse("order-changed", () => deliverForOrder(order.id));
+});
+
+orderRouter.post("/admin/orders/:id/restore", async (req, res) => {
+  const order = await updateOrderStatus(req.params.id, "PENDING", actorFrom(res.locals), true);
+  res.setHeader("Cache-Control", "no-store");
+  res.json(toAdminOrder(order));
+});
+
+const allocationInput = z.object({
+  itemId: z.string().min(1).max(100),
+  receivedQuantity: z.number().int().min(0).max(10_000),
+  receiptId: z.uuid(),
+  reason: z.string().trim().max(160).optional(),
+}).strict();
+
+orderRouter.post("/admin/orders/:id/allocate-stock", async (req, res) => {
+  const input = allocationInput.safeParse(req.body);
+  if (!input.success) throw new ApiError(400, "VALIDATION_ERROR", "Invalid stock allocation");
+  const order = await allocateOrderShortage(req.params.id, input.data, actorFrom(res.locals));
+  res.setHeader("Cache-Control", "no-store");
+  res.json(toAdminOrder(order));
 });
 
 orderRouter.post("/admin/orders/:id/accept-edited", async (req, res) => {

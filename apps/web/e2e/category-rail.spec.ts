@@ -26,7 +26,7 @@ function visibleCards(page: Page) {
       if (shown >= box.width - 1) whole += 1;
       else partial.push(Math.round(shown));
     }
-    return { whole, partial, gliding: scroller.hasAttribute("data-gliding") };
+    return { whole, partial, position: Math.round(scroller.scrollLeft), gliding: scroller.hasAttribute("data-gliding") };
   });
 }
 
@@ -45,13 +45,14 @@ for (const language of ["en", "ar"] as const) {
     test("comes to rest on whole cards between automatic glides", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await openHome(page, language);
-      const rests: Array<{ whole: number; partial: number[] }> = [];
+      const rests: Array<{ whole: number; partial: number[]; position: number }> = [];
       for (let sample = 0; sample < 40; sample += 1) {
         await page.waitForTimeout(250);
         const state = await visibleCards(page);
         if (!state.gliding) rests.push(state);
       }
       expect(rests.length).toBeGreaterThan(10);
+      expect(new Set(rests.map(({ position }) => position)).size).toBeGreaterThan(1);
       for (const state of rests) expect(state).toMatchObject({ whole: 2, partial: [] });
     });
 

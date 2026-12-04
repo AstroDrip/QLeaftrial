@@ -47,6 +47,7 @@ export function useSiteContent() {
 }
 
 export interface StoreSettings {
+  fawran?: { name: string; identifier: string };
   orderingEnabled: boolean;
   commercialRegistration: string | null;
   ecommerceLicense: string | null;

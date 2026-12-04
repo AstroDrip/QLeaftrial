@@ -14,7 +14,7 @@ describe("orders under simultaneous requests", () => {
   const auditLog = (prisma as any).adminAuditLog;
   const inOrder = { orderBy: [{ createdAt: "asc" }, { id: "asc" }] };
 
-  it("never sells more than the stock when customers order the last plants together", async () => {
+  it("keeps physical stock available when customers submit concurrent requests", async () => {
     const product = await seededProduct("house-plant");
     await prisma.inventory.update({ where: { productId: product.id }, data: { quantity: 3 } });
     const app = createApp();
@@ -24,8 +24,7 @@ describe("orders under simultaneous requests", () => {
     const created = responses.filter((response) => response.status === 201);
     for (const response of responses) expect([201, ...REFUSED]).toContain(response.status);
     expect(created.length).toBeGreaterThan(0);
-    expect(created.length).toBeLessThanOrEqual(3);
-    expect((await inventoryFor(product.id)).quantity).toBe(3 - created.length);
+    expect((await inventoryFor(product.id)).quantity).toBe(3);
     expect(await prisma.order.count()).toBe(created.length);
     expect(await prisma.orderItem.count()).toBe(created.length);
   });
@@ -40,21 +39,22 @@ describe("orders under simultaneous requests", () => {
     const numbers = new Set(responses.filter((response) => response.status < 300).map((response) => response.body.orderNumber));
     expect(numbers.size).toBe(1);
     expect(await prisma.order.count()).toBe(1);
-    expect((await inventoryFor(product.id)).quantity).toBe(stock - 2);
+    expect((await inventoryFor(product.id)).quantity).toBe(stock);
   });
 
   it("puts stock back once when an order is declined several times at the same moment", async () => {
     const product = await seededProduct("house-plant");
     const stock = (await inventoryFor(product.id)).quantity;
     const placed = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 4 }] }));
-    expect((await inventoryFor(product.id)).quantity).toBe(stock - 4);
     const admin = await loggedInAgent();
+    await admin.patch(`/api/v1/admin/orders/${placed.body.id}/status`).send({ status: "CONFIRMED" }).expect(200);
+    expect((await inventoryFor(product.id)).quantity).toBe(stock - 4);
     const responses = await Promise.all(Array.from({ length: 4 }, () =>
       admin.patch(`/api/v1/admin/orders/${placed.body.id}/status`).send({ status: "declined" })));
     for (const response of responses) expect([200, ...REFUSED]).toContain(response.status);
     expect((await inventoryFor(product.id)).quantity).toBe(stock);
     expect((await prisma.order.findUniqueOrThrow({ where: { id: placed.body.id } })).status).toBe("CANCELLED");
-    expect(await auditLog.count({ where: { orderId: placed.body.id, action: "order.status" } })).toBe(1);
+    expect(await auditLog.count({ where: { orderId: placed.body.id, action: "order.status" } })).toBe(2);
   });
 
   it("never records a payment on an order that was already declined, whichever request lands first", async () => {

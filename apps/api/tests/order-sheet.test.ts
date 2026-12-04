@@ -246,7 +246,7 @@ describe("Google Sheets in the API", () => {
     return request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }));
   }
 
-  it("adds the order to the sheet only once it is completed and paid, and corrects it if payment is undone", async () => {
+  it("syncs a completed paid order once and preserves it if payment reversal is refused", async () => {
     configureSheets();
     const { state, fetchMock } = fakeGoogle();
     vi.stubGlobal("fetch", fetchMock);
@@ -264,9 +264,11 @@ describe("Google Sheets in the API", () => {
     expect(state.rows).toHaveLength(2);
     expect(state.rows[1][1]).toBe(created.body.orderNumber);
 
-    await agent.patch(`/api/v1/admin/orders/${created.body.id}/payment`).send({ paymentStatus: "PENDING" }).expect(200);
+    const reversal = await agent.patch(`/api/v1/admin/orders/${created.body.id}/payment`).send({ paymentStatus: "PENDING" }).expect(409);
+    expect(reversal.body.error.code).toBe("ORDER_PAYMENT_FINAL");
     await settleBackgroundWork();
-    expect(state.rows).toHaveLength(1);
+    expect(state.rows).toHaveLength(2);
+    expect(state.rows[1][1]).toBe(created.body.orderNumber);
     // One sheet job per order, done.
     expect(await (prisma as any).notificationOutbox.findMany({ where: { orderId: created.body.id, eventType: "SHEET_SYNC" } })).toEqual([expect.objectContaining({ status: "SENT" })]);
   });

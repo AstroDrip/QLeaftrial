@@ -2,6 +2,8 @@ import { createHash, randomInt } from "node:crypto";
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { getStoreSettings } from "../admin/store-settings.service.js";
+import { fawranRecipient } from "./fawran.js";
+import { receiveStock, reconcileReservation, recordFulfilment } from "./inventory.js";
 import type { AcceptEditedOrderInput, CreateOrderInput } from "./order.schemas.js";
 import type { PrismaClient as SqlitePrismaClient } from "../../../generated/sqlite/index.js";
 import type { OrderChange } from "./order-changes.js";
@@ -15,6 +17,7 @@ const ORDER_INCLUDE = { items: true, deliveryLocation: true } as const;
 // Admin screens also see whether each order's notification emails were delivered.
 const ADMIN_ORDER_INCLUDE = {
   ...ORDER_INCLUDE,
+  items: { include: { product: { select: { inventory: { select: { quantity: true } } } } } },
   notifications: {
     orderBy: { createdAt: "asc" },
     select: { id: true, eventType: true, status: true, attempts: true, lastErrorCode: true, sentAt: true, nextAttemptAt: true },
@@ -168,23 +171,6 @@ const TRANSIENT_ATTEMPTS = 3;
 
 const ORDER_NUMBER_ATTEMPTS = 3;
 
-async function releaseReservedItems(
-  tx: any,
-  items: Array<{ productId: string; quantity: number }>,
-): Promise<void> {
-  const quantities = new Map<string, number>();
-  for (const item of items) {
-    quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
-  }
-  for (const [productId, quantity] of [...quantities].sort(([a], [b]) => a.localeCompare(b))) {
-    await tx.inventory.upsert({
-      where: { productId },
-      create: { productId, quantity },
-      update: { quantity: { increment: quantity } },
-    });
-  }
-}
-
 export type CreatedOrder = Awaited<ReturnType<typeof insertOrder>>;
 
 function canonical(value: unknown): string {
@@ -225,6 +211,9 @@ export async function createOrder(
 ): Promise<{ order: CreatedOrder; replayed: boolean }> {
   const existing = await findOrderForKey(idempotencyKey, fingerprint);
   if (existing) return { order: existing, replayed: true };
+  if (input.paymentMethod === "FAWRAN" && !fawranRecipient()) {
+    throw new ApiError(409, "FAWRAN_UNAVAILABLE", "Fawran is currently unavailable");
+  }
 
   // Checked before anything is written: a bad location never leaves a half-made order behind.
   checkedLocation(input.deliveryLocation);
@@ -257,6 +246,9 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
     for (const item of input.items) {
       quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
     }
+    if ([...quantities.values()].some((quantity) => quantity > 100)) {
+      throw new ApiError(400, "VALIDATION_ERROR", "Order at most 100 units per product");
+    }
 
     // Prices, names and SKUs come from the database at this moment, never from the request; the order
     // items keep them as a snapshot so later price or name changes never rewrite an old order.
@@ -264,8 +256,6 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
       // A published product without a real price can never be bought.
       where: { id: { in: [...quantities.keys()] }, published: true, priceQar: { gt: 0 } },
       select: { id: true, name: true, sku: true, priceQar: true },
-      // Stock rows are always locked in the same (id) order, so two orders for the same plants can never wait on
-      // each other in opposite order (a PostgreSQL deadlock).
       orderBy: { id: "asc" },
     });
     if (products.length !== quantities.size) {
@@ -281,26 +271,14 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
       });
     }
 
-    const items = [];
-    let subtotalQar = 0;
-    for (const product of products) {
-      const quantity = quantities.get(product.id)!;
-      const updated = await tx.inventory.updateMany({
-        where: { productId: product.id, quantity: { gte: quantity } },
-        data: { quantity: { decrement: quantity } },
-      });
-      if (updated.count !== 1) {
-        throw new ApiError(409, "INSUFFICIENT_STOCK", `${product.name} is out of stock`);
-      }
-      subtotalQar += product.priceQar * quantity;
-      items.push({
+    // Checkout records the request. Physical stock is allocated only when staff accept it.
+    const items = products.map((product) => ({
         productId: product.id,
         productName: product.name,
         sku: product.sku,
         unitPriceQar: product.priceQar,
-        quantity,
-      });
-    }
+        quantity: quantities.get(product.id)!,
+    }));
 
     const order = await tx.order.create({
       data: {
@@ -315,12 +293,13 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
         area: (input.deliveryLocation && municipalityAt(input.deliveryLocation.latitude, input.deliveryLocation.longitude)?.label) || input.area,
         deliveryNotes: input.deliveryNotes,
         paymentMethod: input.paymentMethod,
-        subtotalQar,
+        transactionReference: input.transactionReference,
+        subtotalQar: priced,
         // No delivery fee is priced online. At or above the free-delivery threshold delivery is free; below it the
         // team confirms the charge with the customer, so the order is flagged and the fee stays unset (0) until an
         // admin enters it. Decided here from the server's own subtotal, never from the request.
         deliveryFeeQar: 0,
-        deliveryChargePending: deliveryChargeToConfirm(subtotalQar),
+        deliveryChargePending: deliveryChargeToConfirm(priced),
         // Saved in the same transaction as the order, so an order and its location are never separated.
         ...(input.deliveryLocation ? { deliveryLocation: { create: checkedLocation(input.deliveryLocation)! } } : {}),
         deliveryLocationManual: !input.deliveryLocation && input.deliveryLocationManual === true,
@@ -340,36 +319,73 @@ export async function listOrders() {
   return db.order.findMany({ orderBy: { createdAt: "desc" }, include: ADMIN_ORDER_INCLUDE });
 }
 
-export async function updateOrderStatus(id: string, status: OrderStatusInput, actor: Actor) {
+export async function updateOrderStatus(id: string, status: OrderStatusInput, actor: Actor, restore = false) {
   const persistedStatus = normalizeStatus(status);
 
-  return db.$transaction(async (tx: any) => {
+  return db.$transaction(async (tx) => {
     const order = await tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
     if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
 
-    if (order.status === persistedStatus) return order;
+    if (order.status === persistedStatus && !restore) return order;
 
     const currentStatus = order.status as PersistedOrderStatus;
-    if (!allowedTransitions[currentStatus]?.includes(persistedStatus)) {
+    if (restore ? currentStatus !== "CANCELLED" || persistedStatus !== "PENDING" :
+        !allowedTransitions[currentStatus]?.includes(persistedStatus)) {
       throw new ApiError(
         409,
         "INVALID_ORDER_TRANSITION",
         `Order cannot move from ${currentStatus} to ${persistedStatus}`,
       );
     }
+    if (restore) {
+      if (order.paymentStatus === "PAID" || order.refundRequiredAt || order.sheetSyncedAt) {
+        throw new ApiError(409, "ORDER_PAYMENT_FINAL", "Resolve this order's financial follow-up before restoring it");
+      }
+      const orderable = await tx.product.count({
+        where: { id: { in: order.items.map((item) => item.productId) }, published: true, priceQar: { gt: 0 } },
+      });
+      if (!order.items.length || orderable !== new Set(order.items.map((item) => item.productId)).size) {
+        throw new ApiError(409, "PRODUCT_NOT_AVAILABLE", "Restore requires all plants to be published and priced");
+      }
+    }
 
     // The status is changed only if it is still what was just read. Two requests arriving together (a double tap,
     // two admins) cannot both win, so stock is put back once and only once.
-    const written = await tx.order.updateMany({ where: { id, status: currentStatus }, data: { status: persistedStatus } });
+    const written = await tx.order.updateMany({
+      where: { id, status: currentStatus },
+      data: { status: persistedStatus, ...(restore ? { paymentStatus: "PENDING", transactionReference: null, paymentVerifiedAt: null, paymentVerifiedBy: null } : {}) },
+    });
     if (written.count !== 1) throw new ApiError(409, "ORDER_CHANGED", "This order was just changed by someone else. Reload and try again");
 
+    const items = await tx.orderItem.findMany({ where: { orderId: id }, orderBy: [{ productId: "asc" }, { id: "asc" }] });
+    let refundRequired = false;
     if (persistedStatus === "CANCELLED") {
-      await releaseReservedItems(tx, order.items);
+      // The status write holds the row lock. Read payment again in case a confirmation won just before it.
+      const latest = await tx.order.findUniqueOrThrow({ where: { id }, select: { paymentStatus: true } });
+      refundRequired = latest.paymentStatus === "PAID";
+      if (refundRequired) await tx.order.update({ where: { id }, data: { refundRequiredAt: new Date() } });
+    }
+    const releasing = persistedStatus === "CANCELLED" || persistedStatus === "PENDING";
+    const dispatching = persistedStatus === "OUT_FOR_DELIVERY" || persistedStatus === "DELIVERED";
+    for (const item of items) {
+      let reservedQuantity = item.reservedQuantity;
+      if ((releasing && reservedQuantity > 0) || (currentStatus === "PENDING" && !releasing && reservedQuantity < item.quantity)) {
+        reservedQuantity = await reconcileReservation(tx, id, item.productId, reservedQuantity, releasing ? 0 : item.quantity, actor);
+      }
+      if (dispatching && reservedQuantity !== item.quantity) {
+        throw new ApiError(409, "FULFILMENT_SHORTAGE", "Allocate the remaining stock before dispatch or delivery");
+      }
+      if (persistedStatus === "DELIVERED") {
+        await recordFulfilment(tx, id, item.productId, reservedQuantity, actor);
+        await tx.orderItem.update({ where: { id: item.id }, data: { reservedQuantity: 0, fulfilledQuantity: reservedQuantity } });
+      } else if (reservedQuantity !== item.reservedQuantity) {
+        await tx.orderItem.update({ where: { id: item.id }, data: { reservedQuantity } });
+      }
     }
 
-    await tx.adminAuditLog.create({ data: auditRow(actor, "order.status", order, { from: currentStatus, to: persistedStatus }) });
+    await tx.adminAuditLog.create({ data: auditRow(actor, "order.status", order, { from: currentStatus, to: persistedStatus, ...(restore ? { restored: true } : {}), ...(refundRequired ? { refundFollowUp: "REQUIRED" } : {}) }) });
     await requestSheetSync(tx, id);
-    return tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+    return tx.order.findUniqueOrThrow({ where: { id }, include: ADMIN_ORDER_INCLUDE });
   });
 }
 
@@ -383,7 +399,13 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
 
     // Claim the order first: if another request has just accepted, declined or edited it, this one stops here
     // before any stock is moved. (If a later check fails, the whole transaction, this claim included, is undone.)
-    const claimed = await tx.order.updateMany({ where: { id, status: "PENDING" }, data: { status: "CONFIRMED" } });
+    if (order.paymentStatus === "PAID") {
+      throw new ApiError(409, "ORDER_PAYMENT_FINAL", "Use Accept without edits for a paid order");
+    }
+    const claimed = await tx.order.updateMany({
+      where: { id, status: "PENDING", paymentStatus: { not: "PAID" } },
+      data: { status: "CONFIRMED" },
+    });
     if (claimed.count !== 1) throw new ApiError(409, "ORDER_CHANGED", "This order was just changed by someone else. Reload and try again");
 
     const editIds = input.items.map((item) => item.orderItemId);
@@ -416,7 +438,7 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
     for (const edit of included) {
       const original = originalById.get(edit.orderItemId)!;
       const target = productById.get(edit.productId)!;
-      if (edit.productId !== original.productId && !target.published) {
+      if (edit.productId !== original.productId && (!target.published || target.priceQar <= 0)) {
         throw new ApiError(400, "PRODUCT_NOT_AVAILABLE", `${target.name} is not available for substitution`);
       }
     }
@@ -425,7 +447,7 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
     for (const item of order.items) {
       currentReservations.set(
         item.productId,
-        (currentReservations.get(item.productId) ?? 0) + item.quantity,
+        (currentReservations.get(item.productId) ?? 0) + item.reservedQuantity,
       );
     }
 
@@ -437,33 +459,13 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
       );
     }
 
-    // Same fixed (id) order as order creation, so an edit and a new order never deadlock on stock rows.
+    // Reserve or release the net amount once per product, in the same order as normal acceptance.
+    const allocations = new Map<string, number>();
     const allProductIds = [...new Set([...currentReservations.keys(), ...desiredReservations.keys()])].sort();
     for (const productId of allProductIds) {
       const current = currentReservations.get(productId) ?? 0;
       const desired = desiredReservations.get(productId) ?? 0;
-      const delta = desired - current;
-
-      if (delta > 0) {
-        const updated = await tx.inventory.updateMany({
-          where: { productId, quantity: { gte: delta } },
-          data: { quantity: { decrement: delta } },
-        });
-        if (updated.count !== 1) {
-          const product = productById.get(productId);
-          throw new ApiError(
-            409,
-            "INSUFFICIENT_STOCK",
-            `${product?.name ?? "A replacement product"} does not have enough stock`,
-          );
-        }
-      } else if (delta < 0) {
-        await tx.inventory.upsert({
-          where: { productId },
-          create: { productId, quantity: -delta },
-          update: { quantity: { increment: -delta } },
-        });
-      }
+      allocations.set(productId, await reconcileReservation(tx, id, productId, current, desired, actor));
     }
 
     const replacementLines = included.map((edit) => {
@@ -472,12 +474,15 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
       const unitPriceQar = edit.productId === original.productId
         ? original.unitPriceQar
         : product.priceQar;
+      const reservedQuantity = Math.min(edit.quantity, allocations.get(product.id) ?? 0);
+      allocations.set(product.id, (allocations.get(product.id) ?? 0) - reservedQuantity);
       return {
         productId: product.id,
         productName: product.name,
         sku: product.sku,
         unitPriceQar,
         quantity: edit.quantity,
+        reservedQuantity,
       };
     });
     const subtotalQar = replacementLines.reduce(
@@ -524,6 +529,35 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
   });
 }
 
+export async function allocateOrderShortage(
+  id: string,
+  input: { itemId: string; receivedQuantity: number; receiptId: string; reason?: string },
+  actor: Actor,
+) {
+  return db.$transaction(async (tx) => {
+    const claimed = await tx.order.updateMany({
+      where: { id, status: { in: ["CONFIRMED", "PREPARING"] } },
+      data: { updatedAt: new Date() },
+    });
+    if (!claimed.count) throw new ApiError(409, "ORDER_NOT_ALLOCATABLE", "Only accepted orders awaiting dispatch can receive an allocation");
+    const item = await tx.orderItem.findFirst({ where: { id: input.itemId, orderId: id } });
+    if (!item) throw new ApiError(404, "ORDER_ITEM_NOT_FOUND", "Order item not found");
+    if (input.receivedQuantity > 0) {
+      const prior = await tx.inventoryMovement.findUnique({ where: { id: input.receiptId } });
+      if (prior) {
+        if (prior.kind !== "RECEIPT" || prior.orderId !== id || prior.productId !== item.productId || prior.quantity !== input.receivedQuantity) {
+          throw new ApiError(409, "RECEIPT_ALREADY_USED", "This stock receipt belongs to a different action");
+        }
+        return tx.order.findUniqueOrThrow({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+      }
+      await receiveStock(tx, item.productId, input.receivedQuantity, actor, input.reason || "Supplier stock received", id, input.receiptId);
+    }
+    const reservedQuantity = await reconcileReservation(tx, id, item.productId, item.reservedQuantity, item.quantity, actor);
+    await tx.orderItem.update({ where: { id: item.id }, data: { reservedQuantity } });
+    return tx.order.findUniqueOrThrow({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+  });
+}
+
 // The admin enters the delivery charge agreed with the customer (0 is allowed). It is added to the invoice total.
 // A charge can be corrected while the order is open; every confirmation or correction is recorded with the admin's
 // name. Once the order is paid the charge is final: the customer has already paid a total that included it.
@@ -565,10 +599,16 @@ export async function updatePaymentStatus(
   return db.$transaction(async (tx: any) => {
     const order = await tx.order.findUnique({
       where: { id },
-      select: { id: true, orderNumber: true, status: true, paymentStatus: true, deliveryChargePending: true },
+      select: { id: true, orderNumber: true, status: true, paymentMethod: true, paymentStatus: true, deliveryChargePending: true, subtotalQar: true, deliveryFeeQar: true },
     });
     if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
     if (order.paymentStatus === paymentStatus) return tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+    if (order.paymentStatus === "PAID" && (order.status === "CANCELLED" || order.status === "DELIVERED")) {
+      throw new ApiError(409, "ORDER_PAYMENT_FINAL", "A closed order's verified payment record is final");
+    }
+    if (order.paymentMethod === "FAWRAN" && (order.status === "CANCELLED" || order.paymentStatus === "PAID")) {
+      throw new ApiError(409, "ORDER_PAYMENT_FINAL", "The Fawran verification record is final");
+    }
     if (paymentStatus === "PAID") {
       if (order.status === "CANCELLED") throw new ApiError(409, "ORDER_CLOSED", "A declined order cannot be marked paid");
       if (order.deliveryChargePending) {
@@ -579,45 +619,50 @@ export async function updatePaymentStatus(
       where: {
         id,
         paymentStatus: order.paymentStatus,
-        ...(paymentStatus === "PAID" ? { status: { not: "CANCELLED" }, deliveryChargePending: false } : {}),
+        ...(order.paymentMethod === "FAWRAN" ? { subtotalQar: order.subtotalQar, deliveryFeeQar: order.deliveryFeeQar } : {}),
+        ...(paymentStatus === "PAID" ? { status: { not: "CANCELLED" }, deliveryChargePending: false } :
+          order.paymentStatus === "PAID" ? { status: { notIn: ["CANCELLED", "DELIVERED"] } } :
+          order.paymentMethod === "FAWRAN" ? { status: { not: "CANCELLED" } } : {}),
       },
-      data: { paymentStatus },
+      data: { paymentStatus, ...(paymentStatus === "PAID" ? { paymentVerifiedAt: new Date(), paymentVerifiedBy: actor.name } : {}) },
     });
     if (written.count !== 1) throw new ApiError(409, "ORDER_CHANGED", "This order was just changed by someone else. Reload and try again");
-    await tx.adminAuditLog.create({ data: auditRow(actor, "order.payment", order, { from: order.paymentStatus, to: paymentStatus }) });
+    await tx.adminAuditLog.create({ data: auditRow(actor, "order.payment", order, { from: order.paymentStatus, to: paymentStatus,
+      ...(order.paymentMethod === "FAWRAN" ? { amountQar: order.subtotalQar + order.deliveryFeeQar } : {}) }) });
     await requestSheetSync(tx, id);
     return tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
   });
 }
 
 export async function deleteOrder(id: string, actor: Actor) {
-  await db.$transaction(async (tx: any) => {
-    const existing = await tx.order.findUnique({ where: { id }, select: { id: true, orderNumber: true, status: true, paymentStatus: true } });
-    if (!existing) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
-    if (existing.status !== "CANCELLED" && existing.status !== "DELIVERED") {
-      throw new ApiError(409, "ORDER_NOT_DELETABLE", "Only declined or completed orders can be deleted");
-    }
-    await tx.adminAuditLog.create({ data: auditRow(actor, "order.delete", existing, { status: existing.status, paymentStatus: existing.paymentStatus }) });
-    await tx.order.delete({ where: { id } });
-  });
+  await deleteOrders([id], actor);
 }
 
-export async function deleteOrders(ids: string[], actor: Actor) {
-  await db.$transaction(async (transaction: any) => {
+export function deletableOrdersWhere(status?: "CANCELLED" | "DELIVERED") {
+  return { status: status ?? { in: ["CANCELLED", "DELIVERED"] as ("CANCELLED" | "DELIVERED")[] },
+    paymentStatus: { not: "PAID" as const }, paymentVerifiedAt: null, refundRequiredAt: null, sheetSyncedAt: null };
+}
+
+export async function deleteOrders(ids: string[], actor: Actor, tab?: "CANCELLED" | "DELIVERED") {
+  return db.$transaction(async (transaction) => {
     const orders = await transaction.order.findMany({
       where: { id: { in: ids } },
       select: { id: true, orderNumber: true, status: true, paymentStatus: true },
     });
-    if (orders.length !== ids.length) {
+    if (!tab && orders.length !== ids.length) {
       throw new ApiError(404, "ORDER_NOT_FOUND", "One or more orders were not found");
     }
-    if (orders.some((order: { status: string }) => order.status !== "CANCELLED" && order.status !== "DELIVERED")) {
-      throw new ApiError(409, "ORDER_NOT_DELETABLE", "Only declined or completed orders can be deleted");
-    }
-    for (const order of orders) {
+    let deleted = 0;
+    for (const order of orders.sort((a, b) => a.id.localeCompare(b.id))) {
+      const result = await transaction.order.deleteMany({ where: { ...deletableOrdersWhere(tab), id: order.id } });
+      if (!result.count) {
+        if (tab) continue;
+        throw new ApiError(409, "ORDER_NOT_DELETABLE", "Only declined or completed orders without payment or accounting follow-up can be deleted");
+      }
       await transaction.adminAuditLog.create({ data: auditRow(actor, "order.delete", order, { status: order.status, paymentStatus: order.paymentStatus }) });
+      deleted++;
     }
-    await transaction.order.deleteMany({ where: { id: { in: ids } } });
+    return deleted;
   });
 }
 

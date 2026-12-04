@@ -17,6 +17,8 @@ export type ErrorKind =
 
 export function errorKind(error: unknown): ErrorKind {
   if (error instanceof ApiClientError) {
+    if (error.code === "API_TIMEOUT") return "timeout";
+    if (error.code === "NETWORK_CONNECTION_FAILED") return "offline";
     const status = error.status ?? 0;
     if (error.code === "DATABASE_UNAVAILABLE" || error.code === "ORDERING_DISABLED" || status === 503 || status === 502 || status === 504) return "unavailable";
     if (status === 429) return "rate-limited";

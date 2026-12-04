@@ -10,7 +10,7 @@ const productRepository = prisma.product as unknown as {
   count(): Promise<number>;
 };
 
-export function createApp(): Express {
+export function createApp(options: { beforeRoutes?: (app: Express) => void } = {}): Express {
   const app = express();
 
   // Production is deployed behind one trusted reverse proxy; local requests
@@ -19,6 +19,7 @@ export function createApp(): Express {
 
   app.use(requestContext);
   app.use(compression({ threshold: 1024 }));
+  options.beforeRoutes?.(app);
   app.use(siteRouter);
   app.use(express.json({ limit: "3mb" }));
   app.get("/api/v1/health", (_request, response) => {
@@ -28,13 +29,13 @@ export function createApp(): Express {
     response.setHeader("Cache-Control", "no-store");
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const checkPromise = productRepository.count();
+      const checkPromise = productRepository.count().then(() => requiredSchemaState());
       const timeoutPromise = new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error("Database readiness timeout")), 5000);
       });
-      await Promise.race([checkPromise, timeoutPromise]);
+      const schema = await Promise.race([checkPromise, timeoutPromise]);
       // Connected is not enough: a database missing a migration would take orders without their safeguards.
-      if (await requiredSchemaState() === "outdated") {
+      if (schema === "outdated") {
         console.error(JSON.stringify({ level: "error", requestId: response.locals.requestId, endpoint: "/api/v1/ready", event: "schema-outdated" }));
         response.status(503).json({ status: "unavailable", database: "connected", schema: "outdated", error: { code: "SCHEMA_OUTDATED", message: "The database is missing a required migration" } });
         return;
@@ -49,7 +50,7 @@ export function createApp(): Express {
         level: "error",
         requestId,
         endpoint: "/api/v1/ready",
-        error: error instanceof Error ? error.message : String(error),
+        errorName: error instanceof Error ? error.name : "UnknownError",
       }));
 
       response.status(503).json({

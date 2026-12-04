@@ -122,7 +122,13 @@
 /* Invoices list */
 .invoice-filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--a-3) var(--a-4); }
 .invoice-filters label { display: grid; gap: var(--a-1); font-size: .72rem; }
-.invoice-filters input[type="date"] { width: auto; }
+.invoice-filters input[type="date"] { width: auto; color-scheme: dark; }
+@media screen and (max-width: 720px) {
+  .invoice-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .invoice-filters .segmented { grid-column: 1 / -1; flex-wrap: wrap; }
+  .invoice-filters__search, .invoice-filters__grouping, .invoice-filters > .primary-button { grid-column: 1 / -1; }
+  .invoice-filters label, .invoice-filters input, .invoice-filters select { width: 100%; min-width: 0; }
+}
 .invoice-day { display: grid; gap: var(--a-2); }
 .invoice-day__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--a-3); padding-bottom: var(--a-2); border-bottom: 1px solid var(--admin-border); }
 .invoice-day__head h2 { font-family: var(--sans); font-size: .95rem; font-weight: 700; }
@@ -130,6 +136,9 @@
 .invoice-rows { display: grid; margin: 0; padding: 0; list-style: none; }
 .invoice-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) 92px 100px 112px; align-items: center; gap: var(--a-3); padding: var(--a-3) 0; border-bottom: 1px solid var(--admin-border); font-size: .875rem; }
 .invoice-row__number { color: var(--admin-accent); font-weight: 700; overflow-wrap: anywhere; }
+.invoice-row__select { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+.invoice-row__select input[type="checkbox"] { width: auto; flex: none; }
+.invoice-batch { display: grid; gap: 1rem; }
 .invoice-row__total { font-weight: 700; font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
 .invoice-row .status-pill { justify-self: start; text-align: center; }
 .invoice-row .status-pill { white-space: nowrap; }
@@ -152,4 +161,5 @@
   .invoice { max-width: 150mm; box-shadow: none; }
   .invoice__sheet { box-shadow: none; border: 1px solid #e4dfc0; }
   .invoice__lines tr, .invoice__top, .invoice__summary, .invoice__foot { break-inside: avoid; }
+  .invoice-batch .invoice + .invoice { break-before: page; }
 }

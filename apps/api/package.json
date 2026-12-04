@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
     "test": "cross-env QLEAVES_DATABASE_PROVIDER=sqlite vitest run",
     "test:pg": "vitest run --config vitest.pg.config.ts",
     "prisma:generate": "npm run prisma:generate:local && npm run prisma:generate:production",

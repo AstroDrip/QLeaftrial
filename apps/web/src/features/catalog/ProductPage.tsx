@@ -13,6 +13,9 @@ import { Seo } from "../../components/Seo";
 import { ProductImage } from "../../components/ProductImage";
 import "./product-detail.css";
 import { friendlyError } from "../../lib/friendly-error";
+import { ApiClientError } from "../../lib/api-error";
+import { useCatalogue } from "./catalogue-client";
+import { catalogueProductToDetail } from "./catalogue-view";
 import { ProductGallery, ProductPrice, careLabels, forSale } from "./product-presentation";
 
 export function ProductPage() {
@@ -24,24 +27,32 @@ export function ProductPage() {
   const fallbackSlug = slug ?? "unknown";
 
   const {
-    data: product,
+    data: liveProduct,
     isPending,
     isError,
     error,
     refetch,
+    isFetching,
   } = useQuery({
     queryKey: ["product", fallbackSlug, language],
-    queryFn: () => productApi.detail(`${encodeURIComponent(fallbackSlug)}?lang=${language}`),
+    queryFn: ({ signal }) => productApi.detail(`${encodeURIComponent(fallbackSlug)}?lang=${language}`, signal),
     staleTime: 300_000,
+    refetchOnWindowFocus: true,
+    retryDelay: (attempt) => 500 * 2 ** attempt + Math.random() * 250,
   });
+  const notFound = error instanceof ApiClientError && error.status === 404;
+  const catalogue = useCatalogue(!notFound && !liveProduct);
+  const savedProduct = catalogue.data?.products.find((item) => item.slug === fallbackSlug && Array.isArray(item.media));
+  const product = notFound ? undefined : liveProduct ?? (savedProduct ? catalogueProductToDetail(savedProduct) : undefined);
+  const showingSaved = Boolean(product && (!liveProduct || isError));
   const related = useQuery({
     queryKey: ["products", { category: product?.category, page: 1, lang: language, related: true }],
     queryFn: () => productApi.list({ category: product!.category, page: 1, lang: language }),
-    enabled: Boolean(product?.category),
+    enabled: Boolean(liveProduct?.category) && !notFound && !showingSaved,
     staleTime: 300_000,
   });
 
-  if (isPending) {
+  if (!product && !notFound && (isPending || catalogue.isFetching)) {
     return (
       <p data-testid="product-loading" className="product-detail">
         {isArabic ? "جارٍ تحميل النبات…" : "Loading plant…"}
@@ -49,14 +60,14 @@ export function ProductPage() {
     );
   }
 
-  if (isError) {
+  if (!product && isError && !notFound) {
     return (
       <section className="product-detail" data-testid="product-error">
         <p role="alert">
           {friendlyError(error, language)}
         </p>
         <div style={{ display: "flex", gap: "12px", marginTop: "12px" }}>
-          <button type="button" className="button button-primary" onClick={() => refetch()} data-testid="product-retry">
+          <button type="button" className="button button-primary" onClick={() => { void refetch(); void catalogue.refetch(); }} data-testid="product-retry">
             {content.errors.retry}
           </button>
           <button type="button" className="button button-secondary" onClick={() => navigate(-1)}>
@@ -92,12 +103,12 @@ export function ProductPage() {
           name: localized.name,
           description: localized.description,
           image: product.media.map((media) => new URL(media.url, "https://qleaves.qa").toString()),
-          ...(orderingEnabled && forSale(product) ? {
+          ...(orderingEnabled && !showingSaved && forSale(product) ? {
             offers: {
               "@type": "Offer",
               priceCurrency: "QAR",
               price: product.priceQar,
-              availability: product.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+              availability: product.inStock ? "https://schema.org/InStock" : "https://schema.org/BackOrder",
               url: `https://qleaves.qa/plants/${product.slug}`,
             },
           } : {}),
@@ -108,6 +119,15 @@ export function ProductPage() {
         <span aria-hidden="true">/</span>
         <Link to={`/shop?category=${encodeURIComponent(product.category)}`}>{localized.category}</Link>
       </nav>
+      {showingSaved ? (
+        <div className="product-detail__saved" role="status" data-testid="product-saved">
+          {isArabic ? "نعرض معلومات محفوظة. نؤكد السعر والتوفر عند إتمام الطلب." : "Showing saved details. Price and availability are confirmed at checkout."}
+          {" "}
+          <button type="button" className="button button-secondary" disabled={isFetching} onClick={() => { void refetch(); }}>
+            {content.errors.retry}
+          </button>
+        </div>
+      ) : null}
       <div className="product-detail__main">
       <div className="product-detail__media">
       {product.media.length > 0 ? (
@@ -142,7 +162,7 @@ export function ProductPage() {
             className="product-detail__stock"
             data-testid={product.inStock ? "in-stock" : "out-of-stock"}
           >
-            {product.inStock ? content.product.inStock : content.product.outOfStock}
+            {product.inStock ? content.product.inStock : forSale(product) ? (isArabic ? "متاح للطلب، رهن تأكيد التوفر" : "Available to order, subject to confirmation") : content.product.outOfStock}
           </p>
         ) : null}
         <p className="product-detail__description">

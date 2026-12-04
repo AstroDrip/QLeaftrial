@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ProductSummary } from "../catalog/product-types";
-import { useCartStore } from "./cart-store";
+import { MAX_CART_QUANTITY, useCartStore } from "./cart-store";
 import "./AddToCartButton.css";
 import { useSiteLanguage } from "../../app/providers";
 import { localizeProduct } from "../catalog/localize-product";
@@ -64,9 +64,9 @@ export function AddToCartButton({
   const confirmationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reducedMotion = usePrefersReducedMotion();
 
-  const outOfStock = !product.inStock || product.stock <= 0;
-  const maxInCart = !outOfStock && quantity >= product.stock;
-  const disabled = outOfStock || maxInCart;
+  const unpriced = product.priceQar <= 0;
+  const maxInCart = quantity >= MAX_CART_QUANTITY;
+  const disabled = unpriced || maxInCart;
 
   useEffect(
     () => () => {
@@ -80,7 +80,7 @@ export function AddToCartButton({
 
     const added = addItem(product);
     if (!added) {
-      setAnnouncement(isArabic ? `تعذر إضافة ${localizedProduct.name} لأن كل المخزون المتاح موجود في السلة` : `${product.name} could not be added because the available stock is already in your cart`);
+      setAnnouncement(isArabic ? `تعذر إضافة ${localizedProduct.name} إلى السلة` : `${product.name} could not be added to the cart`);
       return;
     }
 
@@ -100,16 +100,16 @@ export function AddToCartButton({
 
   const label = isConfirming
     ? (isArabic ? "تمت الإضافة ✓" : "Added ✓")
-    : outOfStock
-      ? content.product.outOfStock
+    : unpriced
+      ? (isArabic ? "السعر قريبًا" : "Price coming soon")
       : maxInCart
         ? (isArabic ? "الحد الأقصى في السلة" : "Max in cart")
         : content.product.addToCart;
 
-  const accessibleName = outOfStock
-    ? (isArabic ? `${localizedProduct.name} غير متوفر` : `${product.name} is out of stock`)
+  const accessibleName = unpriced
+    ? (isArabic ? `سعر ${localizedProduct.name} قريبًا` : `Price coming soon for ${product.name}`)
     : maxInCart
-      ? (isArabic ? `الحد الأقصى من ${localizedProduct.name} موجود في السلة` : `Maximum stock of ${product.name} is already in cart`)
+      ? (isArabic ? `الحد الأقصى من ${localizedProduct.name} موجود في السلة` : `Maximum quantity of ${product.name} is already in cart`)
       : (isArabic ? `أضف ${localizedProduct.name} إلى السلة` : `Add ${product.name} to cart`);
 
   return (
@@ -129,7 +129,7 @@ export function AddToCartButton({
         className="add-to-cart"
         aria-label={accessibleName}
         disabled={disabled}
-        data-state={isConfirming ? "added" : outOfStock ? "out" : maxInCart ? "max" : quantity > 0 ? "in-cart" : "default"}
+        data-state={isConfirming ? "added" : unpriced ? "out" : maxInCart ? "max" : quantity > 0 ? "in-cart" : "default"}
         data-reduced-motion={reducedMotion ? "true" : "false"}
         onClick={addToCart}
       >

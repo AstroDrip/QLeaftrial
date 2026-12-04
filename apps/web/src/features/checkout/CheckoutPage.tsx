@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useSiteLanguage } from "../../app/providers";
+import { useSiteLanguage, useStoreSettings } from "../../app/providers";
 import { Seo } from "../../components/Seo";
 import { useCartStore, cartSubtotal } from "../cart/cart-store";
 import { ApiClientError } from "../../lib/api-error";
@@ -22,6 +22,7 @@ const initialForm = {
   area: "",
   notes: "",
   payment: "cod",
+  transactionReference: "",
 };
 
 /** The address line written from the pin and the details the customer gave: flat, building, street, zone, area. */
@@ -38,9 +39,12 @@ export function composeAddressLine(details: LocationDetails, place: ResolvedPlac
 
 export function CheckoutPage() {
   const { content, isArabic } = useSiteLanguage();
+  const recipient = useStoreSettings().data?.fawran;
   const navigate = useNavigate();
   const [form, setForm] = useState(initialForm);
   const items = useCartStore((state) => state.items);
+  const fawran = form.payment === "fawran";
+  const feePending = deliveryChargeToConfirm(cartSubtotal(items));
   const [error, setError] = useState("");
   // The order is sent, retried and recovered by the submission runner (order-submission.ts), which keeps it on this
   // device until QLeaves confirms it. This page only starts it and shows where it stands.
@@ -104,6 +108,10 @@ export function CheckoutPage() {
       return;
     }
     if (submitting) return;
+    if (fawran && !recipient) {
+      setError(isArabic ? "فوراً غير متاح حالياً." : "Fawran is currently unavailable.");
+      return;
+    }
     if (!locationConfirmed && !useWrittenAddress) {
       setLocationError(isArabic ? "يرجى تحديد موقع التوصيل على الخريطة وتأكيده." : "Please find your delivery location on the map and confirm it.");
       locationSection.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
@@ -118,7 +126,8 @@ export function CheckoutPage() {
       addressLine1: form.address,
       area: form.area,
       deliveryNotes: form.notes,
-      paymentMethod: form.payment === "cod" ? "COD" : "PAYMENT_LINK",
+      paymentMethod: fawran ? "FAWRAN" : form.payment === "cod" ? "COD" : "PAYMENT_LINK",
+      ...(fawran && !feePending && form.transactionReference.trim() ? { transactionReference: form.transactionReference.trim() } : {}),
       items: items.map(({ id, quantity }) => ({ productId: id, quantity })),
       ...(locationConfirmed ? { deliveryLocation: locationPayload(location) } : {}),
       ...(useWrittenAddress ? { deliveryLocationManual: true } : {}),
@@ -278,8 +287,25 @@ export function CheckoutPage() {
             <select name="payment" value={form.payment} onChange={handleChange}>
               <option value="cod">{content.checkout.paymentCod}</option>
               <option value="link">{content.checkout.paymentLink}</option>
+              {recipient ? <option value="fawran">{isArabic ? "فوراً" : "Fawran"}</option> : null}
             </select>
           </label>
+          {fawran && recipient ? (
+            <div className="checkout-form__full">
+              {feePending ? (
+                <p>{isArabic ? "أرسل الطلب أولاً وانتظر تأكيد الإجمالي قبل التحويل." : "Submit your order first. Wait for the shop to confirm the final amount before transferring."}</p>
+              ) : (
+                <>
+                  <p>{isArabic ? "حوّل عبر تطبيق مصرفك إلى المستلم الموضح أدناه. يتحقق المتجر من استلام المبلغ." : "Transfer using your banking app. The shop will verify that the funds arrived."}</p>
+                  <p><strong>{cartSubtotal(items)} QAR</strong> · {recipient.name} · <bdi>{recipient.identifier}</bdi></p>
+                  <label>
+                    <span>{isArabic ? "مرجع التحويل (اختياري)" : "Transfer reference (optional)"}</span>
+                    <input name="transactionReference" value={form.transactionReference} onChange={handleChange} maxLength={120} />
+                  </label>
+                </>
+              )}
+            </div>
+          ) : null}
 
           <label className="checkout-form__full">
             <span>{content.checkout.deliveryNotes}</span>

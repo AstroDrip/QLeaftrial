@@ -33,6 +33,14 @@ export interface CatalogueProduct {
   scientificName?: string | null;
   searchAliases?: string | null;
   careLevel?: string | null;
+  watering?: string | null;
+  wateringAr?: string | null;
+  humidity?: string | null;
+  humidityAr?: string | null;
+  soil?: string | null;
+  soilAr?: string | null;
+  temperature?: string | null;
+  temperatureAr?: string | null;
   heightCm?: number | null;
   sizeNote?: string | null;
   sizeNoteAr?: string | null;

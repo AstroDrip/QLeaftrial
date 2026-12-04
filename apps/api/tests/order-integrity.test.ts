@@ -18,6 +18,38 @@ describe("order money and state integrity", () => {
   }
   const audit = (orderId: string) => (prisma as any).adminAuditLog.findMany({ where: { orderId }, orderBy: { createdAt: "asc" } });
 
+  it("verifies Fawran only after the fee is final and records refund follow-up on decline", async () => {
+    const product = await seededProduct("house-plant");
+    await prisma.product.update({ where: { id: product.id }, data: { priceQar: 100 } });
+    const submit = () => request(createApp()).post("/api/v1/orders")
+      .set("Idempotency-Key", "fawran-checkout-key-0001")
+      .send(validOrder({ paymentMethod: "FAWRAN", items: [{ productId: product.id, quantity: 1 }] }));
+    vi.stubEnv("FAWRAN_RECIPIENT_NAME", "");
+    vi.stubEnv("FAWRAN_RECIPIENT_IDENTIFIER", "");
+    try {
+      await submit().expect(409);
+      vi.stubEnv("FAWRAN_RECIPIENT_NAME", "Test fixture merchant");
+      vi.stubEnv("FAWRAN_RECIPIENT_IDENTIFIER", "fixture-only");
+      const { body: order } = await submit().expect(201);
+      expect(order).toMatchObject({ paymentMethod: "FAWRAN", paymentStatus: "PENDING", deliveryChargePending: true });
+      const path = `/api/v1/admin/orders/${order.id}`;
+      await request(createApp()).patch(`${path}/payment`).send({ paymentStatus: "PAID" }).expect(401);
+      const admin = await loggedInAgent();
+      await admin.patch(`${path}/payment`).send({ paymentStatus: "PAID" }).expect(409);
+      await admin.patch(`${path}/delivery-fee`).send({ deliveryFeeQar: 15 }).expect(200);
+      const { body: confirmed } = await admin.patch(`${path}/payment`).send({ paymentStatus: "PAID" }).expect(200);
+      expect(confirmed).toMatchObject({ status: "PENDING", paymentStatus: "PAID", paymentVerifiedAt: expect.any(String), paymentVerifiedBy: expect.any(String) });
+      await admin.patch(`${path}/payment`).send({ paymentStatus: "PAID" }).expect(200);
+      const { body: declined } = await admin.patch(`${path}/status`).send({ status: "CANCELLED" }).expect(200);
+      expect(declined).toMatchObject({ status: "CANCELLED", paymentStatus: "PAID", refundRequiredAt: expect.any(String) });
+      const logs = await audit(order.id);
+      expect(logs.filter((entry: { action: string }) => entry.action === "order.payment")).toHaveLength(1);
+      expect(logs.some((entry: { detail: string }) => entry.detail.includes("refundFollowUp"))).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("returns only what the customer needs when an order is placed", async () => {
     const product = await seededProduct("house-plant");
     const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).set("Idempotency-Key", "customer-view-key-0001")
@@ -32,6 +64,31 @@ describe("order money and state integrity", () => {
       .send(validOrder({ items: [{ productId: product.id, quantity: 2 }] }));
     expect(replay.status).toBe(200);
     expect(replay.body).toEqual(response.body);
+  });
+
+  it("keeps a Fawran reference private and does not treat it as payment", async () => {
+    const product = await seededProduct("house-plant");
+    await prisma.product.update({ where: { id: product.id }, data: { priceQar: 160 } });
+    vi.stubEnv("FAWRAN_RECIPIENT_NAME", "Test fixture merchant");
+    vi.stubEnv("FAWRAN_RECIPIENT_IDENTIFIER", "fixture-only");
+    try {
+      const payload = {
+        ...validOrder({ items: [{ productId: product.id, quantity: 1 }] }),
+        paymentMethod: "FAWRAN", transactionReference: "fixture-ref-123",
+      };
+      const send = (reference: string) => request(createApp()).post("/api/v1/orders")
+        .set("Idempotency-Key", "fawran-reference-key-0001").send({ ...payload, transactionReference: reference });
+      const { body: order } = await send(payload.transactionReference).expect(201);
+      expect(order.paymentStatus).toBe("PENDING");
+      expect(order).not.toHaveProperty("transactionReference");
+      await send(payload.transactionReference).expect(200);
+      await send("changed-reference").expect(409);
+      const admin = await loggedInAgent();
+      const stored = (await admin.get(`/api/v1/admin/orders/${order.id}`).expect(200)).body;
+      expect(stored.transactionReference).toBe(payload.transactionReference);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("never lets a declined order become paid", async () => {
@@ -102,16 +159,22 @@ describe("order money and state integrity", () => {
     await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "accepted" }).expect(200);
     await admin.patch(`/api/v1/admin/orders/${order.id}/payment`).send({ paymentStatus: "PAID" }).expect(200);
     await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "completed" }).expect(200);
-    await admin.delete(`/api/v1/admin/orders/${order.id}`).expect(204);
+    await admin.delete(`/api/v1/admin/orders/${order.id}`).expect(409);
     const entries = await audit(order.id);
-    expect(entries.map((entry: { action: string }) => entry.action)).toEqual(["order.status", "order.payment", "order.status", "order.delete"]);
+    expect(entries.map((entry: { action: string }) => entry.action)).toEqual(["order.status", "order.payment", "order.status"]);
     expect(JSON.parse(entries[1].detail)).toEqual({ from: "PENDING", to: "PAID" });
     for (const entry of entries) {
       expect(entry.orderNumber).toBe(order.orderNumber);
       expect(entry.adminUserId).toBeTruthy();
     }
     const listed = await admin.get(`/api/v1/admin/audit?orderNumber=${order.orderNumber}`).expect(200);
-    expect(listed.body.items).toHaveLength(4);
+    expect(listed.body.items).toHaveLength(3);
+    const declined = await placed(200);
+    await admin.patch(`/api/v1/admin/orders/${declined.id}/status`).send({ status: "declined" }).expect(200);
+    await admin.delete(`/api/v1/admin/orders/${declined.id}`).expect(204);
+    const deletionEntries = await audit(declined.id);
+    expect(deletionEntries.map((entry: { action: string }) => entry.action)).toEqual(["order.status", "order.delete"]);
+    expect(deletionEntries[1].adminUserId).toBe(entries[0].adminUserId);
     expect((await request(createApp()).get("/api/v1/admin/audit")).status).toBe(401);
   });
 

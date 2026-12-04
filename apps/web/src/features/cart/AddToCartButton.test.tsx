@@ -57,16 +57,16 @@ describe("AddToCartButton", () => {
   });
 
   it("shows Max in cart without reporting a false Added state", async () => {
-    useCartStore.setState({ items: [{ ...plant, quantity: 2 }] });
+    useCartStore.setState({ items: [{ ...plant, quantity: 100 }] });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<AddToCartButton product={plant} />);
 
-    const button = screen.getByRole("button", { name: /maximum stock of house plant is already in cart/i });
+    const button = screen.getByRole("button", { name: /maximum quantity of house plant is already in cart/i });
     expect(button).toHaveTextContent("Max in cart");
     expect(button).toBeDisabled();
     await user.click(button);
     expect(screen.queryByText("Added ✓")).not.toBeInTheDocument();
-    expect(useCartStore.getState().items[0]?.quantity).toBe(2);
+    expect(useCartStore.getState().items[0]?.quantity).toBe(100);
   });
 
   it("keeps the add button full width before a decrement control is needed", () => {
@@ -76,11 +76,10 @@ describe("AddToCartButton", () => {
     expect(screen.queryByRole("button", { name: /decrease house plant quantity/i })).not.toBeInTheDocument();
   });
 
-  it("shows Out of stock for unavailable products", () => {
+  it("allows an approved plant to be ordered even when no stock is on hand", () => {
     render(<AddToCartButton product={{ ...plant, stock: 0, inStock: false }} />);
-    const button = screen.getByRole("button", { name: /house plant is out of stock/i });
-    expect(button).toHaveTextContent("Out of stock");
-    expect(button).toBeDisabled();
+    const button = screen.getByRole("button", { name: /add house plant to cart/i });
+    expect(button).toBeEnabled();
   });
 
   it("clears a pending confirmation timer when unmounted", async () => {

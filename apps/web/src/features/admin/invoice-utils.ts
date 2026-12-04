@@ -40,6 +40,15 @@ export function filterInvoices(orders: AdminOrder[], filter: { from?: string; to
 
 export type InvoiceDay = { day: string; orders: AdminOrder[]; totalQar: number };
 
+/** Calendar arithmetic on an already-local Qatar date, independent of the browser timezone. */
+export function invoiceWeek(day: string) {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+  const start = date.toISOString().slice(0, 10);
+  date.setUTCDate(date.getUTCDate() + 6);
+  return { start, end: date.toISOString().slice(0, 10) };
+}
+
 // Newest day first; input is already newest-first, so insertion order is preserved.
 export function groupByDay(orders: AdminOrder[]): InvoiceDay[] {
   const days = new Map<string, InvoiceDay>();

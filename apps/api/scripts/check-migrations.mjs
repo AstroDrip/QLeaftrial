@@ -5,10 +5,9 @@
 // prints the connection string. Outcomes:
 //   all applied                  -> exit 0
 //   one or more not applied      -> exit 1, listing them (apply them first, then redeploy)
-//   database could not be reached -> a warning, exit 0: the build is not blocked by a short database outage, and the
-//                                    running API still refuses orders (and /ready answers 503) if the schema is behind.
+//   migration history unavailable -> exit 1, keeping the currently deployed version active.
 // Outside a PostgreSQL build (local development, tests) it does nothing.
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
@@ -24,7 +23,10 @@ if (!url) {
 }
 
 const directory = fileURLToPath(new URL("../prisma/postgresql/migrations/", import.meta.url));
-const expected = readdirSync(directory).filter((name) => statSync(new URL(name, `file:///${directory.replaceAll("\\", "/")}/`)).isDirectory()).sort();
+const expected = readdirSync(directory, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort();
 
 const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 10_000, statement_timeout: 10_000, ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: false } });
 let applied;
@@ -33,11 +35,13 @@ try {
   const result = await client.query(`select migration_name from "_prisma_migrations" where finished_at is not null and rolled_back_at is null`);
   applied = new Set(result.rows.map((row) => row.migration_name));
 } catch (error) {
-  console.warn(`WARNING: migration check could not read the database (${error?.code ?? error?.name ?? "error"}). Build continues; check /api/v1/ready after deploying.`);
-  process.exit(0);
+  console.error(`Migration check could not verify the database (${error?.code ?? error?.name ?? "error"}). The build cannot proceed.`);
+  process.exitCode = 1;
 } finally {
   await client.end().catch(() => undefined);
 }
+
+if (!applied) process.exit(1);
 
 const missing = expected.filter((name) => !applied.has(name));
 if (missing.length) {

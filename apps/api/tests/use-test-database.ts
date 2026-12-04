@@ -1,8 +1,12 @@
 import { TEST_DATABASE_URL } from "./test-database-path";
 
+process.env.QLEAVES_DATABASE_PROVIDER = "sqlite";
 process.env.QLEAVES_SQLITE_URL = TEST_DATABASE_URL;
 
-// Prisma reads apps/api/.env when its client starts, which would hand a developer's real email key to the tests.
-// Setting these to empty first keeps them empty (a value already present is never replaced), so no test can send
-// through a real account. Tests that exercise email set their own fake values.
-for (const name of ["EMAIL_PROVIDER_API_KEY", "ORDER_NOTIFICATION_EMAIL", "EMAIL_FROM", "CRON_SECRET", "PUBLIC_SITE_URL"]) process.env[name] = "";
+// Prisma may load apps/api/.env. Keep integration credentials out of tests unless a test sets a fixture value.
+for (const name of [
+  "EMAIL_PROVIDER_API_KEY", "ORDER_NOTIFICATION_EMAIL", "EMAIL_FROM", "CRON_SECRET", "PUBLIC_SITE_URL",
+  "GOOGLE_SHEETS_ID", "GOOGLE_SERVICE_ACCOUNT_EMAIL", "GOOGLE_PRIVATE_KEY",
+  "SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_PRODUCT_IMAGE_BUCKET",
+  "FAWRAN_RECIPIENT_NAME", "FAWRAN_RECIPIENT_IDENTIFIER",
+]) process.env[name] = "";

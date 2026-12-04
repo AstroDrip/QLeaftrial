@@ -4,7 +4,7 @@ import type {
   ProductListResponse,
   ProductSummary,
 } from "./product-types.js";
-import { errorFromResponse } from "../../lib/api-error";
+import { ApiClientError, errorFromResponse } from "../../lib/api-error";
 
 const BASE_URL = "/api/v1";
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -14,17 +14,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const timeoutId = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
 
   // If the caller provided their own signal, listen to it as well
-  if (init?.signal) {
-    if (init.signal.aborted) {
-      clearTimeout(timeoutId);
-      controller.abort();
-    } else {
-      init.signal.addEventListener("abort", () => {
-        clearTimeout(timeoutId);
-        controller.abort();
-      }, { once: true });
-    }
-  }
+  const abort = () => controller.abort();
+  init?.signal?.addEventListener("abort", abort, { once: true });
+  if (init?.signal?.aborted) abort();
 
   try {
     const response = await fetch(`${BASE_URL}${path}`, {
@@ -43,15 +35,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       if (init?.signal?.aborted) {
         throw error;
       }
-      throw new Error("The request timed out. Please check your connection and try again.");
+      throw new ApiClientError("The request timed out", "API_TIMEOUT");
     }
     // Mobile WebKit throws "Load failed" on connection drops/offline; translate to clear message
-    if (error instanceof TypeError && error.message === "Load failed") {
-      throw new Error("Connection failed. Please check your network and try again.");
-    }
+    if (error instanceof TypeError) throw new ApiClientError("Connection failed", "NETWORK_CONNECTION_FAILED");
+    if (error instanceof SyntaxError) throw new ApiClientError("Invalid API response", "INVALID_API_RESPONSE");
     throw error;
   } finally {
     clearTimeout(timeoutId);
+    init?.signal?.removeEventListener("abort", abort);
   }
 }
 
@@ -64,8 +56,14 @@ export const productApi = {
     });
     return request<ProductListResponse>(`/products?${search}`);
   },
-  detail: (slug: string): Promise<ProductDetail> =>
-    request<ProductDetail>(`/products/${slug}`),
+  detail: async (slug: string, signal?: AbortSignal): Promise<ProductDetail> => {
+    const product = await request<ProductDetail>(`/products/${slug}`, { signal });
+    if (!product || typeof product.slug !== "string" || typeof product.name !== "string" ||
+        typeof product.description !== "string" || !Array.isArray(product.media)) {
+      throw new ApiClientError("Invalid product response", "INVALID_API_RESPONSE");
+    }
+    return product;
+  },
   filters: (): Promise<{
     categories: string[];
     lights: string[];

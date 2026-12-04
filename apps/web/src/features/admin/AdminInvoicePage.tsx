@@ -3,19 +3,20 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { useSiteLanguage, useStoreSettings } from "../../app/providers";
 import { adminApi, type AdminOrder } from "./admin-api";
+import { invoiceUrl, whatsappPhone } from "./order-messages";
 import { invoiceNumber, invoiceTotal, isInvoiceable } from "./invoice-utils";
 import "./invoice.css";
 
 const copy = {
   en: {
     title: "Invoice", back: "All invoices", print: "Print / save as PDF", loading: "Loading invoice…", missing: "This invoice could not be found.", declined: "Declined orders do not have an invoice.",
-    number: "Invoice no.", date: "Date", time: "Time (Qatar)", orderNo: "Order no.", billTo: "Billed to", method: { COD: "Cash on delivery", PAYMENT_LINK: "Payment link" },
+    number: "Invoice no.", date: "Date", time: "Time (Qatar)", orderNo: "Order no.", billTo: "Billed to", method: { COD: "Cash on delivery", PAYMENT_LINK: "Payment link", FAWRAN: "Fawran" },
     item: "Item", qty: "Qty", amount: "Amount (QAR)", subtotal: "Subtotal", delivery: "Delivery", total: "Total", notes: "Delivery notes", toConfirm: "To be confirmed by QLeaves", totalBefore: "Total before delivery", each: "each",
     cr: "Commercial Registration", license: "E-commerce license", thanks: "Thank you for choosing QLeaves.",
   },
   ar: {
     title: "فاتورة", back: "كل الفواتير", print: "طباعة / حفظ PDF", loading: "جارٍ تحميل الفاتورة…", missing: "تعذر العثور على هذه الفاتورة.", declined: "الطلبات المرفوضة ليس لها فاتورة.",
-    number: "رقم الفاتورة", date: "التاريخ", time: "الوقت (بتوقيت قطر)", orderNo: "رقم الطلب", billTo: "العميل", method: { COD: "الدفع عند الاستلام", PAYMENT_LINK: "رابط دفع" },
+    number: "رقم الفاتورة", date: "التاريخ", time: "الوقت (بتوقيت قطر)", orderNo: "رقم الطلب", billTo: "العميل", method: { COD: "الدفع عند الاستلام", PAYMENT_LINK: "رابط دفع", FAWRAN: "فوراً" },
     item: "المنتج", qty: "الكمية", amount: "المبلغ (QAR)", subtotal: "المجموع الفرعي", delivery: "التوصيل", total: "الإجمالي", notes: "ملاحظات التوصيل", toConfirm: "ستؤكدها QLeaves", totalBefore: "الإجمالي قبل التوصيل", each: "للقطعة",
     cr: "السجل التجاري", license: "ترخيص التجارة الإلكترونية", thanks: "شكرًا لاختياركم QLeaves.",
   },
@@ -139,12 +140,18 @@ export function AdminInvoicePage() {
   // Just this order, not the whole order list.
   const orders = useQuery({ queryKey: ["admin", "orders", "one", orderId], queryFn: () => adminApi.order(orderId ?? ""), enabled: Boolean(orderId), retry: false });
   const order = orders.data;
+  const share = order && isInvoiceable(order) && order.invoiceToken && whatsappPhone(order.phone)
+    ? `https://wa.me/${whatsappPhone(order.phone)}?text=${encodeURIComponent(invoiceUrl(order, window.location.origin))}`
+    : null;
 
   return (
     <section className="page-shell admin-page invoice-page" data-testid="admin-invoice-page">
       <div className="invoice-toolbar">
         <Link to="/admin/invoices" className="primary-button primary-button--secondary">{t.back}</Link>
         {order && isInvoiceable(order) ? <button type="button" className="primary-button" onClick={() => window.print()}>{t.print}</button> : null}
+        {share ? <a className="primary-button primary-button--secondary" href={share} target="_blank" rel="noreferrer">
+          {language === "ar" ? "مشاركة عبر واتساب" : "Share on WhatsApp"}
+        </a> : null}
       </div>
       {orders.isPending ? <p className="admin-state" role="status">{t.loading}</p> : null}
       {orders.isError ? <p className="admin-state" role="alert">{t.missing}</p> : null}

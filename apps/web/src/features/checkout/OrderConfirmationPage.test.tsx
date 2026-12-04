@@ -56,12 +56,13 @@ describe("OrderConfirmationPage", () => {
     expect(screen.getByText("Peace Lily × 2")).toBeInTheDocument();
   });
 
-  it("shows no invented totals for an unknown order", () => {
+  it("does not confirm an order it cannot verify", () => {
     rememberOrderSummary(summary);
     renderAt("/order/QL-OTHER");
 
     expect(screen.getByText("QL-OTHER")).toBeInTheDocument();
     expect(screen.queryByText(/QAR/)).not.toBeInTheDocument();
-    expect(screen.getByText(/We have received your order/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Order confirmation unavailable" })).toBeInTheDocument();
+    expect(screen.queryByText(/We have received your order/)).not.toBeInTheDocument();
   });
 });

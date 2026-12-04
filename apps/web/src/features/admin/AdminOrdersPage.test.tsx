@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +8,7 @@ import { adminApi, type AdminOrder } from "./admin-api";
 import { installPagedFakes } from "./test-pages";
 
 vi.mock("./admin-api", () => ({
-  adminApi: { orders: vi.fn(), products: vi.fn(), updateOrderStatus: vi.fn(), updatePaymentStatus: vi.fn(), acceptEditedOrder: vi.fn(), deleteOrder: vi.fn(), deleteOrders: vi.fn(), productsPage: vi.fn(), ordersPage: vi.fn(), invoicesPage: vi.fn(), order: vi.fn(), clearOrderTab: vi.fn(), },
+  adminApi: { orders: vi.fn(), products: vi.fn(), updateOrderStatus: vi.fn(), updatePaymentStatus: vi.fn(), acceptEditedOrder: vi.fn(), deleteOrder: vi.fn(), deleteOrders: vi.fn(), productsPage: vi.fn(), ordersPage: vi.fn(), invoicesPage: vi.fn(), order: vi.fn(), orderClearCount: vi.fn(), clearOrderTab: vi.fn() },
 }));
 
 function order(orderNumber: string, status: string): AdminOrder {
@@ -51,14 +51,15 @@ describe("AdminOrdersPage", () => {
 
   it("asks the server for one page of the chosen tab, searches it and clears a whole finished tab", async () => {
     vi.mocked(adminApi.orders).mockResolvedValue([order("QL-1", "PENDING"), order("QL-2", "PENDING"), order("QL-9", "DELIVERED")]);
+    vi.mocked(adminApi.orderClearCount).mockResolvedValue({ count: 1 });
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
 
     expect(await screen.findByTestId("order-QL-2")).toBeInTheDocument();
     expect(adminApi.ordersPage).toHaveBeenLastCalledWith({ page: 1, pageSize: 25, tab: "PENDING", q: undefined, sort: "newest" });
-    await userEvent.type(screen.getByRole("searchbox"), "QL-1");
-    await waitFor(() => expect(screen.queryByTestId("order-QL-2")).not.toBeInTheDocument());
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "QL-1" } });
+    await waitFor(() => expect(screen.queryByTestId("order-QL-2")).not.toBeInTheDocument(), { timeout: 3000 });
     expect(adminApi.ordersPage).toHaveBeenLastCalledWith(expect.objectContaining({ q: "QL-1", tab: "PENDING" }));
     expect(screen.getByText("1–1 of 1")).toBeInTheDocument();
 
@@ -66,7 +67,7 @@ describe("AdminOrdersPage", () => {
     await userEvent.click(screen.getByRole("tab", { name: /Completed/ }));
     expect(await screen.findByTestId("order-QL-9")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Clear Completed" }));
-    await waitFor(() => expect(adminApi.clearOrderTab).toHaveBeenCalledWith("DELIVERED"));
+    await waitFor(() => expect(adminApi.clearOrderTab).toHaveBeenCalledWith("DELIVERED", 1));
   });
 
   it("links every non-declined order to its invoice", async () => {

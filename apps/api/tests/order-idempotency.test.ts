@@ -54,7 +54,7 @@ describe("order keys, fingerprints and prices", () => {
       expect(JSON.stringify(conflict.body)).not.toContain(first.body.orderNumber);
     }
     expect(await prisma.order.count()).toBe(1);
-    expect((await inventoryFor(product.id)).quantity).toBe(48);
+    expect((await inventoryFor(product.id)).quantity).toBe(50);
   });
 
   it("answers an order saved before fingerprints were recorded, for its key", async () => {
@@ -135,6 +135,6 @@ describe("order keys, fingerprints and prices", () => {
     }
     expect(calls).toBe(2);
     expect(await prisma.order.count()).toBe(1);
-    expect((await inventoryFor(product.id)).quantity).toBe(48);
+    expect((await inventoryFor(product.id)).quantity).toBe(50);
   });
 });

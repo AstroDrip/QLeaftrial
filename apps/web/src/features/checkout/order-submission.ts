@@ -22,6 +22,7 @@ type PlacedOrderResponse = {
   orderNumber: string;
   subtotalQar: number;
   deliveryChargePending?: boolean;
+  paymentMethod?: string;
   items: Array<{ productId: string; productName: string; quantity: number; unitPriceQar: number }>;
 };
 
@@ -120,6 +121,7 @@ function summaryFrom(order: PendingOrder, body: PlacedOrderResponse): OrderSumma
     })),
     subtotalQar: body.subtotalQar,
     deliveryChargePending: body.deliveryChargePending === true,
+    ...(typeof body.paymentMethod === "string" ? { paymentMethod: body.paymentMethod } : {}),
   };
 }
 

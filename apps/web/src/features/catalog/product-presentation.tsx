@@ -53,7 +53,7 @@ export function careLabels(isArabic: boolean) {
 /** Media rows grouped back into photographs (catalogue and detail size of each). */
 export const photosOf = groupPhotos;
 
-const GALLERY_PHOTO_MS = 5_000;
+const GALLERY_PHOTO_MS = 4_000;
 // A choice the customer makes (thumbnail, arrow) holds the gallery on that photograph for this long.
 const MANUAL_HOLD_MS = 15_000;
 

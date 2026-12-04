@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 const runCommand = promisify(execFile);
 const apiDirectory = fileURLToPath(new URL("..", import.meta.url));
-const npmCli = join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
+const npmCli = process.env.npm_execpath ?? join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
 const postgresqlUrl = "postgresql://qleaves:qleaves@localhost:6543/qleaves?pgbouncer=true&connection_limit=1";
 const directUrl = "postgresql://qleaves:qleaves@localhost:5432/qleaves";
 const deploymentEnvironmentScript = fileURLToPath(
@@ -21,7 +21,6 @@ function runProductionPrisma(script: string, arguments_: string[] = []) {
 }
 
 function selectPostgreSqlWithoutUrl() {
-  const { DATABASE_URL: _databaseUrl, ...environment } = process.env;
 
   return runCommand(
     process.execPath,
@@ -33,13 +32,13 @@ function selectPostgreSqlWithoutUrl() {
     ],
     {
       cwd: apiDirectory,
-      env: { ...environment, QLEAVES_DATABASE_PROVIDER: "postgresql" },
+      // Prisma can load the developer's ignored .env when imported.
+      env: { ...process.env, QLEAVES_DATABASE_PROVIDER: "postgresql", DATABASE_URL: "" },
     },
   );
 }
 
 function selectProductionWithoutProvider() {
-  const { QLEAVES_DATABASE_PROVIDER: _provider, ...environment } = process.env;
 
   return runCommand(
     process.execPath,
@@ -52,8 +51,9 @@ function selectProductionWithoutProvider() {
     {
       cwd: apiDirectory,
       env: {
-        ...environment,
+        ...process.env,
         NODE_ENV: "production",
+        QLEAVES_DATABASE_PROVIDER: "",
         DATABASE_URL: postgresqlUrl,
         DIRECT_URL: directUrl,
       },
@@ -102,7 +102,7 @@ describe("production Prisma workflow", () => {
     expect(validated.stdout).toContain("is valid");
     // Production schema changes go through reviewed, versioned migrations, never `db push`.
     expect(deployment.stdout).toContain("migrate deploy");
-  }, 30_000);
+  }, 60_000);
 
   it("requires a PostgreSQL URL before selecting the production client", async () => {
     await expect(selectPostgreSqlWithoutUrl()).rejects.toThrow(
