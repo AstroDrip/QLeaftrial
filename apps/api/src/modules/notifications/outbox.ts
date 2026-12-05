@@ -98,7 +98,7 @@ async function sendOrderEmail(row: any): Promise<Result> {
     const email = renderOrderEmail(row.order, row.eventType as NotificationEvent);
     const recipient = settings?.recipient ?? row.recipient;
     const result = await sendEmail({ to: recipient, ...email, idempotencyKey: `qleaves-${row.dedupeKey}` });
-    if (result.ok) return { ok: true, providerMessageId: result.providerMessageId };
+    if (result.ok === true) return { ok: true, providerMessageId: result.providerMessageId };
     return { ok: false, code: result.code, retryable: result.retryable, detail: result.detail };
   } catch {
     // A template or data problem: recorded as a code only. It will not fix itself, so it is not retried.
@@ -141,7 +141,7 @@ export async function deliverNotification(id: string, now = new Date()): Promise
     await finish(id, lease, { status: "DISABLED" });
     return "skipped";
   }
-  if (result.ok) {
+  if (result.ok === true) {
     const recorded = await finish(id, lease, {
       status: "SENT", sentAt: new Date(), lastErrorCode: null,
       ...(row.eventType === SHEET_EVENT ? {} : { recipient: emailSettings()?.recipient ?? row.recipient, providerMessageId: result.providerMessageId ?? null }),

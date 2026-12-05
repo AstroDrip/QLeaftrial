@@ -8,6 +8,33 @@ describe("reseller inventory lifecycle", () => {
   beforeEach(resetDatabase);
   afterAll(() => prisma.$disconnect());
 
+  it("keeps partial receipts reserved and records repeated delivery only once", async () => {
+    const product = await seededProduct("house-plant");
+    await prisma.inventory.update({ where: { productId: product.id }, data: { quantity: 2 } });
+    const { body: order } = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", crypto.randomUUID())
+      .send(validOrder({ items: [{ productId: product.id, quantity: 5 }] })).expect(201);
+    const agent = await loggedInAgent();
+    const path = `/api/v1/admin/orders/${order.id}`;
+    const accepted = await agent.patch(`${path}/status`).send({ status: "CONFIRMED" }).expect(200);
+    const itemId = accepted.body.items[0].id;
+    const receipt = { itemId, receiptId: crypto.randomUUID(), receivedQuantity: 1 };
+    const partial = await agent.post(`${path}/allocate-stock`).send(receipt).expect(200);
+    expect(partial.body.items[0]).toMatchObject({ reservedQuantity: 3, fulfilledQuantity: 0, shortageQuantity: 2 });
+    await agent.post(`${path}/allocate-stock`).send(receipt).expect(200);
+    await agent.patch(`${path}/status`).send({ status: "DELIVERED" }).expect(409);
+    const unchanged = await agent.get(path).expect(200);
+    expect(unchanged.body.status).toBe("CONFIRMED");
+    expect(unchanged.body.items[0]).toMatchObject({ reservedQuantity: 3, fulfilledQuantity: 0 });
+    await agent.post(`${path}/allocate-stock`).send({ itemId, receiptId: crypto.randomUUID(), receivedQuantity: 2 }).expect(200);
+    await agent.patch(`${path}/status`).send({ status: "DELIVERED" }).expect(200);
+    const replay = await agent.patch(`${path}/status`).send({ status: "DELIVERED" }).expect(200);
+    expect(replay.body.items[0]).toMatchObject({ reservedQuantity: 0, fulfilledQuantity: 5, shortageQuantity: 0 });
+    expect((await inventoryFor(product.id)).quantity).toBe(0);
+    const movements = await prisma.inventoryMovement.findMany({ where: { orderId: order.id } });
+    expect(movements.filter((movement) => movement.kind === "RECEIPT")).toHaveLength(2);
+    expect(movements.filter((movement) => movement.kind === "FULFILMENT")).toHaveLength(1);
+  });
+
   it("records zero stock at checkout and allocates a delivery only once", async () => {
     const product = await seededProduct("house-plant");
     await prisma.inventory.update({ where: { productId: product.id }, data: { quantity: 0 } });

@@ -21,7 +21,7 @@ const initialForm = {
   address: "",
   area: "",
   notes: "",
-  payment: "cod",
+  payment: "cod" as "cod" | "fawran",
   transactionReference: "",
 };
 
@@ -98,6 +98,18 @@ export function CheckoutPage() {
   ) {
     const { name, value } = event.target;
     setForm((current) => ({ ...current, [name]: value }));
+  }
+
+  function handlePaymentChange(event: ChangeEvent<HTMLInputElement>) {
+    const value = event.target.value as "cod" | "fawran";
+    setForm((current) => {
+      const next = { ...current, payment: value };
+      // Switching away from Fawran must never attach an unsent Fawran reference to a COD order.
+      if (value === "cod" && current.payment === "fawran") {
+        next.transactionReference = "";
+      }
+      return next;
+    });
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -282,14 +294,40 @@ export function CheckoutPage() {
             ) : null}
           </div>
 
-          <label>
-            <span>{content.checkout.paymentMethod}</span>
-            <select name="payment" value={form.payment} onChange={handleChange}>
-              <option value="cod">{content.checkout.paymentCod}</option>
-              <option value="link">{content.checkout.paymentLink}</option>
-              {recipient ? <option value="fawran">{isArabic ? "فوراً" : "Fawran"}</option> : null}
-            </select>
-          </label>
+          <div className="checkout-form__full">
+            <span className="checkout-form__label-text">{content.checkout.paymentMethod}</span>
+            <div
+              role="radiogroup"
+              aria-label={content.checkout.paymentMethod}
+              className="checkout-payment-segment"
+            >
+              <label className="checkout-payment-option" data-selected={form.payment === "cod"}>
+                <input
+                  type="radio"
+                  name="payment"
+                  value="cod"
+                  checked={form.payment === "cod"}
+                  onChange={handlePaymentChange}
+                />
+                <span>{content.checkout.paymentCod}</span>
+              </label>
+              <label className="checkout-payment-option" data-selected={form.payment === "fawran"}>
+                <input
+                  type="radio"
+                  name="payment"
+                  value="fawran"
+                  checked={form.payment === "fawran"}
+                  onChange={handlePaymentChange}
+                />
+                <span>{content.checkout.paymentFawran}</span>
+              </label>
+            </div>
+          </div>
+          {fawran && !recipient ? (
+            <p className="checkout-form__full" role="alert">
+              {isArabic ? "فوراً غير متاح حالياً." : "Fawran is currently unavailable."}
+            </p>
+          ) : null}
           {fawran && recipient ? (
             <div className="checkout-form__full">
               {feePending ? (

@@ -85,5 +85,4 @@ html[lang="ar"] .catalog__toolbar label > span { letter-spacing: 0; }
   .catalog__search { width: 100%; }
   .catalog__toolbar { gap: var(--space-3); }
   .catalog__toolbar label { flex-basis: 130px; }
-  .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5) var(--space-3); }
 }

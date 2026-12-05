@@ -394,48 +394,28 @@ function OrderCard({
 
         {order.paymentMethod === "FAWRAN" ? (
           <>
-            <span>{isPaid ? t.paid : order.paymentStatus === "FAILED" ? (isArabic ? "مرفوض" : "Rejected") :
-              order.transactionReference ? (isArabic ? "بانتظار التحقق" : "Pending verification") : t.notPaid}</span>
+            <span>{isPaid ? t.paid : t.notPaid}</span>
+            {order.transactionReference ? (
+              <span style={{ marginLeft: 8 }}>
+                {isArabic ? "مرجع: " : "Reference: "}
+                <bdi>{order.transactionReference}</bdi>
+              </span>
+            ) : null}
             {!isPaid && order.status !== "CANCELLED" ? (
-              <>
-                <button type="button" className="primary-button" disabled={order.deliveryChargePending}
-                  onClick={() => onPaymentChange(order.id, "PAID")}>{isArabic ? "تأكيد استلام التحويل" : "Confirm payment received"}</button>
-                {order.paymentStatus !== "FAILED" ? <button type="button" className="primary-button primary-button--secondary"
-                  onClick={() => onPaymentChange(order.id, "FAILED")}>{isArabic ? "لم يصل التحويل" : "Mark not received"}</button> : null}
-              </>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={order.deliveryChargePending}
+                onClick={() => onPaymentChange(order.id, "PAID")}
+              >{isArabic ? "تأكيد استلام التحويل" : "Confirm payment received"}</button>
             ) : null}
           </>
-        ) : <button
-          type="button"
-          className={`admin-product-status-pill admin-product-status-pill--${isPaid ? "published" : "draft"}`}
-          aria-pressed={isPaid}
-          disabled={isPaid && (order.status === "CANCELLED" || order.status === "DELIVERED")}
-          aria-label={`${t.payment} ${order.orderNumber}: ${isPaid ? t.paid : t.notPaid}`}
-          title={isPaid ? t.markNotPaid : t.markPaid}
-          onClick={() => onPaymentChange(order.id, isPaid ? "PENDING" : "PAID")}
-        >
-          {isPaid ? t.paid : t.notPaid}
-        </button>}
-
-        <a
-          href={`https://wa.me/${phone}?text=${whatsappMessage}`}
-          target="_blank"
-          rel="noreferrer"
-          className="primary-button primary-button--secondary"
-          onClick={async (event) => {
-            event.preventDefault();
-            setNotifyError(false);
-            const chat = window.open("about:blank", "_blank");
-            if (chat) chat.opener = null;
-            try {
-              const current = await adminApi.order(order.id);
-              const currentPhone = whatsappPhone(current.phone);
-              if (!currentPhone) throw new Error("Missing phone");
-              let message = whatsappText({ order: current, language, origin: window.location.origin });
-              if (current.paymentMethod === "FAWRAN" && current.paymentStatus === "PENDING" &&
-                  current.deliveryFeeConfirmedAt && !current.deliveryChargePending && current.status !== "CANCELLED" &&
-                  current.status !== "DELIVERED" && !current.transactionReference) {
-                const recipient = (await adminApi.storefrontSettings()).fawran;
+        ) : null
+        ) : (
+          <>
+            <span>{order.paymentMethod === "COD" ? "Cash on delivery" : "Fawran"} | {isPaid ? t.paid : t.notPaid}</span>
+          </>
+        )
                 if (recipient) {
                   const link = invoiceUrl(current, window.location.origin);
                   message += isArabic

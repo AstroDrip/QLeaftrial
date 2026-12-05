@@ -106,4 +106,7 @@
   .home-stage__blur { display: none !important; }
   .home-stage__sheet::after { box-shadow: none; }
 }
-.product-grid.home-shelf-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+/* Collapse unused desktop tracks without overriding the shared two-column mobile grid. */
+@media (min-width: 861px) {
+  .product-grid.home-shelf-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+}

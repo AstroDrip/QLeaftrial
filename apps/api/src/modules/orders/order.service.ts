@@ -588,12 +588,13 @@ export async function confirmDeliveryFee(id: string, deliveryFeeQar: number, act
   });
 }
 
-// Payment status is set by an admin (cash on delivery, payment link). A declined order can never become paid, and
-// an order is not marked paid while its delivery charge is still to be confirmed, because its total is not final.
-// A missing order is a 404; any other failure (for example the database being down) keeps its own error.
+// Payment status is set by an authorised admin only (cash on delivery or Fawran). A declined or delivered order
+// whose payment is already verified can never be changed, and an order is not marked paid while its delivery
+// charge is still to be confirmed, because its total is not final. A missing order is a 404; any other failure
+// (for example the database being down) keeps its own error.
 export async function updatePaymentStatus(
   id: string,
-  paymentStatus: "PENDING" | "PAID" | "FAILED",
+  paymentStatus: "PAID" | "PENDING",
   actor: Actor,
 ) {
   return db.$transaction(async (tx: any) => {
@@ -606,9 +607,6 @@ export async function updatePaymentStatus(
     if (order.paymentStatus === "PAID" && (order.status === "CANCELLED" || order.status === "DELIVERED")) {
       throw new ApiError(409, "ORDER_PAYMENT_FINAL", "A closed order's verified payment record is final");
     }
-    if (order.paymentMethod === "FAWRAN" && (order.status === "CANCELLED" || order.paymentStatus === "PAID")) {
-      throw new ApiError(409, "ORDER_PAYMENT_FINAL", "The Fawran verification record is final");
-    }
     if (paymentStatus === "PAID") {
       if (order.status === "CANCELLED") throw new ApiError(409, "ORDER_CLOSED", "A declined order cannot be marked paid");
       if (order.deliveryChargePending) {
@@ -619,16 +617,19 @@ export async function updatePaymentStatus(
       where: {
         id,
         paymentStatus: order.paymentStatus,
-        ...(order.paymentMethod === "FAWRAN" ? { subtotalQar: order.subtotalQar, deliveryFeeQar: order.deliveryFeeQar } : {}),
-        ...(paymentStatus === "PAID" ? { status: { not: "CANCELLED" }, deliveryChargePending: false } :
-          order.paymentStatus === "PAID" ? { status: { notIn: ["CANCELLED", "DELIVERED"] } } :
-          order.paymentMethod === "FAWRAN" ? { status: { not: "CANCELLED" } } : {}),
+        ...(paymentStatus === "PAID"
+          ? { status: { not: "CANCELLED" }, deliveryChargePending: false }
+          : { status: { notIn: ["CANCELLED", "DELIVERED"] } }),
       },
-      data: { paymentStatus, ...(paymentStatus === "PAID" ? { paymentVerifiedAt: new Date(), paymentVerifiedBy: actor.name } : {}) },
+      data: {
+        paymentStatus,
+        ...(paymentStatus === "PAID"
+          ? { paymentVerifiedAt: new Date(), paymentVerifiedBy: actor.name }
+          : { paymentVerifiedAt: null, paymentVerifiedBy: null }),
+      }
     });
     if (written.count !== 1) throw new ApiError(409, "ORDER_CHANGED", "This order was just changed by someone else. Reload and try again");
-    await tx.adminAuditLog.create({ data: auditRow(actor, "order.payment", order, { from: order.paymentStatus, to: paymentStatus,
-      ...(order.paymentMethod === "FAWRAN" ? { amountQar: order.subtotalQar + order.deliveryFeeQar } : {}) }) });
+    await tx.adminAuditLog.create({ data: auditRow(actor, "order.payment", order, { from: order.paymentStatus, to: paymentStatus }) });
     await requestSheetSync(tx, id);
     return tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
   });

@@ -27,6 +27,10 @@ Object.assign(process.env, {
   EMAIL_PROVIDER_API_KEY: "re_test_e2e_not_a_real_key",
   ORDER_NOTIFICATION_EMAIL: "orders@example.test",
   EMAIL_FROM: "QLeaves Test <test@example.test>",
+  // Do not let Prisma's local .env loading enable a real Sheets service account in browser tests.
+  GOOGLE_SHEETS_ID: "",
+  GOOGLE_SERVICE_ACCOUNT_EMAIL: "",
+  GOOGLE_PRIVATE_KEY: "",
   CRON_SECRET: "e2e-cron-secret-not-real-0000",
   PUBLIC_SITE_URL: "http://127.0.0.1:4173",
   SUPABASE_URL: `http://127.0.0.1:${PORT}`,

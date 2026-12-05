@@ -40,7 +40,7 @@ export const createOrderSchema = z.object({
   addressLine1: z.string().trim().min(3).max(240),
   area: z.string().trim().refine((value) => DELIVERY_AREAS.includes(value), "Choose your municipality in Qatar"),
   deliveryNotes: z.string().trim().max(500).optional(),
-  paymentMethod: z.enum(["COD", "PAYMENT_LINK", "FAWRAN"]),
+  paymentMethod: z.enum(["COD", "FAWRAN"]),
   transactionReference: transferReferenceSchema.optional(),
   // Delivery is no longer priced. Older cached storefront pages may still send this; it is ignored.
   deliveryFeeQar: z.number().int().nonnegative().optional(),
@@ -68,7 +68,7 @@ export const confirmDeliveryFeeSchema = z.object({
 }).strict();
 
 export const updatePaymentStatusSchema = z.object({
-  paymentStatus: z.enum(["PENDING", "PAID", "FAILED"]),
+  paymentStatus: z.enum(["PAID", "PENDING"]),
 }).strict();
 
 export const acceptEditedOrderSchema = z.object({

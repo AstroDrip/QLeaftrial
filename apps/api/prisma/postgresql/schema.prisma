@@ -11,7 +11,6 @@ datasource db {
 
 enum PaymentMethod {
   COD
-  PAYMENT_LINK
   FAWRAN
 }
 
@@ -170,7 +169,6 @@ model Order {
   deliveryNotes   String?
   paymentMethod   PaymentMethod
   paymentStatus   PaymentStatus @default(PENDING)
-  paymentUrl      String?
   transactionReference String?
   paymentVerifiedAt DateTime?
   paymentVerifiedBy String?

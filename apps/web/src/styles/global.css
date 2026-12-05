@@ -366,6 +366,10 @@ html[lang="ar"] .product-card__category { letter-spacing: 0; }
   .checkout-form__grid { grid-template-columns: 1fr; }
   .cart-item { display: grid; }
 }
+/* Shared by home shelves, catalogue/search and related products, even before the shop route loads. */
+@media (max-width: 860px) {
+  .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5) var(--space-3); }
+}
 /* Narrow two-column cards: category and price stack so neither gets truncated. */
 @media (max-width: 520px) {
   .product-card__meta { flex-direction: column; align-items: flex-start; gap: 2px; }
@@ -499,3 +503,60 @@ html[lang="ar"] .checkout-form__legal { line-height: 1.8; }
 .checkout-form .checkout-form__fallback { display: flex; align-items: flex-start; gap: .6rem; margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px dashed var(--line); border-radius: var(--radius-md); font-size: .9rem; }
 .checkout-form__fallback input { flex: 0 0 auto; margin-top: .2rem; }
 .product-price--soon { color: var(--text-soft); font-size: .85em; font-weight: 600; }
+
+
+/* Checkout payment method: a genuine two-option horizontal segmented control.
+   Cash on Delivery is always left, Fawran always right; the physical order is
+   forced LTR so it never flips in Arabic layouts. */
+.checkout-payment-segment {
+  display: flex;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+  direction: ltr;
+}
+.checkout-payment-segment .checkout-payment-option {
+  flex: 1;
+  position: relative;
+  margin: 0;
+}
+.checkout-payment-segment input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+.checkout-payment-segment span {
+  display: block;
+  text-align: center;
+  padding: .9rem .5rem;
+  font-size: .85rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+  color: var(--ink);
+  border-inline: 1px solid var(--line);
+  cursor: pointer;
+  user-select: none;
+}
+html[lang="ar"] .checkout-payment-segment span { font-family: var(--arabic); }
+.checkout-payment-segment .checkout-payment-option:first-child span { border-inline-start: 0; }
+.checkout-payment-segment .checkout-payment-option:last-child span { border-inline-end: 0; }
+.checkout-payment-segment .checkout-payment-option[data-selected="true"] span {
+  background: var(--moss-deep);
+  color: var(--on-dark);
+  border-color: var(--moss-deep);
+}
+.checkout-payment-segment input:focus-visible + span {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(63, 91, 67, .16);
+  z-index: 2;
+}
+.checkout-payment-segment .checkout-payment-option:has(input:disabled) span {
+  opacity: .55;
+  cursor: not-allowed;
+}

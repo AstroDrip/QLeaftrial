@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-for (const width of [320, 375, 390, 430, 768, 1024, 1280, 1440, 1600, 1920]) {
+for (const width of [320, 360, 375, 390, 414, 430, 768, 1024, 1280, 1440, 1600, 1920]) {
   test(`home shelves fit and fill their tracks at ${width}px`, async ({ page }, info) => {
     test.skip((width <= 768) !== (info.project.name === "phone"), "Use touch emulation for phone and tablet widths");
-    await page.setViewportSize({ width, height: 900 });
+    const height = ({ 320: 740, 390: 844, 430: 932, 768: 1024 } as Record<number, number>)[width] ?? 900;
+    await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     const shelves = page.locator(".home-shelf-grid");
@@ -18,12 +19,18 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1280, 1440, 1600, 1920]) {
         cards: grid.children.length,
         occupiedTracks: getComputedStyle(grid).gridTemplateColumns.split(" ").filter((track) => parseFloat(track) > 0).length,
         overflow: grid.scrollWidth - grid.clientWidth,
+        widths: Array.from(grid.children, (card) => card.getBoundingClientRect().width),
       })));
       expect(measurements.length).toBeGreaterThan(0);
       for (const grid of measurements) {
         expect(grid.occupiedTracks).toBeLessThanOrEqual(grid.cards);
+        if (width <= 768) expect(grid.occupiedTracks).toBe(2);
+        expect(Math.max(...grid.widths) - Math.min(...grid.widths)).toBeLessThanOrEqual(1);
         expect(grid.overflow).toBeLessThanOrEqual(1);
       }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+      await shelves.first().scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath(`shelves-${width}-${language}.png`) });
     }
     const firstCard = shelves.first().locator(".product-card").first();
     await firstCard.evaluate((card) => card.scrollIntoView({ block: "center" }));
