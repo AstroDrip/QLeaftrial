@@ -1,6 +1,16 @@
 # QLeaves project status and changelog
 
-Audit date: 2026-12-05 (Asia/Calcutta). Work in progress; unexecuted checks are not passes.
+Audit date: 2026-12-05 (Asia/Calcutta). Unexecuted checks are not passes. The owner subsequently prohibited further Playwright runs; all browser evidence below predates that instruction.
+
+## Continuation: repository changed during the audit
+
+On continuation, HEAD was `ec6a4b7` (`fawran`, author AstroDrip), and the working tree was clean. This commit was made outside this audit's tool actions. It includes this audit's earlier changes plus removal of PAYMENT_LINK, a COD/Fawran radio selector, altered admin payment semantics, schema edits and `9f_remove_payment_link`. The local tracking ref also points to that commit; this agent did not commit, push or deploy it.
+
+The new migration removes an enum value and drops `Order.paymentUrl`. It guards against existing PAYMENT_LINK orders. It was **not applied by this audit**. The owner's earlier “15 migrations up to date” confirmation applies to the original baseline and cannot establish the status of this new sixteenth migration. Do not deploy or migrate based solely on the earlier confirmation.
+
+Current checks initially failed because `AdminOrdersPage.tsx` contained a truncated conditional and half of a WhatsApp handler. The continuation restores the missing handler and existing COD payment control from `1930dfc`, preserving the new Fawran reference display. Checkout's unreachable PAYMENT_LINK payload branch is removed. Fawran UI tests now select the radio button rather than the removed dropdown. No payment transition policy or migration was rewritten by this audit.
+
+Earlier suite results below apply to the audit changes on the `1930dfc` baseline. Current-HEAD follow-up results are recorded separately; older passes do not certify the intervening payment/schema changes.
 
 ## Baseline
 
@@ -123,11 +133,14 @@ Catalogue measured from `apps/api/prisma/catalog.json` using the application's `
 - Baseline strict `npm run typecheck` passed. Non-strict entry compile reproduced outbox TS2339 errors (`audit-nonstrict-before.log`), matching the old reported messages. This explains how different compiler stages can disagree; actual Vercel deployment logs/commit were unavailable, so the exact historical stage is not asserted.
 - `npm run test:pg -w @qleaves/api`: **4 files / 11 tests passed**, temporary PostgreSQL 17 on loopback. Setup applies the schema migrations only inside that disposable database and removes it afterward; no production migration command was run.
 - Initial sandboxed tests encountered loopback `EACCES` and were stopped. Re-runs use approved local process/network access with disposable databases. These initial failures are environment restrictions, not recorded as application passes.
-- API baseline Vitest: **47 files / 295 tests passed**. The default web-worker run saturated the host and was stopped; the same web suite is rerunning with `--maxWorkers=2`.
+- API baseline Vitest: **47 files / 295 tests passed**. The default web-worker run saturated the host and was stopped; rerun with `--maxWorkers=2` passed **56 files / 317 tests**.
 - `npm run build`: passed (API TypeScript and Vite production frontend). Existing MapLibre bundle-size warning remains.
 - Final `npm run typecheck`: passed; entry compile with `--strict false`: passed, with an empty diagnostic log after the two explicit comparisons.
 - `npm run verify:vercel-config` and `git diff --check`: passed.
-- Five new shopping evidence journeys passed at 320x740, 390x844, 430x932, 768x1024, 1440x900; open shop controls passed the unfiltered overlap audit at 360/430/720/1280 in EN and AR. Category whole-card/glide tests passed in both languages. Full suite still running; one dropped-response journey hit its overall 30-second test limit and requires isolated rerun.
+- Five new shopping evidence journeys passed at 320x740, 390x844, 430x932, 768x1024, 1440x900; open shop controls passed the unfiltered overlap audit at 360/430/720/1280 in EN and AR. Category whole-card/glide tests passed in both languages. Full browser run: **109 passed, 12 skipped, 2 failed**. Skips partition widths between projects. Failures were a 30-second checkout recovery timeout and a crossfade intermediate-frame assertion.
+- After the intervening commit and admin syntax repair, the focused browser rerun passed both previous failures (including EN/AR crossfade), mixed-language search/sort/price filtering and permanent declined deletion: **5 passed, 1 failed**. The added checkout-validation test timed out waiting for the written-address fallback checkbox. This is unresolved test setup/availability evidence, not a confirmed checkout defect. No further browser execution is authorized.
+- Added inventory test passed with the existing lifecycle tests: **3/3 passed**, including partial sourcing and repeated delivery. Notification tests passed **9/9**. A loaded-machine outbox run exceeded its 2-second response assertion and cascaded into cleanup timeouts; isolated rerun passed **5/5** without changing assertions.
+- Current `ec6a4b7` plus local repairs: `npm run typecheck` passed. Earlier build and PostgreSQL results do not certify the new migration or changed payment policy. Legacy API tests still reference PAYMENT_LINK/FAILED, and PostgreSQL tests expect 15 migrations; these need reconciliation with the separately introduced policy before claiming current full-suite readiness.
 - Screenshots: `apps/web/test-results/`, fixture-only data, ignored by Git. Original reference image was not supplied, so no pixel comparison to it is claimed.
 
 ## Dated change log
@@ -137,26 +150,36 @@ Catalogue measured from `apps/api/prisma/catalog.json` using the application's `
 | Files | Why / behavior | Verification |
 | --- | --- | --- |
 | `PROJECT_STATUS_AND_CHANGELOG.md` | Persistent baseline, owner-confirmed history, architecture, requirements and outstanding work | Source/history inspection and executed results recorded progressively |
-| `apps/web/src/features/home/home.css` | Keep auto-fit on desktop; stop overriding compact mobile grid | Reproduced failing 390px assertion before fix; expanded browser matrix pending |
+| `apps/web/src/features/home/home.css` | Keep auto-fit on desktop; stop overriding compact mobile grid | Before-fix 390px failure; requested mobile widths and tablet/desktop shelf checks passed |
 | `apps/web/src/styles/global.css`, `features/catalog/catalog.css` | Move two-column <=860px rule into shared styles, independent of lazy shop CSS | Home/catalogue/category/search/direct product coverage |
 | `apps/api/src/modules/notifications/outbox.ts` | Explicit boolean discriminant narrowing in both success branches; no runtime workflow change | Strict/non-strict compile and existing outbox tests |
 | `apps/web/e2e/responsive-shelves.spec.ts` | Assert two mobile columns, equal widths, no overflow; add 360/414 widths and exact primary heights; EN/AR screenshots | Before-fix test failed as expected |
-| `apps/web/e2e/audit-coverage.spec.ts` | Add five viewport shopping/cart screenshots and open-control EN/AR overlap checks | Run against existing isolated API; results pending |
-| `apps/web/e2e/audit-workflows.spec.ts` | Additional browser search/sort/price, checkout rejection and admin deletion evidence | Isolated fixture API only; pending run |
-| `apps/api/tests/reseller-inventory.test.ts` | Verify partial receipts, failed premature delivery rollback, receipt replay and repeated delivery produce one fulfilment | Disposable SQLite test DB; pending targeted run |
+| `apps/web/e2e/audit-coverage.spec.ts` | Add five viewport shopping/cart screenshots and open-control EN/AR overlap checks | 13 checks passed against isolated API |
+| `apps/web/e2e/audit-workflows.spec.ts` | Additional browser search/sort/price, checkout rejection and admin deletion evidence | Search/deletion passed; checkout fallback wait failed; later fallback screenshot test not run |
+| `apps/api/tests/reseller-inventory.test.ts` | Verify partial receipts, failed premature delivery rollback, receipt replay and repeated delivery produce one fulfilment | All 3 lifecycle tests passed against disposable SQLite |
 | `apps/api/scripts/e2e-server.ts` | Explicitly blank inherited Sheets credentials in test harness | Previously outbound fetch was blocked but local credentials could still enable attempted auth; follow-up run verifies disabled integration |
 
 ## Next-session and deployment instructions
 
-1. Read this document first and inspect `git status`; these changes are local and uncommitted. Review the final test section before release.
+1. Read this document first and inspect `git status`. Initial audit changes were included in external commit `ec6a4b7`; continuation repairs/documentation are local and uncommitted. Do not use Playwright unless the owner explicitly reauthorizes it.
 2. Review the compact mobile screenshots and confirm the intended appearance. No desktop redesign or fake fifth card was introduced.
 3. Obtain explicit approval before committing/pushing/deploying. Once approved, commit only intended source/tests/documentation; exclude local logs, test results, databases, secrets and backups.
-4. Release through the existing Vercel pipeline. Do not run `supabase:deploy`, reset, seed or baseline: the production migrations are already applied. The configured build checks schema status and creates the static catalogue without migration deployment.
+4. Do not release the combined payment/schema commit solely on baseline results. First reconcile its changed payment policy/tests and obtain a separately authorized plan for `9f_remove_payment_link`; its production status is unknown. The earlier 15 migrations were owner-confirmed applied. Do not run `supabase:deploy`, reset, seed or baseline in this task. The Vercel build checks migration history and will block if the new migration is absent. Alternatively, prepare a separately reviewed UI/outbox-only release from the known baseline without the new schema change.
 5. Verify the resulting deployment commit/Ready state, run read-only public homepage/shop/product/admin-login and mobile checks, and inspect build/function logs. Do not place a real order or change inventory to smoke-test.
 6. Separately authorize service configuration/delivery checks for business email, outbox schedule and Sheets; confirm the client's invoice format and Fawran correction policy.
 7. Obtain additional genuine product photography and investigate Qatar connectivity using actual regional evidence. Preserve the existing backup.
 
-## Checks and changes in progress
+## Audit limits
 
-- No implementation modifications yet. Browser, unit, integration, build and type checks pending.
-- Graphify skill inspected; no existing graph or graphify executable found. Direct repository evidence remains authoritative.
+### Final continuation checks (no Playwright)
+
+- `npm run build`: **passed** on `ec6a4b7` plus local repairs; existing MapLibre chunk-size warning remains.
+- `npm run test -w @qleaves/web -- src/features/admin/AdminOrdersPage.test.tsx src/features/checkout/CheckoutPage.test.tsx --maxWorkers=2`: **2 files / 20 tests passed**, including Fawran radio selection, written-address fallback, duplicate submission recovery and admin payment controls.
+- `git diff --check`: **passed** (only Windows line-ending notices).
+- No additional browser test was run after the owner's prohibition. The unresolved browser fallback-wait failure remains documented; passing component coverage does not erase that result.
+- Release readiness remains conditional on separately reviewing the intervening payment policy/schema changes and the new migration. No migration or deployment is authorized by this report.
+
+- Graphify skill inspected; no existing graph or graphify executable found. Direct repository evidence was used.
+- No production database writes, real orders/payments, external messages, configuration changes, pushes or deployments were performed by this agent.
+- No production Vercel dashboard/log verification, real email/Sheets delivery, Qatar-network testing or physical-device GPS testing was performed.
+- Continuation repaired the truncated admin payment/WhatsApp JSX, retained the COD paid/unpaid action, removed the unreachable checkout PAYMENT_LINK payload branch, and updated two Fawran test selectors for the new radio control. These are local edits after `ec6a4b7`.

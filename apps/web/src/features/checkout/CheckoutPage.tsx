@@ -138,7 +138,7 @@ export function CheckoutPage() {
       addressLine1: form.address,
       area: form.area,
       deliveryNotes: form.notes,
-      paymentMethod: fawran ? "FAWRAN" : form.payment === "cod" ? "COD" : "PAYMENT_LINK",
+      paymentMethod: fawran ? "FAWRAN" : "COD",
       ...(fawran && !feePending && form.transactionReference.trim() ? { transactionReference: form.transactionReference.trim() } : {}),
       items: items.map(({ id, quantity }) => ({ productId: id, quantity })),
       ...(locationConfirmed ? { deliveryLocation: locationPayload(location) } : {}),

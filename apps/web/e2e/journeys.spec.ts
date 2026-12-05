@@ -221,7 +221,7 @@ test.describe("checkout", () => {
     test.setTimeout(90_000);
     const phone = uniquePhone();
     await readyCheckout(page, request, phone);
-    await page.locator('select[name="payment"]').selectOption("fawran");
+    await page.getByRole("radio", { name: "Fawran" }).check();
     await expect(page.getByText(/wait for the shop to confirm the final amount/i)).toBeVisible();
     await expect(page.getByText("fixture-only")).toHaveCount(0);
     await page.click("button[type=submit]");

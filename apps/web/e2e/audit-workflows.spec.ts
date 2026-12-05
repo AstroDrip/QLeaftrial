@@ -1,5 +1,19 @@
 import { expect, test } from "@playwright/test";
 
+test("New Arrivals shows two compact cards from the shipped fallback", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: {} }));
+  await page.route("**/catalogue/**", (route) => route.abort());
+  await page.goto("/");
+  const shelf = page.getByTestId("shelf-new");
+  await expect(shelf).toBeVisible();
+  await shelf.evaluate((element) => window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY - 76));
+  await expect.poll(() => shelf.locator("img").first().evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  expect(await shelf.locator(".product-grid").evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(2);
+  await page.screenshot({ path: info.outputPath("new-arrivals-390.png"), scale: "css" });
+});
+
 test("checkout validates required fields and invalid phones and preserves the cart after errors", async ({ page }) => {
   test.setTimeout(60_000);
   const product = await (await page.request.get("/api/v1/products/e2e-plant-004")).json();

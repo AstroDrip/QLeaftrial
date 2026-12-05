@@ -66,7 +66,7 @@ describe("CheckoutPage", () => {
   it("offers configured Fawran but tells small orders to wait before transferring", async () => {
     useCartStore.setState({ items: [plant(100)] });
     renderCheckout(vi.fn(), { fawran: { name: "Fixture merchant", identifier: "fixture-only" } });
-    await userEvent.selectOptions(await screen.findByRole("combobox", { name: /payment method/i }), await screen.findByRole("option", { name: "Fawran" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Fawran" }));
     expect(screen.getByText(/wait for the shop to confirm the final amount/i)).toBeVisible();
     expect(screen.queryByText(/fixture-only/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/transfer reference/i)).not.toBeInTheDocument();
