@@ -62,8 +62,9 @@ describe("product search through the API", () => {
     const prices = byPrice.body.items.map((item: { priceQar: number }) => item.priceQar);
     expect(prices).toEqual([...prices].sort((a, b) => b - a));
 
-    const category = await request(createApp()).get(`/api/v1/products?q=qleavesprobe&category=${encodeURIComponent(target.category)}`);
-    for (const item of category.body.items) expect(item.category).toBe(target.category);
+    const link = await prisma.productCategory.findUniqueOrThrow({ where: { productId: target.id }, include: { category: true } });
+    const category = await request(createApp()).get(`/api/v1/products?q=qleavesprobe&category=${encodeURIComponent(link.category.slug)}`);
+    for (const item of category.body.items) expect(item.category).toBe(link.category.slug);
     expect(category.body.items.map((item: { slug: string }) => item.slug)).toContain(target.slug);
   });
 

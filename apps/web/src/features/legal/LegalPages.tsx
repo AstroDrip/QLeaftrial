@@ -6,6 +6,7 @@ import { WhatsAppIcon } from "../../components/icons";
 import { FALLBACK_PHONE, WHATSAPP_URL } from "../../content/contact";
 import { LEGAL_UPDATED, legalContent, type LegalDocument } from "./legal-content";
 import "./LegalPages.css";
+import { AboutIntro } from "./AboutIntro";
 
 function LegalShell({ eyebrow, title, description, path, updated = true, children }: {
   eyebrow: string;
@@ -86,8 +87,10 @@ export function AboutPage() {
   const phone = business?.supportPhone ? { href: `tel:${business.supportPhone}`, label: business.supportPhone } : FALLBACK_PHONE;
 
   return (
-    <LegalShell eyebrow={about.eyebrow} title={about.title} description={about.description} path="/about" updated={false}>
-      <p className="legal-page__intro">{about.introduction}</p>
+    <section className="page-shell brand-page">
+      <Seo title={about.title} description={about.description} path="/about" />
+      <AboutIntro />
+      <div className="legal-page__content">
       {settings.isPending ? <p role="status">{about.loading}</p> : null}
       {settings.isError ? <p role="alert">{about.loadError}</p> : null}
       {details.length ? (
@@ -120,6 +123,7 @@ export function AboutPage() {
           <li><Link to="/shipping-returns">{about.shipping}</Link></li>
         </ul>
       </section>
-    </LegalShell>
+      </div>
+    </section>
   );
 }

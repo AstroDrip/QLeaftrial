@@ -1,3 +1,5 @@
+import { isAssignableCategory } from "../../lib/category-hierarchy.js";
+import { ensureCategories } from "../../lib/category-reconciliation.js";
 import { prisma } from "../../lib/prisma.js";
 import type { Prisma } from "../../../generated/sqlite/index.js";
 import type { Actor } from "./audit.js";
@@ -13,6 +15,7 @@ import { randomUUID } from "node:crypto";
 import { MAX_PRODUCT_PHOTOS } from "../../lib/product-photos.js";
 
 const adminProductSelection = {
+  categories: { select: { category: { select: { slug: true } } } },
   id: true,
   slug: true,
   name: true,
@@ -58,6 +61,7 @@ const adminProductSelection = {
 } as const;
 
 type AdminProductRecord = {
+  categories?: Array<{ category: { slug: string } }>;
   id: string;
   slug: string;
   name: string;
@@ -98,6 +102,7 @@ type AdminProductRecord = {
 };
 
 export type AdminProduct = {
+  assignedCategory: string | null;
   id: string;
   slug: string;
   name: string;
@@ -289,6 +294,7 @@ function toAdminProduct(product: AdminProductRecord): AdminProduct {
     description: product.description,
     descriptionAr: product.descriptionAr,
     category: product.category,
+    assignedCategory: product.categories?.[0]?.category.slug ?? null,
     categoryAr: product.categoryAr,
     light: product.light,
     lightAr: product.lightAr,
@@ -502,6 +508,10 @@ export async function createAdminProduct(input: CreateAdminProductInput, actor: 
       },
       select: adminProductSelection,
       });
+      if (isAssignableCategory(input.category)) {
+        const ids = await ensureCategories(tx);
+        await tx.productCategory.create({ data: { productId: created.id, categoryId: ids.get(input.category)!, sortOrder: 10000 } });
+      }
       await tx.inventoryMovement.create({ data: { productId: created.id, kind: "INITIAL",
         before: 0, after: input.stock, quantity: input.stock, reason: "Product created", adminUserId: actor.id, adminName: actor.name } });
       return created;

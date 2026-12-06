@@ -61,7 +61,7 @@ export function ShopMenu({ label, categories }: { label: string; categories: Sho
           <div id={panelId} className="shop-menu__panel" data-open={open ? "true" : "false"} hidden={!open}>
             <ul>
               {categories.map((category) => (
-                <li key={category.category}>
+                <li key={category.category} className={category.parent ? "category-child" : "category-parent"}>
                   <Link to={category.to} onClick={() => setOpen(false)} onMouseEnter={() => prefetchRoute("/shop")}>
                     <span>{category.label}</span>
                     <span className="shop-menu__count">{category.count || (isArabic ? "قريبًا" : "Soon")}</span>

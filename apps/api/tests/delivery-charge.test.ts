@@ -2,17 +2,16 @@ import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { prisma } from "../src/lib/prisma";
-import { deliveryChargeToConfirm, FREE_DELIVERY_THRESHOLD_QAR } from "../src/lib/delivery";
+import { deliveryChargeToConfirm } from "../src/lib/delivery";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
 
-describe("delivery charge below the free-delivery threshold", () => {
+describe("owner-confirmed delivery charges for every new order", () => {
   beforeEach(resetDatabase);
   afterAll(() => prisma.$disconnect());
 
-  it("is to be confirmed strictly below 150 QAR", () => {
-    expect(FREE_DELIVERY_THRESHOLD_QAR).toBe(150);
+  it("is to be confirmed regardless of merchandise value", () => {
     for (const subtotal of [0, 100, 149, 149.99]) expect(deliveryChargeToConfirm(subtotal)).toBe(true);
-    for (const subtotal of [150, 150.01, 151, 500]) expect(deliveryChargeToConfirm(subtotal)).toBe(false);
+    for (const subtotal of [150, 150.01, 151, 500]) expect(deliveryChargeToConfirm(subtotal)).toBe(true);
   });
 
   async function orderAt(priceQar: number, quantity = 1) {
@@ -27,10 +26,10 @@ describe("delivery charge below the free-delivery threshold", () => {
     expect(below.body).toMatchObject({ subtotalQar: 149, deliveryFeeQar: 0, deliveryChargePending: true });
 
     const at = await orderAt(150);
-    expect(at.body).toMatchObject({ subtotalQar: 150, deliveryFeeQar: 0, deliveryChargePending: false });
+    expect(at.body).toMatchObject({ subtotalQar: 150, deliveryFeeQar: 0, deliveryChargePending: true });
 
     const above = await orderAt(151);
-    expect(above.body).toMatchObject({ subtotalQar: 151, deliveryChargePending: false });
+    expect(above.body).toMatchObject({ subtotalQar: 151, deliveryChargePending: true });
   });
 
   it("ignores a delivery fee or flag sent by the browser", async () => {
@@ -60,7 +59,7 @@ describe("delivery charge below the free-delivery threshold", () => {
 
   it("re-checks the rule when an unconfirmed order is edited, and keeps a confirmed charge", async () => {
     const placed = await orderAt(80, 2);
-    expect(placed.body).toMatchObject({ subtotalQar: 160, deliveryChargePending: false });
+    expect(placed.body).toMatchObject({ subtotalQar: 160, deliveryChargePending: true });
     const agent = await loggedInAgent();
     // Order-line ids are not sent to the customer; the admin list has them.
     const lineOf = async (orderId: string) => (await agent.get("/api/v1/admin/orders").expect(200)).body.items.find((item: { id: string }) => item.id === orderId).items[0];

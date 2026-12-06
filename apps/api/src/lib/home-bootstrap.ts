@@ -9,6 +9,7 @@ export type BootstrapMedia = { url: string; altText: string; width: number | nul
 
 export type BootstrapSourceProduct = {
   id: string; slug: string; name: string; nameAr: string | null; category: string; categoryAr: string | null;
+  categoryParent?: string | null; categoryPriority?: boolean; categorySortOrder?: number;
   light: string | null; lightAr: string | null; priceQar: number; compareAtPriceQar?: number | null;
   featured?: boolean; careLevel?: string | null; heightCm?: number | null; stock: number; inStock: boolean; createdAt?: string;
   image: BootstrapMedia | null;
@@ -39,7 +40,7 @@ export function buildHomeBootstrap(catalogue: { version: string; generatedAt: st
   const categoryCounts: Record<string, number> = {};
   const categoryLabelsAr: Record<string, string> = {};
   for (const product of catalogue.products) {
-    categoryCounts[product.category] = (categoryCounts[product.category] ?? 0) + 1;
+    for (const key of [product.category, product.categoryParent].filter(Boolean) as string[]) categoryCounts[key] = (categoryCounts[key] ?? 0) + 1;
     if (product.categoryAr?.trim() && !categoryLabelsAr[product.category]) categoryLabelsAr[product.category] = product.categoryAr;
   }
 
@@ -52,6 +53,7 @@ export function buildHomeBootstrap(catalogue: { version: string; generatedAt: st
     products: [...chosen.values()].map((product) => ({
       id: product.id, slug: product.slug, name: product.name, nameAr: product.nameAr,
       category: product.category, categoryAr: product.categoryAr, light: product.light, lightAr: product.lightAr,
+      categoryParent: product.categoryParent, categoryPriority: product.categoryPriority, categorySortOrder: product.categorySortOrder,
       priceQar: product.priceQar, compareAtPriceQar: product.compareAtPriceQar ?? null,
       featured: Boolean(product.featured), careLevel: product.careLevel ?? null, heightCm: product.heightCm ?? null,
       stock: product.stock, inStock: product.inStock, createdAt: product.createdAt,

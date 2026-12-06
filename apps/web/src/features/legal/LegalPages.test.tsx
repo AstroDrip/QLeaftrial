@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AboutPage, PrivacyPage, ShippingReturnsPage, TermsPage } from "./LegalPages";
+import { ServicesPage } from "./ServicesPage";
+import { WHATSAPP_URL } from "../../content/contact";
 
 function renderPage(page: ReactNode) {
   return render(<MemoryRouter>{page}</MemoryRouter>);
@@ -36,6 +38,9 @@ describe("legal pages", () => {
     );
 
     expect(await screen.findByRole("heading", { name: "About us" })).toBeInTheDocument();
+    expect(screen.getByText(/Founded in 2018/)).toBeInTheDocument();
+    expect(screen.queryByText(/once it has been shared by the founders/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Explore the plants" })).toHaveAttribute("href", "/shop");
     expect(await screen.findByText("CR-12345")).toBeInTheDocument();
     expect(screen.getByText("EC-67890")).toBeInTheDocument();
     expect(screen.getByText("Doha, Qatar")).toBeInTheDocument();
@@ -57,12 +62,27 @@ describe("legal pages", () => {
     );
   });
 
+  it("renders confirmed maintenance services without a backend or invented packages", () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    renderPage(<ServicesPage />);
+    for (const name of ["Watering and irrigation", "Pruning and trimming", "Leaf cleaning", "Fertilizing"]) {
+      expect(screen.getByRole("heading", { name })).toBeInTheDocument();
+    }
+    expect(screen.getByText(/monthly or seasonal fertilizing/)).toBeInTheDocument();
+    expect(screen.getByText(/confirm which services would be included/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /contact qleaves on whatsapp/i })).toHaveAttribute("href", WHATSAPP_URL);
+    expect(screen.queryByText(/pest control|plant replacement|guarantee|QAR/i)).not.toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("states the storefront order and payment terms without inventing a return window", () => {
     renderPage(<TermsPage />);
 
     expect(screen.getByRole("heading", { name: "Terms & Conditions" })).toBeInTheDocument();
     expect(screen.getAllByText(/cash on delivery/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/payment link/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Fawran/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/payment link/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/7 days/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Decree-Law No. 16 of 2010/)).toBeInTheDocument();
   });

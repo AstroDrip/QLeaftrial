@@ -1,5 +1,6 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { categorySelection, publicCategoryFields, type CategoryRelation } from "./category-hierarchy.js";
 import { prisma } from "./prisma.js";
 import { buildHomeBootstrap, isHomeBootstrap } from "./home-bootstrap.js";
 
@@ -22,6 +23,10 @@ export interface PublicCatalogueMedia {
 }
 
 export interface PublicCatalogueProduct {
+  categoryParent?: string | null;
+  categoryPriority?: boolean;
+  categorySortOrder?: number;
+  spaces?: string[];
   id: string;
   slug: string;
   name: string;
@@ -79,6 +84,8 @@ const publicMediaSelection = {
 } as const;
 
 const publicProductSelection = {
+  categories: categorySelection,
+  spaces: { select: { space: true } },
   id: true,
   slug: true,
   name: true,
@@ -122,6 +129,8 @@ const publicProductSelection = {
 // Public fields only. Supplier cost, internal notes, and admin-only data are
 // deliberately excluded so the snapshot is safe to serve to any customer.
 function mapProduct(record: {
+  categories?: CategoryRelation[];
+  spaces?: Array<{ space: string }>;
   id: string;
   slug: string;
   name: string;
@@ -182,8 +191,9 @@ function mapProduct(record: {
     nameAr: record.nameAr,
     description: record.description,
     descriptionAr: record.descriptionAr,
-    category: record.category,
-    categoryAr: record.categoryAr,
+    ...publicCategoryFields(record.categories),
+    spaces: record.spaces?.map(entry => entry.space) ?? [],
+
     light: record.light,
     lightAr: record.lightAr,
     priceQar: record.priceQar,
@@ -218,12 +228,13 @@ function mapProduct(record: {
 // The newest change across published products, their photos and stock, so every meaningful catalogue
 // change produces a new version string. Three single-row aggregates, not a scan of every row.
 async function latestCatalogueUpdate(): Promise<Date> {
-  const [products, media, inventory] = await Promise.all([
+  const [categories, products, media, inventory] = await Promise.all([
+    prisma.category.aggregate({ _max: { updatedAt: true } }).then(result => result),
     prisma.product.aggregate({ where: { published: true }, _max: { updatedAt: true } }),
     prisma.productMedia.aggregate({ where: { product: { published: true } }, _max: { updatedAt: true } }),
     prisma.inventory.aggregate({ where: { product: { published: true } }, _max: { updatedAt: true } }),
   ]);
-  const times = [products._max.updatedAt, media._max.updatedAt, inventory._max.updatedAt]
+  const times = [products._max.updatedAt, media._max.updatedAt, inventory._max.updatedAt, categories._max.updatedAt]
     .filter((value): value is Date => value instanceof Date)
     .map((value) => value.getTime());
   return times.length ? new Date(Math.max(...times)) : new Date(0);

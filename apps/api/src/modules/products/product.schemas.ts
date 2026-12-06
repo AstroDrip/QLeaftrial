@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SHOP_SPACES } from "../../lib/shop-spaces.js";
 
 const optionalFilter = z.preprocess(
   (value) => typeof value === "string" && value.trim() === "" ? undefined : value,
@@ -6,6 +7,7 @@ const optionalFilter = z.preprocess(
 );
 
 export const productQuerySchema = z.object({
+  space: z.enum(SHOP_SPACES.map(space => space.key)).optional(),
   q: optionalFilter,
   category: optionalFilter,
   light: optionalFilter,
@@ -18,7 +20,7 @@ export const productQuerySchema = z.object({
   featured: z.enum(["1"]).optional(),
   page: z.coerce.number().int().positive().default(1),
   // No sort given: best match first when searching, otherwise newest first.
-  sort: z.enum(["relevance", "name-asc", "price-asc", "price-desc", "newest", "featured"]).optional(),
+  sort: z.enum(["owner", "relevance", "name-asc", "price-asc", "price-desc", "newest", "featured"]).optional(),
 });
 
 export type ProductQuery = z.infer<typeof productQuerySchema>;
@@ -32,6 +34,10 @@ export type ProductMedia = {
 };
 
 export type ProductSummary = {
+  categoryParent?: string | null;
+  categoryPriority?: boolean;
+  categorySortOrder?: number;
+  spaces?: string[];
   id: string;
   slug: string;
   name: string;

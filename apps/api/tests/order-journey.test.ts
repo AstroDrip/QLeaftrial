@@ -27,7 +27,7 @@ describe("fake orders, from the catalogue to delivery", () => {
     const stockB = (await inventoryFor(b.id)).quantity;
 
     const placed = await request(app).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).set("Idempotency-Key", "journey-order-0001").send(validOrder({
-      paymentMethod: "PAYMENT_LINK",
+      paymentMethod: "COD",
       items: [{ productId: a.id, quantity: 2 }, { productId: b.id, quantity: 1 }, { productId: a.id, quantity: 1 }],
     }));
     expect(placed.status).toBe(201);
@@ -35,7 +35,7 @@ describe("fake orders, from the catalogue to delivery", () => {
     // Persisted exactly once, with server prices, merged quantities and snapshots.
     const order = await prisma.order.findUniqueOrThrow({ where: { id: placed.body.id }, include: { items: true } });
     expect(await prisma.order.count()).toBe(1);
-    expect(order).toMatchObject({ status: "PENDING", paymentStatus: "PENDING", paymentMethod: "PAYMENT_LINK", deliveryFeeQar: 0, area: "Doha" });
+    expect(order).toMatchObject({ status: "PENDING", paymentStatus: "PENDING", paymentMethod: "COD", deliveryFeeQar: 0, area: "Doha" });
     expect(order.subtotalQar).toBe(a.priceQar * 3 + b.priceQar);
     const lineA = order.items.find((item) => item.productId === a.id)!;
     expect(lineA).toMatchObject({ quantity: 3, unitPriceQar: a.priceQar, productName: a.name, sku: a.sku });
@@ -49,6 +49,7 @@ describe("fake orders, from the catalogue to delivery", () => {
 
     const admin = await loggedInAgent();
     expect((await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "accepted" })).body.status).toBe("CONFIRMED");
+    await admin.patch(`/api/v1/admin/orders/${order.id}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
     expect((await admin.patch(`/api/v1/admin/orders/${order.id}/payment`).send({ paymentStatus: "PAID" })).status).toBe(200);
     expect((await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "completed" })).body.status).toBe("DELIVERED");
 
@@ -60,19 +61,20 @@ describe("fake orders, from the catalogue to delivery", () => {
     expect(await prisma.orderItem.count({ where: { orderId: { not: order.id } } })).toBe(0);
   });
 
-  it("records a failed payment without touching the order lines or stock, and allows a retry to succeed", async () => {
+  it("rejects unsupported payment states without changing stock, then accepts an authorized payment", async () => {
     const product = await seededProduct("snake-plant");
-    // Priced at the free-delivery threshold, so no delivery charge has to be confirmed before payment.
+    // Price is independent of the owner-confirmed delivery charge.
     await prisma.product.update({ where: { id: product.id }, data: { priceQar: 150 } });
-    const placed = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ paymentMethod: "PAYMENT_LINK", items: [{ productId: product.id, quantity: 1 }] }));
+    const placed = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ paymentMethod: "COD", items: [{ productId: product.id, quantity: 1 }] }));
     const stock = (await inventoryFor(product.id)).quantity;
     const admin = await loggedInAgent();
 
-    await admin.patch(`/api/v1/admin/orders/${placed.body.id}/payment`).send({ paymentStatus: "FAILED" });
-    expect(await prisma.order.findUniqueOrThrow({ where: { id: placed.body.id } })).toMatchObject({ paymentStatus: "FAILED", status: "PENDING" });
+    await admin.patch(`/api/v1/admin/orders/${placed.body.id}/payment`).send({ paymentStatus: "FAILED" }).expect(400);
+    expect(await prisma.order.findUniqueOrThrow({ where: { id: placed.body.id } })).toMatchObject({ paymentStatus: "PENDING", status: "PENDING" });
     expect((await inventoryFor(product.id)).quantity).toBe(stock);
 
-    await admin.patch(`/api/v1/admin/orders/${placed.body.id}/payment`).send({ paymentStatus: "PAID" });
+    await admin.patch(`/api/v1/admin/orders/${placed.body.id}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
+    await admin.patch(`/api/v1/admin/orders/${placed.body.id}/payment`).send({ paymentStatus: "PAID" }).expect(200);
     expect(await prisma.order.findUniqueOrThrow({ where: { id: placed.body.id } })).toMatchObject({ paymentStatus: "PAID" });
     const invalid = await admin.patch(`/api/v1/admin/orders/${placed.body.id}/payment`).send({ paymentStatus: "REFUNDED" });
     expect(invalid.status).toBe(400);

@@ -8,6 +8,11 @@ const db = prisma as unknown as {
   adminAuditLog: { findFirst(args: unknown): Promise<unknown> };
   orderItem: { findFirst(args: unknown): Promise<unknown> };
   inventoryMovement: { findFirst(args: unknown): Promise<unknown> };
+  blogArticle: { findFirst(args: unknown): Promise<unknown> };
+  blogImage: { findFirst(args: unknown): Promise<unknown> };
+  productSpace: { findFirst(args: unknown): Promise<unknown> };
+  category: { findFirst(args: unknown): Promise<unknown> };
+  productCategory: { findFirst(args: unknown): Promise<unknown> };
 };
 
 export type SchemaState = "current" | "outdated";
@@ -28,6 +33,11 @@ export async function requiredSchemaState(): Promise<SchemaState> {
       db.adminAuditLog.findFirst({ select: { id: true } }),
       db.orderItem.findFirst({ select: { reservedQuantity: true, fulfilledQuantity: true } }),
       db.inventoryMovement.findFirst({ select: { id: true } }),
+      db.blogArticle.findFirst({ select: { id: true, published: true } }),
+      db.blogImage.findFirst({ select: { id: true, source: true } }),
+      db.productSpace.findFirst({ select: { productId: true, space: true } }),
+      db.category.findFirst({ select: { id: true, parentId: true } }),
+      db.productCategory.findFirst({ select: { productId: true, categoryId: true, ownerPriority: true, sortOrder: true } }),
     ]);
     return "current";
   } catch (error) {

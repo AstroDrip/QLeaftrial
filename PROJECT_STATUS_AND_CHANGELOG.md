@@ -1,6 +1,39 @@
 # QLeaves project status and changelog
 
-Audit date: 2026-12-05 (Asia/Calcutta). Unexecuted checks are not passes. The owner subsequently prohibited further Playwright runs; all browser evidence below predates that instruction.
+## Prompt 1 / Release 1 — 2026-12-06
+
+Release 1 implementation and local acceptance checks are complete. Checkpoint branch: `codex/release1-storefront`. The source checkpoint is reviewable; production rollout still requires explicit approval and the steps below. Prompts 2 and 3 have not started. No production migration, deployment or push occurred.
+
+| Requirement | Implemented result |
+| --- | --- |
+| Reusable progress animation | Independent configurable component, provider, demo and 20 tests; original sources archived under reusable-assets/threshold-progress |
+| Delivery policy | Removed QAR 150 threshold from active storefront/API/admin policy; staff confirms delivery charges; historical orders preserved |
+| Address and payment | Single editable address retains location metadata; confirmation waits for lookup; equal COD/Fawran options; unsent reference clears on COD |
+| Categories | Three roots/eight children; one assignment per product, Garden Materials direct-root exception; owner-first association order independent of featured |
+| Category consumers | Relation-based API, static catalogue, search, filters, breadcrumbs, homepage navigation and admin controls; legacy database fields retained |
+| Shop by Space | Six shared spaces with product associations and admin controls; no invented owner assignments |
+| Blog | Public articles, formatted content/images, authenticated editor, draft preview and publication controls; private draft images |
+| About and Services | Bilingual owner-approved content; founded 2018; four confirmed maintenance services; Humanizer applied to prose; no invented founding story |
+| Mobile homepage grid | Existing baseline fix retained: scope the more-specific auto-fit/220px rule to desktop; keep the two-column rule in shared CSS rather than a lazy shop stylesheet |
+| Compatibility | Existing products, Arabic content, zero-price safeguards, media and import preservation covered by regression checks |
+
+Verification: web 59 files / 331 tests passed; PostgreSQL six files / 13 tests passed with all 18 migrations. API 51 files / 308 tests passed. Final root typecheck, production build and Vercel configuration checks passed; existing MapLibre chunk-size warning remains. SQLite schema drift check found no difference.
+
+The workbook-derived isolated copy retained all 124 products, 280 media records, 90 zero prices and seven unpublished Bougainvillea drafts after two imports. Exactly 124 unique category links, no orphan links; Product/ProductMedia/Inventory fields remain unchanged by reconciliation. Public catalogue generation correctly exports 117 published products and their 266 media records, while the other records remain in the database. This validates the supplied snapshot, not current production. The unrelated local development database was not migrated or replaced.
+
+Owner decisions: enforce one category assignment; place four Garden Materials products directly under its root; retain CSV priority for uncertain matches and retain review flags. Remaining owner data: 55 missing entries, five ambiguous names, eleven flagged placements, Garden Materials child list and founder story. None were fabricated. See [category implementation and preservation record](docs/audits/CATEGORY_RECONCILIATION_PLAN_2026-12-06.md).
+
+Humanizer source: https://github.com/blader/humanizer/blob/main/SKILL.md. Additional About/Services requirements came from attachment 8bc4f5d0-17da-4ef8-b2fa-0189332ae64b.
+
+Current migration files: SQLite `20261206130000_release1_content_discovery` and `20261206160000_category_hierarchy`; PostgreSQL `9g_release1_content_discovery` and `9h_category_hierarchy`. Both providers were tested only on isolated fixtures. Production needs an approved migration/import, private blog bucket configuration and deployment.
+
+Final native Edge QA: 30 English and 18 Arabic route/viewport checks at 390, 768 and 1440px. No horizontal overflow or broken images. Mobile home/shop/category/related products use two columns; blog uses 1/2/3 columns across phone/tablet/desktop. Checkout confirms selected locations, clears the unsent Fawran reference on COD and gives both payment options equal widths at every tested size. Mobile About/Services and desktop Arabic Services screenshots were inspected. Evidence remains local under `test-results/release1/metrics-final-en.json`, `metrics-final-ar.json` and screenshots. No Playwright was run. Test content and orders used disposable fixtures only.
+
+Checkpoint scope: ready for code review and a user-controlled push to this branch. A production-triggering merge/push is not approved: apply the reviewed migrations/import and configure private blog storage through the rollout checklist first. Founder story, missing owner products and ambiguous matches remain owner inputs; Prompts 2 and 3 remain untouched.
+
+## Historical audit records
+
+The records below describe earlier baselines and policies. Their delivery-threshold statements and pending-work statuses are superseded by the Release 1 record above. Baseline for this release: main at 50d68ce.
 
 ## Continuation: repository changed during the audit
 

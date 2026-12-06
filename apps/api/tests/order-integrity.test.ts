@@ -155,6 +155,7 @@ describe("order money and state integrity", () => {
 
   it("attributes status, payment and deletion to the admin who did them, and keeps the record after deletion", async () => {
     const order = await placed(200);
+    await prisma.order.update({ where: { id: order.id }, data: { deliveryChargePending: false, deliveryFeeConfirmedAt: new Date() } });
     const admin = await loggedInAgent();
     await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "accepted" }).expect(200);
     await admin.patch(`/api/v1/admin/orders/${order.id}/payment`).send({ paymentStatus: "PAID" }).expect(200);

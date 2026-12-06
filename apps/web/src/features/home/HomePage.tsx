@@ -106,7 +106,7 @@ export function HomePage() {
   // Every category in the shop's order (lib/shop-categories.ts), empty ones included, once real counts are known.
   const counts: Record<string, number> | null = filters.data?.categoryCounts
     ?? (savedCategories.length ? Object.fromEntries(savedCategories.map((entry) => [entry.category, entry.count])) : null);
-  const categories: Array<[string, number]> = counts ? orderedCategoryCounts(counts).map((entry) => [entry.category, entry.count]) : [];
+  const categories: Array<[string, number]> = counts ? orderedCategoryCounts(counts).filter(entry => !findShopCategory(entry.category)?.parent).map((entry) => [entry.category, entry.count]) : [];
   const categoryLabel = (category: string) =>
     categoryName(category, isArabic ? "ar" : "en", filters.data?.categoryLabels?.[category] || savedCategories.find((entry) => entry.category === category)?.categoryAr);
 
@@ -188,7 +188,7 @@ export function HomePage() {
           ))}
           <li>
             <strong>{isArabic ? "ادفع بالطريقة التي تناسبك" : "Pay the way that suits you"}</strong>
-            <span>{isArabic ? "الدفع عند الاستلام أو عبر رابط دفع نرسله لك." : "Cash on delivery, or a payment link we send you."}</span>
+            <span>{isArabic ? "الدفع نقدًا عند الاستلام أو عبر فوراً." : "Cash on delivery or Fawran bank transfer."}</span>
           </li>
         </ul>
       </section>

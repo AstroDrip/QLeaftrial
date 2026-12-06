@@ -93,7 +93,7 @@ describe("catalogue filters for large catalogues", () => {
     expect(inStock.body.items.map((item: { slug: string }) => item.slug)).not.toContain("house-plant");
 
     const filters = await request(createApp()).get("/api/v1/products/filters");
-    const total = Object.values(filters.body.categoryCounts as Record<string, number>).reduce((sum, count) => sum + count, 0);
+    const total = filters.body.totalProducts;
     expect(total).toBe(await prisma.product.count({ where: { published: true } }));
   });
 });

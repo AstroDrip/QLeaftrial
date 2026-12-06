@@ -27,6 +27,7 @@ export function Footer({ ref }: { ref?: Ref<HTMLElement> }) {
           <h2>{t.help}</h2>
           <ul>
             <li><Link to="/about">{t.about}</Link></li>
+            <li><Link to="/services">{isArabic ? "خدماتنا" : "Services"}</Link></li>
             <li><Link to="/shipping-returns">{t.shipping}</Link></li>
             <li><Link to="/privacy">{t.privacy}</Link></li>
             <li><Link to="/terms">{t.terms}</Link></li>

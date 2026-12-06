@@ -1,3 +1,4 @@
+import { categorySelection, publicCategoryFields } from "../../lib/category-hierarchy.js";
 import { prisma } from "../../lib/prisma.js";
 import { buildProductSearchIndex, searchProductIndex, type ProductSearchIndex, type SearchableProduct, type SearchHit } from "../../lib/product-search.js";
 
@@ -24,16 +25,17 @@ export function invalidateProductSearchIndex(): void {
 
 async function currentIndex(): Promise<ProductSearchIndex> {
   const stats = await searchSource.aggregate({ where: { published: true }, _count: { _all: true }, _max: { updatedAt: true } });
-  const version = `${stats._count._all}:${stats._max.updatedAt?.getTime() ?? 0}`;
+  const taxonomy = await prisma.category.aggregate({ _max: { updatedAt: true } });
+  const version = `${stats._count._all}:${stats._max.updatedAt?.getTime() ?? 0}:${taxonomy._max.updatedAt?.getTime() ?? 0}`;
   if (cached?.version === version) return cached.index;
   if (building?.version === version) return building.promise;
-  const promise = searchSource
+  const promise = prisma.product
     .findMany({
       where: { published: true },
-      select: { id: true, name: true, nameAr: true, scientificName: true, searchAliases: true, category: true, categoryAr: true, description: true, descriptionAr: true, slug: true },
+      select: { categories: categorySelection, id: true, name: true, nameAr: true, scientificName: true, searchAliases: true, category: true, categoryAr: true, description: true, descriptionAr: true, slug: true },
     })
     .then((products) => {
-      const index = buildProductSearchIndex(products);
+      const index = buildProductSearchIndex(products.map(product => ({ ...product, ...publicCategoryFields(product.categories) })));
       cached = { index, version };
       return index;
     })

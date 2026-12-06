@@ -210,7 +210,7 @@ describe("CatalogPage", () => {
     expect(screen.queryByText("180 QAR")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /add house plant to cart/i })).not.toBeInTheDocument();
     const sortValues = [...screen.getByTestId("sort-select").querySelectorAll("option")].map((option) => option.value);
-    expect(sortValues).toEqual(["newest", "featured", "name-asc"]);
+    expect(sortValues).toEqual(["owner", "newest", "featured", "name-asc"]);
     expect(screen.queryByTestId("price-filter")).not.toBeInTheDocument();
   });
 
@@ -289,7 +289,7 @@ describe("CatalogPage", () => {
     expect(category).toHaveAttribute("aria-pressed", "true");
     await waitFor(() =>
       expect(mockList).toHaveBeenCalledWith(
-        expect.objectContaining({ category: "Indoor" }),
+        expect.objectContaining({ category: "indoor" }),
       ),
     );
   });
@@ -340,18 +340,18 @@ describe("CatalogPage", () => {
   });
 
   it("lists categories with counts in the sidebar and filters by price and stock", async () => {
-    mockFilters.mockResolvedValue({ categories: ["Indoor Plants", "Outdoor Plants"], lights: [], categoryCounts: { "Indoor Plants": 8, "Outdoor Plants": 4 } });
+    mockFilters.mockResolvedValue({ categories: ["Indoor", "Outdoor"], lights: [], categoryCounts: { indoor: 8, outdoor: 4 } });
     mockList.mockResolvedValue({ items: [], page: 1, pageSize: 24, totalItems: 0, totalPages: 0 });
     renderWithClient(<CatalogPage />);
 
     const list = await screen.findByTestId("category-filter");
     expect(await within(list).findByRole("button", { name: /all categories\s*12/i })).toHaveAttribute("aria-pressed", "true");
-    expect(within(list).getByRole("button", { name: /indoor plants\s*8/i })).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: /indoor\s*8/i })).toBeInTheDocument();
 
     const toggle = screen.getByRole("button", { expanded: false });
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await userEvent.click(within(list).getByRole("button", { name: /indoor plants/i }));
+    await userEvent.click(within(list).getByRole("button", { name: /^indoor\s*8$/i }));
     expect(toggle).toHaveAttribute("aria-expanded", "false");
 
     await userEvent.selectOptions(screen.getByTestId("price-filter"), "50-100");

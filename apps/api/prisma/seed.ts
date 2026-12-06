@@ -120,10 +120,14 @@ export async function seedDatabase(): Promise<void> {
     });
 
     if (!existing) {
+      // Explicit development fixtures only; never infer categories for existing owner records.
+      const categories = await ensureCategories(prisma);
+      const categorySlug = product.slug === "aloe-vera" ? "hanging-plants-succulents" : "indoor-premium";
       await prisma.product.create({
         data: {
           ...productData,
           published: true,
+          categories: { create: { categoryId: categories.get(categorySlug)!, sortOrder: 10000 } },
           inventory: { create: { quantity } },
           media: { create: { ...media, sortOrder: 0 } },
         },
@@ -203,3 +207,4 @@ if (
       process.exitCode = 1;
     });
 }
+import { ensureCategories } from "../src/lib/category-reconciliation.ts";

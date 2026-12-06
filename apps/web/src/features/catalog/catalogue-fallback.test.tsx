@@ -17,7 +17,7 @@ vi.mock("../reviews/review-api", () => ({ reviewApi: { list: vi.fn().mockResolve
 
 const product = (overrides: Partial<CatalogueProduct>): CatalogueProduct => ({
   id: "p", slug: "p", name: "P", nameAr: null, description: "", descriptionAr: null,
-  category: "Indoor Plants", categoryAr: "نباتات داخلية", light: null, lightAr: null,
+  category: "indoor-premium", categoryParent: "indoor", categorySortOrder: 10000, categoryAr: "نباتات داخلية", light: null, lightAr: null,
   priceQar: 100, stock: 3, inStock: true, createdAt: "2026-11-01T00:00:00.000Z", image: null, media: [], ...overrides,
 });
 
@@ -28,7 +28,7 @@ const snapshot: CatalogueSnapshot = {
   products: [
     product({ id: "a", slug: "monstera", name: "Monstera", nameAr: "مونستيرا", priceQar: 150, createdAt: "2026-11-03T00:00:00.000Z" }),
     product({ id: "b", slug: "pothos", name: "Pothos", priceQar: 60, createdAt: "2026-11-05T00:00:00.000Z" }),
-    product({ id: "c", slug: "bougainvillea", name: "Bougainvillea", category: "Outdoor Plants", categoryAr: "نباتات خارجية", priceQar: 90, inStock: false, stock: 0 }),
+    product({ id: "c", slug: "bougainvillea", name: "Bougainvillea", category: "outdoor-flowering-plants", categoryParent: "outdoor", categoryAr: "نباتات خارجية", priceQar: 90, inStock: false, stock: 0 }),
   ],
 };
 
@@ -71,7 +71,7 @@ describe("the saved catalogue", () => {
     const newest = catalogueListResponse(snapshot.products, { page: 1, sort: "newest", lang: "en" });
     expect(newest.items.map((item) => item.slug)).toEqual(["pothos", "monstera", "bougainvillea"]);
     expect(catalogueListResponse(snapshot.products, { q: "مونستيرا", lang: "ar" }).items.map((item) => item.name)).toEqual(["مونستيرا"]);
-    expect(catalogueListResponse(snapshot.products, { category: "Indoor Plants", inStock: "1", maxPrice: 100 }).totalItems).toBe(1);
+    expect(catalogueListResponse(snapshot.products, { category: "indoor", inStock: "1", maxPrice: 100 }).totalItems).toBe(1);
   });
 
   it("keeps the shop browsable when the live list fails, and says the prices are confirmed at checkout", async () => {
@@ -82,11 +82,11 @@ describe("the saved catalogue", () => {
     render_(<CatalogPage />);
 
     const grid = await screen.findByTestId("product-grid");
-    expect(within(grid).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["Pothos", "Monstera", "Bougainvillea"]);
+    expect(within(grid).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["Monstera", "Pothos", "Bougainvillea"]);
     expect(await screen.findByTestId("catalog-saved")).toHaveTextContent(/confirmed at checkout/i);
     expect(screen.queryByTestId("catalog-error")).not.toBeInTheDocument();
     // Categories come from the saved products, with their real counts.
-    expect(screen.getByRole("button", { name: /Outdoor Plants/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^Outdoor \d/ })).toBeEnabled();
   });
 
   it("adds the checkout note when the live list has not answered after a few seconds", async () => {
@@ -114,8 +114,8 @@ describe("the saved catalogue", () => {
     expect(await screen.findByRole("heading", { name: "Pothos" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Monstera" })).toBeInTheDocument();
     // Category tiles show no counts; the saved catalogue still leads to the right category.
-    const indoor = screen.getAllByRole("link", { name: /Indoor Plants/ })[0];
-    expect(indoor).toHaveAttribute("href", "/shop?category=Indoor%20Plants");
+    const indoor = screen.getAllByRole("link", { name: /^Indoor$/ })[0];
+    expect(indoor).toHaveAttribute("href", "/shop?category=indoor");
     expect(indoor).not.toHaveTextContent(/product/);
     expect(screen.queryByText(/briefly unavailable/i)).not.toBeInTheDocument();
   });

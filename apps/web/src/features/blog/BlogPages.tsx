@@ -1,0 +1,55 @@
+import { Fragment } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { useSiteLanguage } from "../../app/providers";
+import { Seo } from "../../components/Seo";
+import { WHATSAPP_URL } from "../../content/contact";
+import { blogImageUrl, blogRequest, type BlogArticle } from "./blog-api";
+import "./blog.css";
+
+/** A deliberately small formatting grammar. User text is always rendered as React text, never HTML. */
+export function InlineText({ text }: { text: string }) {
+  return <>{text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).map((part, index) => part.startsWith("**") && part.endsWith("**") ? <strong key={index}>{part.slice(2, -2)}</strong> : part.startsWith("*") && part.endsWith("*") ? <em key={index}>{part.slice(1, -1)}</em> : <Fragment key={index}>{part}</Fragment>)}</>;
+}
+export function ArticleBody({ article, admin = false }: { article: BlogArticle; admin?: boolean }) {
+  return <article className="blog-article" lang={article.language} dir={article.language === "ar" ? "rtl" : "ltr"}>
+    <p className="eyebrow">{article.topic}</p><h1>{article.title}</h1>
+    <p className="blog-meta">{article.author}{article.publishedAt ? <> · <time dateTime={article.publishedAt}>{new Date(article.publishedAt).toLocaleDateString(article.language, { dateStyle: "long" })}</time></> : null}</p>
+    {article.coverId ? <img className="blog-cover" src={blogImageUrl(article.coverId, admin)} alt={article.images.find(image => image.id === article.coverId)?.alt ?? ""} /> : null}
+    <p className="blog-deck">{article.excerpt}</p>
+    {article.content.map((part, index) => {
+      if (part.type === "image") return <figure key={index}><img loading="lazy" src={blogImageUrl(part.imageId, admin)} alt={article.images.find(image => image.id === part.imageId)?.alt ?? ""} />{part.text ? <figcaption>{part.text}</figcaption> : null}</figure>;
+      if (part.type === "heading") return <h2 key={index}><InlineText text={part.text} /></h2>;
+      if (part.type === "quote") return <blockquote key={index}><InlineText text={part.text} /></blockquote>;
+      if (part.type === "list") return <ul key={index}>{part.text.split("\n").filter(Boolean).map((line, i) => <li key={i}><InlineText text={line} /></li>)}</ul>;
+      return <p key={index}><InlineText text={part.text} /></p>;
+    })}
+  </article>;
+}
+function Advice() {
+  const { isArabic } = useSiteLanguage();
+  return <aside className="blog-advice"><p className="eyebrow">{isArabic ? "مساحة للنمو" : "Room to grow"}</p><h2>{isArabic ? "لديك سؤال عن نبات؟" : "A question about your plant?"}</h2><p>{isArabic ? "راجع معلومات العناية في صفحة النبات، أو تواصل مع QLeaves." : "Read the care notes on the plant’s page, or ask QLeaves."}</p><a href={WHATSAPP_URL} target="_blank" rel="noreferrer">{isArabic ? "تحدث معنا عبر واتساب" : "Ask on WhatsApp"} →</a></aside>;
+}
+export function BlogPage() {
+  const { isArabic, language } = useSiteLanguage();
+  const query = useQuery({ queryKey: ["blog", language], queryFn: () => blogRequest<{ items: BlogArticle[] }>(`/blog?language=${language}`), staleTime: 0, gcTime: 0 });
+  const title = isArabic ? "المدونة" : "The journal";
+  return <section className="page-shell blog-page"><Seo title={title} description={isArabic ? "مقالات QLeaves عن النباتات." : "Plant stories and growing notes from QLeaves."} path="/blog" />
+    <header className="blog-heading"><p className="eyebrow">QLEAVES JOURNAL</p><h1>{title}</h1></header>
+    {query.isPending ? <p role="status">{isArabic ? "جارٍ التحميل…" : "Loading articles…"}</p> : query.isError ? <p role="alert">{isArabic ? "تعذر تحميل المقالات." : "Articles could not be loaded."}</p> : <>
+      {!query.data.items.length ? <p>{isArabic ? "ستظهر المقالات هنا عند نشرها." : "Articles will appear here when they’re published."}</p> : null}
+      <div className="blog-grid">{query.data.items.map(article => <article className="blog-card" key={article.id}>
+        {article.coverId ? <Link to={`/blog/${article.slug}`} tabIndex={-1} aria-hidden="true"><img src={blogImageUrl(article.coverId)} alt="" loading="lazy" /></Link> : null}
+        <p className="eyebrow">{article.topic}</p><h2><Link to={`/blog/${article.slug}`}>{article.title}</Link></h2>
+        {article.publishedAt ? <time dateTime={article.publishedAt}>{new Date(article.publishedAt).toLocaleDateString(language, { dateStyle: "medium" })}</time> : null}
+        <p>{article.excerpt}</p><Link to={`/blog/${article.slug}`}>{isArabic ? "اقرأ المقال" : "Read the story"} →</Link>
+      </article>)}</div></>}
+    <Advice />
+  </section>;
+}
+export function BlogArticlePage() {
+  const { slug } = useParams();
+  const { isArabic } = useSiteLanguage();
+  const query = useQuery({ queryKey: ["blog-article", slug], queryFn: () => blogRequest<BlogArticle>(`/blog/${encodeURIComponent(slug ?? "")}`), staleTime: 0, gcTime: 0, retry: false });
+  return <section className="page-shell blog-page">{query.isPending ? <p role="status">{isArabic ? "جارٍ التحميل…" : "Loading article…"}</p> : query.isError ? <><h1>{isArabic ? "المقال غير متاح" : "Article unavailable"}</h1><Link to="/blog">{isArabic ? "العودة للمدونة" : "Back to the journal"}</Link></> : <><Seo title={query.data.title} description={query.data.excerpt} path={`/blog/${query.data.slug}`} /><ArticleBody article={query.data} /><Advice /></>}</section>;
+}

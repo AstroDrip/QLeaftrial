@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useSiteLanguage } from "../../app/providers";
 import { cartSubtotal, MAX_CART_QUANTITY, useCartStore } from "./cart-store";
 import { Seo } from "../../components/Seo";
-import { FreeDeliveryProgress } from "./FreeDeliveryProgress";
 import { TrashIcon } from "../../components/icons";
 
 // A minus and a plus on either side of the number; the number can still be typed over.
@@ -147,7 +146,6 @@ export function CartPage() {
             </div>
           </dl>
           {/* Delivery progress lives with the totals it depends on, at the summary's width. */}
-          <FreeDeliveryProgress subtotalQar={subtotal} placement="summary" />
           <Link to="/checkout" className="primary-button">
             {content.cart.checkout}
           </Link>

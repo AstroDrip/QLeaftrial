@@ -202,6 +202,13 @@ export function useCatalogue(enabled = true) {
 export function categoryCounts(products: CatalogueProduct[]): Array<{ category: string; categoryAr: string | null; count: number }> {
   const counts = new Map<string, { categoryAr: string | null; count: number }>();
   for (const product of products) {
+    if (product.categorySortOrder === undefined) continue;
+    if (product.categoryParent) {
+      const parent = counts.get(product.categoryParent) ?? { categoryAr: null, count: 0 };
+      parent.count++;
+      counts.set(product.categoryParent, parent);
+    }
+    if (!product.category) continue;
     const entry = counts.get(product.category) ?? { categoryAr: product.categoryAr, count: 0 };
     entry.count += 1;
     entry.categoryAr ??= product.categoryAr;

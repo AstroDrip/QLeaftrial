@@ -17,7 +17,7 @@ export const localeContent = {
       basedIn: "Online plant store in Qatar",
       promisesLabel: "Why shop with QLeaves",
       promises: [
-        ["Delivered across Qatar", "Anywhere in Qatar. Free delivery on orders of 150 QAR or more."],
+        ["Delivered across Qatar", "Anywhere in Qatar. The owner will inform you of the delivery charge."],
         ["Healthy, hand-picked plants", "Every plant is checked before it leaves us, so it arrives ready for your space."],
         ["Care help when you need it", "Not sure where a plant will thrive? Message us on WhatsApp for advice."],
       ] as Array<[string, string]>,
@@ -65,6 +65,7 @@ export const localeContent = {
       filterAnyPrice: "Any price",
       sortRelevance: "Best match",
       sortNewest: "Newest first",
+      sortOwner: "Our selection",
       sortFeatured: "Featured first",
       inStockOnly: "In stock only",
       resultCount: (count: number) => `${count} ${count === 1 ? "product" : "products"}`,
@@ -215,8 +216,8 @@ export const localeContent = {
         description: "Terms for using the QLeaves Qatar storefront and placing plant orders.",
         sections: [
           ["Using the storefront", "You may browse the QLeaves catalogue and submit orders for lawful purposes. Do not misuse the site, interfere with its operation, attempt unauthorized access, or submit false or abusive orders."],
-          ["Products, prices, and availability", "Product prices are shown in QAR. Delivery is free on orders of 150 QAR or more. Availability and stock can change. Because plants are living products, natural variation in size, shape, colour, foliage, and appearance is expected."],
-          ["Orders and payment", "Submitting checkout creates an order request using the prices and availability confirmed by the QLeaves server. The storefront currently supports cash on delivery and payment link as payment-method options."],
+          ["Products, prices, and availability", "Product prices are shown in QAR. The owner will inform you of the delivery charge. Availability and stock can change. Because plants are living products, natural variation in size, shape, colour, foliage, and appearance is expected."],
+          ["Orders and payment", "Submitting checkout creates an order request using the prices and availability confirmed by the QLeaves server. The storefront currently supports cash on delivery and Fawran bank transfer as payment-method options."],
           ["Your order information", "You are responsible for providing accurate contact and delivery information. If you notice an error after submitting an order, contact QLeaves as soon as possible and include the order number."],
           ["Intellectual property and site content", "The QLeaves name, branding, photographs, written content, and site design may not be copied or reused in a way that infringes QLeaves or third-party rights."],
         ],
@@ -226,7 +227,7 @@ export const localeContent = {
         title: "Shipping & Returns",
         description: "QLeaves delivery, cancellation, damaged-item, and return guidance for plant orders in Qatar.",
         sections: [
-          ["Delivery", "We deliver anywhere in Qatar. Delivery is free on orders of 150 QAR or more, and orders below that can still be placed. Delivery timing is confirmed with the customer."],
+          ["Delivery", "We deliver anywhere in Qatar. The owner will inform you of the delivery charge. Delivery timing is confirmed with the customer."],
           ["Changing or cancelling an order", "If you need to change or cancel an order, contact QLeaves as soon as possible and provide your order number. Whether a change or cancellation is possible depends on how far the order has progressed."],
           ["Damaged, incorrect, or missing items", "If an item arrives damaged, is different from what was ordered, or is missing, contact QLeaves promptly with your order number and enough information to review the issue."],
           ["Plant condition and natural variation", "Plants are living products and natural variation is expected. Differences in foliage, growth, size, shape, colour, or other natural characteristics do not by themselves mean that an item is defective."],
@@ -267,7 +268,7 @@ export const localeContent = {
       basedIn: "متجر نباتات إلكتروني في قطر",
       promisesLabel: "لماذا تتسوق من QLeaves",
       promises: [
-        ["توصيل في جميع أنحاء قطر", "إلى أي مكان في قطر. توصيل مجاني للطلبات من 150 ر.ق فأكثر."],
+        ["توصيل في جميع أنحاء قطر", "إلى أي مكان في قطر. سيتواصل معك صاحب المتجر لتأكيد رسوم التوصيل."],
         ["نباتات صحية مختارة بعناية", "نفحص كل نبات قبل إرساله ليصل جاهزًا لمساحتك."],
         ["مساعدة في العناية عند الحاجة", "لست متأكدًا من المكان المناسب للنبات؟ راسلنا عبر واتساب."],
       ] as Array<[string, string]>,
@@ -315,6 +316,7 @@ export const localeContent = {
       filterAnyPrice: "أي سعر",
       sortRelevance: "الأكثر تطابقًا",
       sortNewest: "الأحدث أولًا",
+      sortOwner: "اختياراتنا",
       sortFeatured: "المميزة أولًا",
       inStockOnly: "المتوفر فقط",
       resultCount: (count: number) => `${count} منتج`,
@@ -465,8 +467,8 @@ export const localeContent = {
         description: "شروط استخدام متجر QLeaves في قطر وتقديم طلبات النباتات.",
         sections: [
           ["استخدام المتجر", "يمكنك تصفح كتالوج QLeaves وتقديم طلبات لأغراض مشروعة. لا تسيء استخدام الموقع أو تعطل تشغيله أو تحاول الوصول غير المصرح به أو تقدم طلبات وهمية أو مسيئة."],
-          ["المنتجات والأسعار والتوفر", "تعرض الأسعار بالريال القطري، والتوصيل مجاني للطلبات من 150 ر.ق فأكثر. قد يتغير المخزون والتوفر. وبما أن النباتات منتجات حية، فمن الطبيعي وجود اختلافات في الحجم والشكل واللون والأوراق والمظهر."],
-          ["الطلبات والدفع", "يؤدي تأكيد الدفع إلى إنشاء طلب بالأسعار والتوفر اللذين يؤكدهما خادم QLeaves. يدعم المتجر حاليًا الدفع نقدًا عند الاستلام ورابط الدفع."],
+          ["المنتجات والأسعار والتوفر", "تعرض الأسعار بالريال القطري، سيتواصل معك صاحب المتجر لتأكيد رسوم التوصيل. قد يتغير المخزون والتوفر. وبما أن النباتات منتجات حية، فمن الطبيعي وجود اختلافات في الحجم والشكل واللون والأوراق والمظهر."],
+          ["الطلبات والدفع", "يؤدي تأكيد الدفع إلى إنشاء طلب بالأسعار والتوفر اللذين يؤكدهما خادم QLeaves. يدعم المتجر حاليًا الدفع نقدًا عند الاستلام والتحويل عبر فوراً."],
           ["معلومات طلبك", "أنت مسؤول عن تقديم معلومات اتصال وتوصيل صحيحة. إذا لاحظت خطأ بعد تقديم الطلب، فتواصل مع QLeaves في أقرب وقت واذكر رقم الطلب."],
           ["الملكية الفكرية ومحتوى الموقع", "لا يجوز نسخ اسم QLeaves أو العلامة التجارية أو الصور أو المحتوى المكتوب أو تصميم الموقع أو إعادة استخدامها بطريقة تنتهك حقوق QLeaves أو حقوق الغير."],
         ],
@@ -476,7 +478,7 @@ export const localeContent = {
         title: "الشحن والإرجاع",
         description: "إرشادات QLeaves للتوصيل والإلغاء والمنتجات المتضررة والإرجاع لطلبات النباتات في قطر.",
         sections: [
-          ["التوصيل", "نوصل إلى أي مكان في قطر. التوصيل مجاني للطلبات من 150 ر.ق فأكثر، ويمكن تقديم طلبات أقل من ذلك. يتم تأكيد موعد التوصيل مع العميل."],
+          ["التوصيل", "نوصل إلى أي مكان في قطر. سيتواصل معك صاحب المتجر لتأكيد رسوم التوصيل. يتم تأكيد موعد التوصيل مع العميل."],
           ["تعديل الطلب أو إلغاؤه", "إذا احتجت إلى تعديل طلب أو إلغائه، فتواصل مع QLeaves في أسرع وقت واذكر رقم الطلب. تعتمد إمكانية التعديل أو الإلغاء على مرحلة التجهيز والتوصيل."],
           ["منتج متضرر أو غير صحيح أو مفقود", "إذا وصل منتج متضررًا أو مختلفًا عما طلبته أو كان أحد المنتجات مفقودًا، فتواصل مع QLeaves سريعًا برقم الطلب والمعلومات اللازمة لمراجعة المشكلة."],
           ["حالة النبات والاختلاف الطبيعي", "النباتات منتجات حية ومن الطبيعي وجود اختلافات. لا تعني الفروق الطبيعية في الأوراق أو النمو أو الحجم أو الشكل أو اللون وحدها أن المنتج معيب."],

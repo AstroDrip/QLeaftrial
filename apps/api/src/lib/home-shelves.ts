@@ -12,7 +12,7 @@ import { canonicalCategory } from "./shop-categories.js";
 // A product appears on one shelf only, in the order above.
 export const SHELF_SIZE = 8;
 export const DISCOVERY_SIZE = 4;
-export const NOT_NEW_ARRIVALS = new Set(["Garden Accessories"]);
+export const NOT_NEW_ARRIVALS = new Set(["garden-materials"]);
 export const LOW_LIGHT = "Low to bright indirect";
 export const SHELF_IDS = ["featured", "new", "offers", "easy", "lowLight"] as const;
 export type ShelfId = (typeof SHELF_IDS)[number];

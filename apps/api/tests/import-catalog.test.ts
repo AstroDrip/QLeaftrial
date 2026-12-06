@@ -11,6 +11,16 @@ describe("client catalogue import", () => {
   beforeEach(resetDatabase);
   afterAll(() => prisma.$disconnect());
 
+  it("preserves admin edits and shared space relationships on repeat import", async () => {
+    const entry = readCatalog()[0];
+    await importCatalog([entry]);
+    await prisma.product.update({ where: { slug: entry.slug }, data: { name: "Owner-edited fixture", priceQar: 37, published: false, spaces: { create: [{ space: "desk" }, { space: "shelf" }] } } });
+    await importCatalog([entry]);
+    const stored = await prisma.product.findUniqueOrThrow({ where: { slug: entry.slug }, include: { spaces: true } });
+    expect(stored).toMatchObject({ name: "Owner-edited fixture", priceQar: 37, published: false });
+    expect(stored.spaces.map(item => item.space).sort()).toEqual(["desk", "shelf"]);
+  });
+
   it("ships a photo file for every catalogue image", () => {
     for (const product of readCatalog()) {
       for (const media of product.media) {
@@ -19,16 +29,18 @@ describe("client catalogue import", () => {
     }
   });
 
-  it("replaces the sample products and keeps ordered ones for history", async () => {
+  it("preserves every existing product, including samples and ordered products", async () => {
     const ordered = await seededProduct("house-plant");
     await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: ordered.id, quantity: 1 }] }));
 
+    const before = await prisma.product.findMany({ include: { media: true, inventory: true }, orderBy: { id: "asc" } });
     const result = await importCatalog();
 
     const catalog = readCatalog();
-    expect(result.created).toBe(catalog.length);
-    expect(await prisma.product.count({ where: { slug: "snake-plant" } })).toBe(0);
-    expect(await prisma.product.findUnique({ where: { slug: "house-plant" } })).toMatchObject({ published: false });
+    expect(result.created).toBe(catalog.filter(row => !before.some(existing => existing.sku === row.sku || existing.slug === row.slug)).length);
+    expect(await prisma.product.findMany({ where: { id: { in: before.map(row => row.id) } }, include: { media: true, inventory: true }, orderBy: { id: "asc" } })).toEqual(before);
+    expect(result.removed).toBe(0);
+    expect(result.unpublished).toBe(0);
     const imported = await prisma.product.findUnique({ where: { slug: catalog[0].slug }, include: { inventory: true, media: true } });
     expect(imported?.inventory?.quantity).toBe(IMPORTED_STOCK);
     expect(imported?.media.length).toBe(catalog[0].media.length);

@@ -129,10 +129,10 @@ describe("CartPage", () => {
     field.remove();
   });
 
-  it("shows the free-delivery progress with the totals, against the shop's own threshold", () => {
+  it("shows cart totals without a delivery reward", () => {
     render(<MemoryRouter><CartPage /></MemoryRouter>);
     const summary = screen.getByRole("heading", { name: /summary/i }).closest("aside")!;
-    expect(summary.querySelector(".free-delivery--summary")).not.toBeNull();
-    expect(summary).toHaveTextContent("150 / 150 QAR");
+    expect(summary.querySelector(".free-delivery--summary")).toBeNull();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 });

@@ -94,6 +94,9 @@ describe("the outbox worker", () => {
 
     const slow = deliverNotification(job.id); // claims the job, then hangs on the provider
     await vi.waitFor(async () => expect((await outbox.findUnique({ where: { id: job.id } })).status).toBe("SENDING"));
+    // SENDING is committed before the provider is called. Wait for the first request,
+    // otherwise the takeover can become the deliberately hanging worker instead.
+    await vi.waitFor(() => expect(first).toBe(false));
     // Its lease runs out; another worker takes the job and succeeds.
     expect(await deliverNotification(job.id, new Date(Date.now() + LEASE_MS + 1_000))).toBe("sent");
     // The slow worker now gets its (failed) answer; it no longer holds the lease, so nothing is recorded.

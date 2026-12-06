@@ -36,7 +36,7 @@ describe("OrderConfirmationPage", () => {
     expect(screen.getByText("Golden Pothos")).toBeInTheDocument();
     // 150 QAR or more: delivery is free, so the subtotal and the total are the same.
     expect(screen.getAllByText("370 QAR")).toHaveLength(2);
-    expect(screen.getByTestId("delivery-line")).toHaveTextContent("DeliveryFree");
+    expect(screen.getByTestId("delivery-line")).toHaveTextContent("DeliveryConfirmed");
     expect(screen.queryByTestId("delivery-charge-notice")).not.toBeInTheDocument();
     expect(screen.queryByText(/Monstera/)).not.toBeInTheDocument();
   });

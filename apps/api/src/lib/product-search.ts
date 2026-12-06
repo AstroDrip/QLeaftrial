@@ -15,6 +15,7 @@ export type SearchableProduct = {
   scientificName?: string | null;
   searchAliases?: string | null;
   category?: string | null;
+  categoryParent?: string | null;
   categoryAr?: string | null;
   description?: string | null;
   descriptionAr?: string | null;
@@ -31,6 +32,7 @@ const FIELD_WEIGHTS = {
   scientificName: 7,
   slug: 4,
   category: 3,
+  categoryParent: 3,
   categoryAr: 3,
   description: 1,
   descriptionAr: 1,

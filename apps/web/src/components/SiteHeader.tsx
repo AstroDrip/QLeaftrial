@@ -6,7 +6,6 @@ import { BagIcon } from "./icons";
 import { LeafMenuIcon } from "./LeafMenuIcon";
 import { useSiteLanguage, useStoreSettings } from "../app/providers";
 import { useCartStore } from "../features/cart/cart-store";
-import { useFreeDeliveryController } from "../features/cart/free-delivery-store";
 import { prefetchRoute } from "../app/route-modules";
 import { ShopMenu } from "./ShopMenu";
 import { useShopCategories } from "../features/catalog/use-shop-categories";
@@ -36,7 +35,6 @@ export function SiteHeader() {
   const { content, isArabic } = useSiteLanguage();
   const settings = useStoreSettings();
   const orderingEnabled = settings.data?.orderingEnabled ?? true;
-  useFreeDeliveryController();
   const { pathname } = useLocation();
   const cartCount = useCartStore((state) => state.items.reduce((sum, item) => sum + item.quantity, 0));
   const menuMode = useMediaQuery(`(max-width: ${MENU_MAX}px)`);
@@ -137,6 +135,8 @@ export function SiteHeader() {
         </Link>
         <nav aria-label={content.aria.primaryNavigation} className="site-header__nav" data-testid="primary-nav">
           <ShopMenu label={t.shop} categories={categories} />
+          <NavLink to="/blog" className="nav-link">{isArabic ? "المدونة" : "Blog"}</NavLink>
+          <NavLink to="/services" className="nav-link">{isArabic ? "خدماتنا" : "Services"}</NavLink>
           <NavLink to="/about" className="nav-link" onMouseEnter={() => prefetchRoute("/about")} onFocus={() => prefetchRoute("/about")}>{t.about}</NavLink>
         </nav>
         <div className="site-header__actions">
@@ -168,7 +168,7 @@ export function SiteHeader() {
             {categories.length ? (
               <ul className="site-menu__sub" aria-label={isArabic ? "فئات المتجر" : "Shop categories"}>
                 {categories.map((category) => (
-                  <li key={category.category}>
+                  <li key={category.category} className={category.parent ? "category-child" : "category-parent"}>
                     <Link to={category.to} className="site-menu__sublink" onClick={() => closeMenu()}>
                       <span>{category.label}</span>
                       <span className="site-menu__subcount">{category.count || (isArabic ? "قريبًا" : "Soon")}</span>
@@ -178,6 +178,8 @@ export function SiteHeader() {
               </ul>
             ) : null}
           </li>
+          <li><NavLink to="/blog" className="site-menu__link">{isArabic ? "المدونة" : "Blog"}</NavLink></li>
+          <li><NavLink to="/services" className="site-menu__link">{isArabic ? "خدماتنا" : "Services"}</NavLink></li>
           <li><NavLink to="/about" className="site-menu__link" onMouseEnter={() => prefetchRoute("/about")}>{t.about}</NavLink></li>
         </ul>
         {compact ? (

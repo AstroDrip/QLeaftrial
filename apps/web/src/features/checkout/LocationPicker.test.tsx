@@ -63,6 +63,22 @@ function stubGeo(results: unknown[] = [], reverse: unknown = { inQatar: true, fo
 describe("LocationPicker", () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+  it("waits for address lookup before allowing confirmation", async () => {
+    let resolveLookup!: (value: Response) => void;
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => String(input).endsWith("/search")
+      ? Promise.resolve({ ok: true, status: 200, json: async () => ({ results: [{ id: "slow", kind: "area", label: "Lookup test", context: "Qatar", latitude: 25.39, longitude: 51.49, precision: "area" }] }) } as Response)
+      : new Promise<Response>((resolve) => { resolveLookup = resolve; })));
+    render(<Harness />);
+    await userEvent.type(screen.getByRole("combobox"), "Lookup test");
+    fireEvent.mouseDown(await screen.findByRole("option"));
+    const confirm = await screen.findByRole("button", { name: /confirm.*location/i });
+    expect(confirm).toBeDisabled();
+    resolveLookup({ ok: true, status: 200, json: async () => ({ inQatar: true, formattedAddress: "Doha, Qatar", area: "Doha", street: "", landmark: null, precision: "area" }) } as Response);
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+    expect(document.querySelector(".location-picker__confirmed")).not.toBeNull();
+  });
+
   it("searches after a short pause (not on every key), and picks a result with the keyboard", async () => {
     const calls = stubGeo([
       { id: "a1", kind: "area", label: "Lusail", context: "Qatar", latitude: 25.4229, longitude: 51.5197, precision: "area" },

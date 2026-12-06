@@ -5,12 +5,15 @@ import { ApiClientError } from "../../lib/api-error";
 import { useSiteLanguage } from "../../app/providers";
 import { MAX_PRODUCT_PHOTOS, adminApi, photoFingerprint, type AdminProduct, type AdminProductPatch, type CreateAdminProductFields, type PhotoProgress, type ProductPageParams, type ProductView } from "./admin-api";
 import { ProductPhotosEditor, photosShortLabel } from "./ProductPhotosEditor";
+import { SHOP_CATEGORIES, categoryName } from "../catalog/shop-categories";
+import { ProductSpacesEditor } from "./ProductSpacesEditor";
+import { ProductCategoryEditor } from "./ProductCategoryEditor";
 import { acceptedPhotoTypes, imageProblem } from "./product-photo-files";
 import { friendlyError } from "../../lib/friendly-error";
 import { AdminPager, updateCachedLists, useDebounced, type PageSize } from "./admin-list";
 
 const emptyForm: CreateAdminProductFields = {
-  name: "", nameAr: "", slug: "", sku: "", description: "", descriptionAr: "", category: "Indoor", categoryAr: "داخلي", light: "", lightAr: "",
+  name: "", nameAr: "", slug: "", sku: "", description: "", descriptionAr: "", category: "indoor-premium", categoryAr: "نباتات داخلية مميزة", light: "", lightAr: "",
   priceQar: 0, costPrice: 0, stock: 0, imageAltText: "",
 };
 
@@ -148,7 +151,6 @@ function ProductDetailsEditor({ product, language }: { product: AdminProduct; la
       {open ? (
         <form className="admin-product-details-form" onSubmit={submit} dir={arabic ? "rtl" : "ltr"} lang={language}>
           <label>{t.name}<input required={!arabic} minLength={2} maxLength={120} aria-label={`${product.name} ${suffix} name`} {...field("name")} /></label>
-          <label>{t.category}<input required={!arabic} minLength={2} maxLength={80} aria-label={`${product.name} ${suffix} category`} {...field("category")} /></label>
           <label>{t.light}<input maxLength={80} aria-label={`${product.name} ${suffix} light`} {...field("light")} /></label>
           {arabic ? null : <label>{t.cost}<input type="number" min="0" step="1" aria-label={`${product.name} cost`} {...field("costPrice")} /></label>}
           <label className="admin-product-details-form__full">{t.description}<textarea required={!arabic} minLength={10} maxLength={2000} aria-label={`${product.name} ${suffix} description`} {...field("description")} /></label>
@@ -273,7 +275,7 @@ function ProductRow({ product }: { product: AdminProduct }) {
   const inStock = product.stock > 0;
   const missingArabic = isArabic && !product.nameAr?.trim();
   const shownName = isArabic ? product.nameAr?.trim() || product.name : product.name;
-  const shownCategory = isArabic ? product.categoryAr?.trim() || product.category : product.category;
+  const shownCategory = product.assignedCategory ? categoryName(product.assignedCategory, isArabic ? "ar" : "en") : (isArabic ? "بانتظار التصنيف" : "Awaiting category");
   const shownLight = isArabic ? product.lightAr?.trim() || product.light : product.light;
   const shownDescription = isArabic ? product.descriptionAr?.trim() || product.description : product.description;
   const isPublished = product.published ?? true;
@@ -291,6 +293,8 @@ function ProductRow({ product }: { product: AdminProduct }) {
       <ProductPhotosEditor product={product} onSaved={applyUpdate} onStale={() => void queryClient.invalidateQueries({ queryKey: ["admin", "products"] })} />
 
       <div className="admin-product-card__body">
+        <ProductSpacesEditor productId={product.id} />
+        <ProductCategoryEditor productId={product.id} />
         <div className="admin-product-card__top">
           <div className="segmented segmented--small" role="group" aria-label={`${product.name} ${t.cardLanguage}`}>
             <button type="button" aria-pressed={!isArabic} onClick={() => setCardLanguage("en")}>EN</button>
@@ -469,6 +473,7 @@ export function AdminProductsPage() {
 
   return (
     <section className="page-shell admin-page" data-testid="admin-products-page">
+      <datalist id="product-categories">{SHOP_CATEGORIES.map(category => <option key={category.key} value={category.key}>{category.en}</option>)}</datalist>
       <div className="page-shell__header">
         <p className="eyebrow">{content.admin.products}</p>
         <h1>{content.admin.products}</h1>
@@ -486,8 +491,8 @@ export function AdminProductsPage() {
           <label>{t.arabicName}<input dir="rtl" required value={form.nameAr} onChange={(event) => updateField("nameAr", event.target.value)} /></label>
           <label>{t.slug}<input required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={form.slug} onChange={(event) => updateField("slug", event.target.value)} /></label>
           <label>{t.sku}<input required value={form.sku} onChange={(event) => updateField("sku", event.target.value)} /></label>
-          <label>{t.category}<input required value={form.category} onChange={(event) => updateField("category", event.target.value)} /></label>
-          <label>{t.arabicCategory}<input dir="rtl" required value={form.categoryAr} onChange={(event) => updateField("categoryAr", event.target.value)} /></label>
+          <label>{t.category}<select required value={form.category} onChange={(event) => { updateField("category", event.target.value); updateField("categoryAr", SHOP_CATEGORIES.find(category => category.key === event.target.value)?.ar ?? ""); }}>{SHOP_CATEGORIES.filter(category => category.parent || category.key === "garden-materials").map(category => <option key={category.key} value={category.key}>{isArabic ? category.ar : category.en}</option>)}</select></label>
+
           <label>{t.light}<input value={form.light} onChange={(event) => updateField("light", event.target.value)} /></label>
           <label>{t.arabicLight}<input dir="rtl" value={form.lightAr} onChange={(event) => updateField("lightAr", event.target.value)} /></label>
           <label>{t.price}<input required type="number" min="0" step="1" value={form.priceQar} onChange={(event) => updateField("priceQar", Number(event.target.value))} />

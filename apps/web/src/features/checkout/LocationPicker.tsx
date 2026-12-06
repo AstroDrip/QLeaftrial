@@ -124,6 +124,7 @@ export function LocationPicker({ language, value, onChange, onResolved, onAvaila
   const [notice, setNotice] = useState("");
   const [focusKey, setFocusKey] = useState(0);
   const [lookupFailed, setLookupFailed] = useState(false);
+  const [resolving, setResolving] = useState(false);
   const [municipality, setMunicipality] = useState<Municipality | null>(null);
 
   const latest = useRef(value);
@@ -215,6 +216,7 @@ export function LocationPicker({ language, value, onChange, onResolved, onAvaila
     reverseRequest.current?.abort();
     const controller = new AbortController();
     reverseRequest.current = controller;
+    setResolving(true);
     setLookupFailed(false);
     setNotice("");
     const before = latest.current;
@@ -245,6 +247,8 @@ export function LocationPicker({ language, value, onChange, onResolved, onAvaila
       setMunicipality(null);
       resolvedCallback.current?.(null);
       return !(lookupError instanceof Error && lookupError.name === "AbortError");
+    } finally {
+      if (mine === choice.current && !controller.signal.aborted) setResolving(false);
     }
   }, [apply, autofill, language, onAvailabilityChange, t.tappedOutside]);
 
@@ -431,7 +435,9 @@ export function LocationPicker({ language, value, onChange, onResolved, onAvaila
       ) : null}
 
       {selection ? (
-        <div className="location-picker__details">
+        <details className="location-picker__optional-details">
+          <summary>{language === "ar" ? "تفاصيل إضافية للعنوان (اختياري)" : "Additional address details (optional)"}</summary>
+          <div className="location-picker__details">
           <p className="location-picker__plate-hint location-picker__wide">{t.plateHint}</p>
           {detail("area", t.area)}
           {detail("zone", t.zone, "numeric")}
@@ -439,7 +445,8 @@ export function LocationPicker({ language, value, onChange, onResolved, onAvaila
           {detail("building", t.building)}
           {detail("unit", t.unit)}
           <div className="location-picker__wide">{detail("landmark", t.landmark)}</div>
-        </div>
+          </div>
+        </details>
       ) : null}
 
       {selection ? (
@@ -455,7 +462,7 @@ export function LocationPicker({ language, value, onChange, onResolved, onAvaila
           ) : (
             <>
               <p className="location-picker__fine-print">{t.notFinal}</p>
-              <button type="button" className="primary-button location-picker__confirm-button" onClick={() => apply(confirmLocation(latest.current))}>{t.confirm}</button>
+              <button type="button" className="primary-button location-picker__confirm-button" disabled={resolving} onClick={() => apply(confirmLocation(latest.current))}>{t.confirm}</button>
             </>
           )}
         </div>

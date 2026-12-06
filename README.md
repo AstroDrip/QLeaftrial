@@ -2,6 +2,8 @@
 
 React storefront and Node.js/Express API for QLeaves Qatar.
 
+Release 1 implementation, verified checks and remaining owner inputs: [project status](PROJECT_STATUS_AND_CHANGELOG.md). Production category migration and deployment require explicit approval; see the [operator checklist](docs/deployment/operator-checklist.md).
+
 ## Run locally
 
 Requirements: Node.js 24 and npm.
@@ -18,7 +20,7 @@ The default local database is SQLite at `apps/api/prisma/dev.db`. Product price 
 
 ## Qatar storefront setup
 
-The admin dashboard stores the business registration and license identifiers, registered address, and customer-service contacts. Orders of 150 QAR or more qualify for free delivery. Below 150 QAR, the team confirms the delivery charge with the customer after checkout.
+The admin dashboard stores the business registration and license identifiers, registered address, and customer-service contacts. For every new order, the team confirms the delivery charge with the customer after checkout.
 
 The site supports Arabic and English and uses `https://qleaves.qa` as its canonical domain. A deployment owner must verify domain registration and valid HTTPS. The current payment-link option does not integrate or verify a Qatar-licensed payment gateway; arrange and validate a compliant provider separately. Website changes do not establish regulatory compliance; confirm licensing, agricultural requirements, disclosures, and policy wording with official Qatar authorities or a qualified adviser.
 

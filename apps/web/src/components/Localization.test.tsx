@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import { Layout } from "./Layout";
 
 describe("runtime localization", () => {
   afterEach(() => {
+    cleanup();
     localStorage.clear();
     document.documentElement.lang = "en";
     document.documentElement.dir = "ltr";
@@ -31,6 +32,7 @@ describe("runtime localization", () => {
     expect(document.querySelector(".language-toggle__track")).toBeNull();
     expect(screen.getAllByRole("link", { name: "About us" })).toHaveLength(2);
     expect(screen.getAllByRole("link", { name: "About us" }).every((link) => link.getAttribute("href") === "/about")).toBe(true);
+    expect(screen.getAllByRole("link", { name: "Services" }).every((link) => link.getAttribute("href") === "/services")).toBe(true);
 
     await userEvent.click(languageSwitch!);
 
@@ -38,6 +40,7 @@ describe("runtime localization", () => {
     expect(screen.getByRole("link", { name: "المتجر" })).toHaveAttribute("href", "/shop");
     expect(screen.getAllByRole("link", { name: "من نحن" })).toHaveLength(2);
     expect(screen.getAllByRole("link", { name: "من نحن" }).every((link) => link.getAttribute("href") === "/about")).toBe(true);
+    expect(screen.getAllByRole("link", { name: "خدماتنا" }).every((link) => link.getAttribute("href") === "/services")).toBe(true);
     expect(document.documentElement).toHaveAttribute("lang", "ar");
     expect(document.documentElement).toHaveAttribute("dir", "rtl");
     expect(screen.getByTestId("site-footer")).toHaveAttribute("dir", "rtl");

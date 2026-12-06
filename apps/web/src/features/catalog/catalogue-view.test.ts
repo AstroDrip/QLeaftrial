@@ -7,7 +7,7 @@ function product(overrides: Partial<CatalogueProduct> & Pick<CatalogueProduct, "
     nameAr: null,
     description: "A plant.",
     descriptionAr: null,
-    category: "Indoor Plants",
+    category: "indoor-premium", categoryParent: "indoor", categorySortOrder: 10000,
     categoryAr: "نباتات داخلية",
     light: null,
     lightAr: null,
@@ -24,7 +24,7 @@ function product(overrides: Partial<CatalogueProduct> & Pick<CatalogueProduct, "
 const products = [
   product({ id: "1", slug: "peace-lily", name: "Peace Lily", nameAr: "زنبقة السلام", description: "Pairs well with a snake plant." }),
   product({ id: "2", slug: "snake-plant", name: "Snake Plant", nameAr: "نبات الثعبان", searchAliases: "sansevieria", createdAt: "2026-10-01T00:00:00.000Z" }),
-  product({ id: "3", slug: "aloe-vera", name: "Aloe Vera", nameAr: "ألوفيرا", category: "Succulents" }),
+  product({ id: "3", slug: "aloe-vera", name: "Aloe Vera", nameAr: "ألوفيرا", category: "hanging-plants-succulents" }),
 ];
 
 const slugs = (params: Parameters<typeof catalogueListResponse>[1]) => catalogueListResponse(products, params).items.map((item) => item.slug);
@@ -42,11 +42,11 @@ describe("searching the saved catalogue", () => {
 
   it("keeps a sort the customer chose, and other filters", () => {
     expect(slugs({ q: "snake", sort: "newest" })).toEqual(["peace-lily", "snake-plant"]);
-    expect(slugs({ q: "aloe", category: "Indoor Plants" })).toEqual([]);
+    expect(slugs({ q: "aloe", category: "indoor-premium" })).toEqual([]);
   });
 
-  it("lists everything, newest first, without a search", () => {
-    // Same date: the slug breaks the tie, as in the API.
-    expect(slugs({})).toEqual(["aloe-vera", "peace-lily", "snake-plant"]);
+  it("lists the complete stable tail without a search", () => {
+    // Equal priority and sort order use stable product IDs, as in the API.
+    expect(slugs({})).toEqual(["peace-lily", "snake-plant", "aloe-vera"]);
   });
 });

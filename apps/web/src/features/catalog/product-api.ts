@@ -65,6 +65,7 @@ export const productApi = {
     return product;
   },
   filters: (): Promise<{
+    totalProducts?: number;
     categories: string[];
     lights: string[];
     categoryLabels?: Record<string, string>;

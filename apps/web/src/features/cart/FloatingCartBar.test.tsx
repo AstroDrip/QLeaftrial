@@ -34,16 +34,14 @@ describe("FloatingCartBar", () => {
       act(() => useCartStore.setState({ items: [item] }));
       const bar = () => screen.getByTestId("floating-cart").closest(".floating-cart")!;
       expect(bar()).toHaveAttribute("data-state", "full");
-      expect(screen.getByTestId("free-delivery")).not.toHaveClass("free-delivery--mini");
       expect(screen.getByTestId("floating-cart").querySelector(".floating-cart__badge")).toHaveTextContent("2");
 
       act(() => { vi.advanceTimersByTime(MINI_AFTER_MS - 100); });
       expect(bar()).toHaveAttribute("data-state", "full");
       act(() => { vi.advanceTimersByTime(200); });
       expect(bar()).toHaveAttribute("data-state", "mini");
-      // The mini banner keeps its track and the count.
-      expect(screen.getByRole("progressbar")).toBeInTheDocument();
-      expect(screen.getByTestId("free-delivery")).toHaveClass("free-delivery--mini");
+      // The compact cart keeps the count without a reward track.
+      expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
       expect(screen.getByTestId("floating-cart").querySelector(".floating-cart__badge")).toHaveTextContent("2");
 
       // Hovering opens it while the pointer is there.
@@ -67,8 +65,8 @@ describe("FloatingCartBar", () => {
   it("names the action, item count and total for assistive technology", () => {
     useCartStore.setState({ items: [item] });
     renderAt("/shop");
-    // 240 QAR is over the free-delivery goal, which the name says too.
-    const button = screen.getByRole("link", { name: "Open cart, 2 items, total 240 QAR, free delivery unlocked" });
+    // Accessible totals do not advertise a delivery discount.
+    const button = screen.getByRole("link", { name: "Open cart, 2 items, total 240 QAR" });
     expect(button).toHaveAttribute("href", "/cart");
   });
 

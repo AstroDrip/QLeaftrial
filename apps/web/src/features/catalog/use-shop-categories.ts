@@ -2,9 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useSiteLanguage } from "../../app/providers";
 import { categoryCounts, useCatalogue } from "./catalogue-client";
 import { productApi } from "./product-api";
-import { categoryName, orderedCategoryCounts } from "./shop-categories";
+import { categoryName, orderedCategoryCounts, findShopCategory } from "./shop-categories";
 
-export type ShopCategory = { category: string; label: string; count: number; to: string };
+export type ShopCategory = { category: string; label: string; count: number; to: string; parent?: string | null };
 
 /** The categories customers can browse, with real counts: live from the API, or from the saved catalogue. */
 export function useShopCategories(): ShopCategory[] {
@@ -18,6 +18,7 @@ export function useShopCategories(): ShopCategory[] {
   if (!filters.data?.categoryCounts && !catalogue.data) return [];
   return orderedCategoryCounts(counts).map(({ category, count }) => ({
     category,
+    parent: findShopCategory(category)?.parent,
     count,
     label: categoryName(category, isArabic ? "ar" : "en", filters.data?.categoryLabels?.[category] || saved.find((entry) => entry.category === category)?.categoryAr),
     to: `/shop?category=${encodeURIComponent(category)}`,

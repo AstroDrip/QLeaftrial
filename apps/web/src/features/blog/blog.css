@@ -1,0 +1,31 @@
+.blog-page { padding-block: clamp(2rem, 5vw, 5rem); }
+.blog-heading { padding-bottom: 2rem; border-bottom: 1px solid var(--line); margin-bottom: 3rem; }
+.blog-heading h1 { font-size: clamp(2.5rem, 5vw, 4.5rem); line-height: 1.1; }
+.blog-grid { columns: 3; column-gap: clamp(1.5rem, 3vw, 3rem); }
+.blog-card { break-inside: avoid; margin-bottom: 3rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
+.blog-card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; }
+.blog-card:nth-child(3n + 2) img { aspect-ratio: 4/5; }
+.blog-card h2 { font-size: clamp(1.35rem, 2vw, 1.9rem); margin-block: .6rem; }
+.blog-card a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: .25em; }
+.blog-card h2 a { text-decoration: none; }
+.blog-card h2 a:hover { text-decoration: underline; }
+.blog-card time, .blog-meta, .blog-card > p { color: var(--text-muted); }
+.blog-article { max-width: 760px; margin-inline: auto; overflow-wrap: anywhere; }
+.blog-article h1 { font-size: clamp(2rem, 5vw, 4rem); line-height: 1.12; }
+.blog-article p, .blog-article li { line-height: 1.8; white-space: pre-line; }
+.blog-article h2 { margin-top: 2rem; }
+.blog-article img { width: 100%; height: auto; max-height: 700px; object-fit: contain; }
+.blog-article figure { margin: 2rem 0; }
+.blog-article blockquote { margin-inline: 0; padding-inline-start: 1.5rem; border-inline-start: 2px solid var(--moss); font-style: italic; }
+.blog-article figcaption { font-size: .85rem; color: var(--text-muted); }
+.blog-deck { font-size: 1.15rem; }
+.blog-advice { margin-top: 4rem; padding: clamp(1.5rem, 4vw, 4rem); border-block: 1px solid var(--line); background: repeating-linear-gradient(90deg, transparent 0 95px, var(--line) 95px 96px); }
+.blog-advice p { max-width: 48ch; }
+.blog-editor { display: grid; gap: 1rem; max-width: 960px; }
+.blog-editor label { display: grid; gap: .35rem; }
+.blog-editor textarea { min-height: 110px; }
+.blog-editor__actions, .blog-editor__images { display: flex; flex-wrap: wrap; gap: .75rem; }
+.blog-editor__images img { width: 100px; height: 90px; object-fit: cover; }
+.blog-editor__block { padding: 1rem; border: 1px solid var(--line); display: grid; gap: .5rem; }
+@media (max-width: 1000px) { .blog-grid { columns: 2; } }
+@media (max-width: 600px) { .blog-grid { columns: 1; } .blog-card img { aspect-ratio: 4/3 !important; } }

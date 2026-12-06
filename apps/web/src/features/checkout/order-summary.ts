@@ -6,7 +6,7 @@ export type OrderSummary = {
   items: Array<{ name: string; nameAr: string | null; quantity: number; unitPriceQar: number }>;
   subtotalQar: number;
   paymentMethod?: string;
-  /** The team will confirm the delivery charge (order below the free-delivery threshold). */
+  /** The owner has not yet confirmed this order's delivery charge. */
   deliveryChargePending?: boolean;
 };
 

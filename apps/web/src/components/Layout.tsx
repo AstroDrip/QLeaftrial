@@ -3,7 +3,6 @@ import { Outlet } from "react-router-dom";
 import { useSiteLanguage } from "../app/providers";
 import { prefetchLikelyRoutes } from "../app/route-modules";
 import { FloatingCartBar } from "../features/cart/FloatingCartBar";
-import { FreeDeliveryFlyer } from "../features/cart/FreeDeliveryFlyer";
 import { PendingOrderNotice } from "../features/checkout/PendingOrderNotice";
 import { Footer } from "./Footer";
 import { SkipLink } from "./SkipLink";
@@ -24,7 +23,6 @@ export function Layout({ children }: { children?: ReactNode }) {
         {children ?? <Outlet />}
       </main>
       <FloatingCartBar footer={footer} />
-      <FreeDeliveryFlyer />
       <Footer ref={footer} />
     </div>
   );

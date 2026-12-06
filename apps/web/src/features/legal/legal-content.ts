@@ -29,7 +29,7 @@ export const legalContent: Record<"en" | "ar", { privacy: LegalDocument; terms: 
         { title: "Cookies and local storage", body: ["The storefront does not use advertising or analytics tracking cookies. Your browser stores your cart and language choice on your own device so they are remembered between visits; you can clear them at any time in your browser settings. The staff admin area uses one strictly necessary sign-in cookie."] },
         { title: "Who we share it with", body: [
           "We do not sell personal data. We share only what is needed with:",
-          ["The people delivering your order.", "A licensed payment provider, if you choose to pay by payment link.", "Our technology providers for website hosting, database and image storage.", "A private Google Sheet kept by the shop, where order details (but not your email address) may be copied for record keeping."],
+          ["The people delivering your order.", "Our technology providers for website hosting, database and image storage.", "A private Google Sheet kept by the shop, where order details (but not your email address) may be copied for record keeping."],
           "Some of these providers may store data on servers outside Qatar. Where that happens we use reputable providers that apply appropriate security safeguards to protect your data, as the law requires.",
         ] },
         { title: "How long we keep it", body: ["We keep order and customer information only for as long as needed for the purposes above, including any period required for accounting, tax or legal reasons. After that it is deleted or anonymised."] },
@@ -50,9 +50,9 @@ export const legalContent: Record<"en" | "ar", { privacy: LegalDocument; terms: 
       sections: [
         { title: "About these terms", body: ["These terms apply to purchases made on qleaves.qa from QLeaves, a business operating in the State of Qatar. By placing an order you agree to them. They are governed by the laws of Qatar, including Decree-Law No. 16 of 2010 on Electronic Commerce and Transactions and Law No. 8 of 2008 on Consumer Protection, and nothing in them limits the rights those laws give you. Our business registration details are on our About us page."] },
         { title: "Using the store", body: ["You may browse the catalogue and place orders for lawful purposes. Do not misuse the site, interfere with its operation, attempt unauthorised access, or submit false or abusive orders."] },
-        { title: "Products and prices", body: ["Prices are shown in Qatari Riyals (QAR). Delivery is free on orders of 150 QAR or more. Plants are living products, so natural variation in size, shape, colour and foliage is expected and photos are representative."] },
+        { title: "Products and prices", body: ["Prices are shown in Qatari Riyals (QAR). The owner will inform you of the delivery charge. Plants are living products, so natural variation in size, shape, colour and foliage is expected and photos are representative."] },
         { title: "Orders", body: ["When you submit checkout you send us an order request at the prices and availability confirmed by our server. We confirm your order by phone, WhatsApp or email. We may decline or cancel an order if a product is unavailable, your details cannot be verified, or a price was shown in error; if this happens we will tell you and refund anything you have paid."] },
-        { title: "Payment", body: ["You can pay by cash on delivery, or by a payment link that we send after you place your order through a licensed payment provider. We will never ask for your card details on this website, by phone or by chat."] },
+        { title: "Payment", body: ["You can pay by cash on delivery or Fawran bank transfer. Wait for the shop to confirm the final amount before transferring. We will never ask for your card details on this website, by phone or by chat."] },
         { title: "Delivery", body: ["Delivery areas, charges and timing are explained on our Shipping & Returns page."] },
         { title: "Faulty or incorrect products", body: ["In line with the Consumer Protection Law, if a product is defective or does not match what you ordered, you are entitled to a replacement, a refund, or a free repair of the problem. Please see our Shipping & Returns page for how to report it."] },
         { title: "Your order information", body: ["You are responsible for giving us accurate contact and delivery information. If you notice a mistake after placing an order, contact us as soon as possible with your order number."] },
@@ -66,7 +66,7 @@ export const legalContent: Record<"en" | "ar", { privacy: LegalDocument; terms: 
       title: "Shipping & Returns",
       description: "QLeaves delivery areas, charges, cancellations, faulty items and returns for plant orders in Qatar.",
       sections: [
-        { title: "Delivery areas and charges", body: ["We deliver anywhere in Qatar. Delivery is free on orders of 150 QAR or more, and you can still order below that amount. After ordering, we contact you to confirm a delivery time."] },
+        { title: "Delivery areas and charges", body: ["We deliver anywhere in Qatar. The owner will inform you of the delivery charge. After ordering, we contact you to confirm a delivery time."] },
         { title: "Receiving your plants", body: ["Please keep your phone available on the delivery day and check your plants when they arrive. Unpack them promptly and keep them out of harsh direct sun until they settle in."] },
         { title: "Changing or cancelling an order", body: ["To change or cancel an order, contact us as soon as possible with your order number. Orders that have not been prepared or dispatched can be changed or cancelled; after dispatch it depends on how far the delivery has progressed."] },
         { title: "Damaged, incorrect or missing items", body: ["If an item arrives damaged, is different from what you ordered, or is missing, contact us promptly with your order number and a photo. In line with the Consumer Protection Law we will replace it, refund it, or fix the problem free of charge, including any collection needed."] },
@@ -97,7 +97,7 @@ export const legalContent: Record<"en" | "ar", { privacy: LegalDocument; terms: 
         { title: "ملفات تعريف الارتباط والتخزين المحلي", body: ["لا يستخدم المتجر ملفات تعريف ارتباط إعلانية أو تحليلية للتتبع. يحفظ متصفحك سلة التسوق واختيار اللغة على جهازك فقط ليتذكرهما بين الزيارات، ويمكنك حذفهما في أي وقت من إعدادات المتصفح. وتستخدم منطقة إدارة الموظفين ملف تعريف ارتباط ضروريًا واحدًا لتسجيل الدخول."] },
         { title: "مع من نشاركها", body: [
           "لا نبيع البيانات الشخصية. نشارك فقط ما يلزم مع:",
-          ["الأشخاص الذين يوصلون طلبك.", "مزود دفع مرخص، إذا اخترت الدفع عبر رابط الدفع.", "مزودي التقنية لاستضافة الموقع وقاعدة البيانات وتخزين الصور.", "جدول Google خاص يحتفظ به المتجر، قد تُنسخ إليه تفاصيل الطلب (دون بريدك الإلكتروني) لأغراض حفظ السجلات."],
+          ["الأشخاص الذين يوصلون طلبك.", "مزودي التقنية لاستضافة الموقع وقاعدة البيانات وتخزين الصور.", "جدول Google خاص يحتفظ به المتجر، قد تُنسخ إليه تفاصيل الطلب (دون بريدك الإلكتروني) لأغراض حفظ السجلات."],
           "قد يخزن بعض هؤلاء المزودين البيانات على خوادم خارج قطر، وفي هذه الحالة نستخدم مزودين موثوقين يطبقون ضمانات أمنية مناسبة لحماية بياناتك كما يتطلب القانون.",
         ] },
         { title: "مدة الاحتفاظ", body: ["نحتفظ بمعلومات الطلبات والعملاء فقط للمدة اللازمة للأغراض المذكورة أعلاه، بما في ذلك أي مدة مطلوبة لأسباب محاسبية أو ضريبية أو قانونية، ثم تُحذف أو تُجعل مجهولة الهوية."] },
@@ -118,9 +118,9 @@ export const legalContent: Record<"en" | "ar", { privacy: LegalDocument; terms: 
       sections: [
         { title: "عن هذه الشروط", body: ["تنطبق هذه الشروط على المشتريات من qleaves.qa التابع لـ QLeaves، وهو نشاط تجاري يعمل في دولة قطر. بتقديم طلبك فإنك توافق عليها. تخضع هذه الشروط لقوانين دولة قطر، بما في ذلك المرسوم بقانون رقم 16 لسنة 2010 بشأن المعاملات والتجارة الإلكترونية والقانون رقم 8 لسنة 2008 بشأن حماية المستهلك، ولا يحد أي شيء فيها من الحقوق التي تمنحها لك هذه القوانين. تفاصيل تسجيل النشاط التجاري موجودة في صفحة من نحن."] },
         { title: "استخدام المتجر", body: ["يمكنك تصفح الكتالوج وتقديم الطلبات لأغراض مشروعة. لا تسئ استخدام الموقع أو تعرقل تشغيله أو تحاول الوصول غير المصرح به أو تقدم طلبات زائفة أو مسيئة."] },
-        { title: "المنتجات والأسعار", body: ["تظهر الأسعار بالريال القطري، والتوصيل مجاني للطلبات من 150 ر.ق فأكثر. النباتات منتجات حية، لذا يُتوقع اختلاف طبيعي في الحجم والشكل واللون والأوراق، والصور تمثيلية."] },
+        { title: "المنتجات والأسعار", body: ["تظهر الأسعار بالريال القطري، سيتواصل معك صاحب المتجر لتأكيد رسوم التوصيل. النباتات منتجات حية، لذا يُتوقع اختلاف طبيعي في الحجم والشكل واللون والأوراق، والصور تمثيلية."] },
         { title: "الطلبات", body: ["عند إرسال نموذج الدفع فإنك ترسل طلبًا وفق الأسعار والتوفر المؤكدين من خادمنا، ونؤكد طلبك عبر الهاتف أو واتساب أو البريد الإلكتروني. يجوز لنا رفض الطلب أو إلغاؤه إذا كان المنتج غير متوفر أو تعذر التحقق من بياناتك أو ظهر السعر بالخطأ، وفي هذه الحالة سنبلغك ونرد أي مبلغ دفعته."] },
-        { title: "الدفع", body: ["يمكنك الدفع نقدًا عند الاستلام أو عبر رابط دفع نرسله بعد تقديم الطلب من خلال مزود دفع مرخص. لن نطلب بيانات بطاقتك على هذا الموقع أو عبر الهاتف أو المحادثة."] },
+        { title: "الدفع", body: ["يمكنك الدفع نقدًا عند الاستلام أو بالتحويل عبر فوراً. انتظر تأكيد المتجر للإجمالي قبل التحويل. لن نطلب بيانات بطاقتك على هذا الموقع أو عبر الهاتف أو المحادثة."] },
         { title: "التوصيل", body: ["مناطق التوصيل ومواعيده موضحة في صفحة الشحن والإرجاع."] },
         { title: "المنتجات المعيبة أو غير المطابقة", body: ["وفقًا لقانون حماية المستهلك، إذا كان المنتج معيبًا أو غير مطابق لما طلبته، يحق لك استبداله أو استرداد قيمته أو إصلاح المشكلة مجانًا. يرجى مراجعة صفحة الشحن والإرجاع لمعرفة طريقة الإبلاغ."] },
         { title: "معلومات طلبك", body: ["أنت مسؤول عن تقديم معلومات اتصال وتوصيل دقيقة. إذا لاحظت خطأ بعد تقديم الطلب، تواصل معنا في أقرب وقت مع رقم الطلب."] },
@@ -134,7 +134,7 @@ export const legalContent: Record<"en" | "ar", { privacy: LegalDocument; terms: 
       title: "الشحن والإرجاع",
       description: "مناطق التوصيل والرسوم والإلغاء والمنتجات المعيبة والإرجاع لطلبات النباتات من QLeaves في قطر.",
       sections: [
-        { title: "مناطق التوصيل والرسوم", body: ["نوصل إلى أي مكان في قطر. التوصيل مجاني للطلبات من 150 ر.ق فأكثر، ويمكنك الطلب بأقل من ذلك. وبعد الطلب نتواصل معك لتأكيد موعد التوصيل."] },
+        { title: "مناطق التوصيل والرسوم", body: ["نوصل إلى أي مكان في قطر. سيتواصل معك صاحب المتجر لتأكيد رسوم التوصيل. وبعد الطلب نتواصل معك لتأكيد موعد التوصيل."] },
         { title: "استلام نباتاتك", body: ["يرجى إبقاء هاتفك متاحًا يوم التوصيل وفحص النباتات عند وصولها. أخرجها من التغليف سريعًا وأبعدها عن الشمس المباشرة القوية حتى تستقر."] },
         { title: "تعديل الطلب أو إلغاؤه", body: ["لتعديل طلب أو إلغائه تواصل معنا في أسرع وقت مع رقم الطلب. يمكن تعديل الطلبات أو إلغاؤها قبل تجهيزها أو إرسالها، وبعد الإرسال يعتمد ذلك على مرحلة التوصيل."] },
         { title: "العناصر التالفة أو الخاطئة أو الناقصة", body: ["إذا وصل عنصر تالفًا أو مختلفًا عما طلبته أو كان ناقصًا، تواصل معنا سريعًا مع رقم الطلب وصورة. ووفقًا لقانون حماية المستهلك سنستبدله أو نرد قيمته أو نصلح المشكلة مجانًا، بما في ذلك أي استلام لازم."] },

@@ -5,6 +5,7 @@ import { createProductImageVariants, type ProductImageVariant } from "./product-
 
 export interface AdminSession { name: string }
 export interface AdminProduct {
+  assignedCategory?: string | null;
   id: string;
   slug: string;
   name: string;
@@ -191,7 +192,7 @@ export interface AdminOrder {
   refundRequiredAt?: string | null;
   subtotalQar: number;
   deliveryFeeQar: number;
-  /** Below the free-delivery threshold: the charge is still to be agreed with the customer. */
+  /** The delivery charge is still to be agreed with the customer. */
   deliveryChargePending?: boolean;
   deliveryFeeConfirmedAt?: string | null;
   sheetSyncedAt?: string | null;

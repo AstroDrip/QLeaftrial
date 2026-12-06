@@ -11,7 +11,6 @@ import { DeliveryLines } from "./DeliveryLines";
 import { LocationPicker, type ResolvedPlace } from "./LocationPicker";
 import { emptyLocation, isConfirmed, locationPayload, unconfirm, type DeliveryLocationState, type LocationDetails } from "./delivery-location";
 import { deliveryChargeToConfirm } from "../cart/delivery-rules";
-import { FreeDeliveryProgress } from "../cart/FreeDeliveryProgress";
 import { friendlyError } from "../../lib/friendly-error";
 
 const initialForm = {
@@ -98,6 +97,7 @@ export function CheckoutPage() {
   ) {
     const { name, value } = event.target;
     setForm((current) => ({ ...current, [name]: value }));
+    if (name === "address" || name === "area") setLocation(current => unconfirm(current));
   }
 
   function handlePaymentChange(event: ChangeEvent<HTMLInputElement>) {
@@ -204,7 +204,6 @@ export function CheckoutPage() {
 
       <p className="page-shell__lead">{content.checkout.guestNotice}</p>
 
-      <FreeDeliveryProgress subtotalQar={cartSubtotal(items)} />
 
       {error ? <p role="alert">{error}</p> : null}
       <form className="checkout-form" onSubmit={handleSubmit}>
@@ -249,8 +248,8 @@ export function CheckoutPage() {
             />
           </label>
 
-          <label>
-            <span>{content.checkout.addressLine1}</span>
+          <label className="checkout-form__full">
+            <span>{isArabic ? "عنوان التوصيل الكامل" : "Full delivery address"}</span>
             <input
               name="address"
               required
@@ -262,6 +261,8 @@ export function CheckoutPage() {
             />
           </label>
 
+          <details className="checkout-form__full checkout-address-details" open={!location.selection || !form.area}>
+            <summary>{isArabic ? "بلدية التوصيل" : "Delivery municipality"}</summary>
           <label>
             <span>{content.checkout.area}</span>
             <select
@@ -276,6 +277,7 @@ export function CheckoutPage() {
               ))}
             </select>
           </label>
+          </details>
 
           <div className="checkout-form__full" ref={locationSection}>
             <LocationPicker
@@ -336,12 +338,13 @@ export function CheckoutPage() {
                 <>
                   <p>{isArabic ? "حوّل عبر تطبيق مصرفك إلى المستلم الموضح أدناه. يتحقق المتجر من استلام المبلغ." : "Transfer using your banking app. The shop will verify that the funds arrived."}</p>
                   <p><strong>{cartSubtotal(items)} QAR</strong> · {recipient.name} · <bdi>{recipient.identifier}</bdi></p>
-                  <label>
-                    <span>{isArabic ? "مرجع التحويل (اختياري)" : "Transfer reference (optional)"}</span>
-                    <input name="transactionReference" value={form.transactionReference} onChange={handleChange} maxLength={120} />
-                  </label>
                 </>
               )}
+              <label>
+                <span>{isArabic ? "مرجع التحويل (اختياري)" : "Transfer reference (optional)"}</span>
+                <input name="transactionReference" value={form.transactionReference} onChange={handleChange} maxLength={120} />
+              </label>
+              <p className="checkout-payment-reference-note">{isArabic ? "المرجع للمعلومات فقط. يؤكد المتجر استلام المبلغ." : "A reference is information only. The shop must confirm receipt."}</p>
             </div>
           ) : null}
 

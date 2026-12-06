@@ -3,6 +3,7 @@ import type { CatalogueMedia, CatalogueProduct } from "./catalogue-types";
 import type { ProductDetail, ProductListParams, ProductListResponse, ProductMedia, ProductSummary } from "./product-types";
 import { searchProducts } from "./search";
 import { canonicalCategory } from "./shop-categories";
+import { compareCategorizedProducts, categoryDescendantSlugs } from "../../../../api/src/lib/category-hierarchy";
 import { inSize, placementValues } from "./product-size";
 
 // Answers a product-list query from the saved catalogue the same way the API would (same filters, search
@@ -38,8 +39,12 @@ export function catalogueProductToSummary(product: CatalogueProduct, language: S
     slug: product.slug,
     name: arabic && product.nameAr?.trim() ? product.nameAr : product.name,
     nameAr: product.nameAr,
-    category: arabic && product.categoryAr?.trim() ? product.categoryAr : product.category,
+    category: product.categorySortOrder === undefined ? "" : product.category,
+    categoryParent: product.categorySortOrder === undefined ? null : product.categoryParent,
+    categoryPriority: product.categoryPriority,
+    categorySortOrder: product.categorySortOrder,
     categoryAr: product.categoryAr,
+    spaces: product.spaces ?? [],
     light: arabic && product.lightAr?.trim() ? product.lightAr : product.light,
     lightAr: product.lightAr,
     priceQar: product.priceQar,
@@ -66,12 +71,13 @@ export function catalogueProductToSummary(product: CatalogueProduct, language: S
 function searchCatalogue(products: CatalogueProduct[], query: string | undefined): CatalogueProduct[] {
   if (!query?.trim()) return products;
   const byId = new Map(products.map((product) => [product.id, product]));
-  return searchProducts(products, query).flatMap((hit) => byId.get(hit.id) ?? []);
+  return searchProducts(products.map(product => product.categorySortOrder === undefined ? { ...product, category: "", categoryAr: null } : product), query).flatMap((hit) => byId.get(hit.id) ?? []);
 }
 
 export function filterCatalogue(products: CatalogueProduct[], params: ProductListParams): CatalogueProduct[] {
   return searchCatalogue(products, params.q).filter((product) => {
-    if (params.category && product.category !== canonicalCategory(params.category)) return false;
+    if (params.space && !product.spaces?.includes(params.space)) return false;
+    if (params.category && (product.categorySortOrder === undefined || !categoryDescendantSlugs(canonicalCategory(params.category)).includes(product.category))) return false;
     if (params.light && product.light !== params.light) return false;
     if (params.placement && !(product.placement && placementValues(params.placement).includes(product.placement))) return false;
     if (params.size && !(product.heightCm != null && inSize(product.heightCm, params.size))) return false;
@@ -91,12 +97,13 @@ export function sortCatalogue(products: CatalogueProduct[], sort: ProductListPar
     if (sort === "price-desc") return b.priceQar - a.priceQar || a.slug.localeCompare(b.slug);
     if (sort === "newest") return (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || a.slug.localeCompare(b.slug);
     if (sort === "featured") return Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || a.slug.localeCompare(b.slug);
-    return a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug);
+    if (sort === "name-asc") return a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug);
+    return compareCategorizedProducts(a, b);
   });
 }
 
 export function catalogueListResponse(products: CatalogueProduct[], params: ProductListParams): ProductListResponse {
-  const sort = params.sort ?? (params.q?.trim() ? "relevance" : "newest");
+  const sort = params.sort ?? (params.q?.trim() ? "relevance" : undefined);
   const sorted = sortCatalogue(filterCatalogue(products, params), sort);
   const totalItems = sorted.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));

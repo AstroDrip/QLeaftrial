@@ -32,7 +32,7 @@ type CatalogProduct = {
 // Imported from the client's previous WooCommerce store (sparkleplante.qa).
 // The old store had no stock counts or cost prices, so imports start with these
 // values and the shop sets real ones in admin.
-export const IMPORTED_STOCK = 10;
+export const IMPORTED_STOCK = 0;
 const IMPORTED_COST_PRICE = 0;
 
 // The development sample catalogue that this import replaces.
@@ -107,21 +107,13 @@ export async function applyCatalogUpdates(updates = readCatalogUpdates()): Promi
 }
 
 export async function importCatalog(catalog = readCatalog()): Promise<{ created: number; existing: number; removed: number; unpublished: number }> {
-  const catalogSlugs = new Set(catalog.map((product) => product.slug));
+
   let created = 0;
   for (const product of catalog) {
     const { media, altText, stock, ...fields } = product;
     const mediaRows = media.map((image, sortOrder) => ({ ...image, altText, sortOrder }));
-    const existing = await prisma.product.findUnique({ where: { slug: product.slug }, select: { id: true, sku: true } });
-    if (existing) {
-      // A sample product sharing a catalogue slug (different SKU) takes the client's data;
-      // already-imported products keep any edits made in admin.
-      if (SAMPLE_SLUGS.includes(product.slug) && existing.sku !== product.sku) {
-        await prisma.product.update({ where: { id: existing.id }, data: { ...fields, media: { deleteMany: {}, create: mediaRows } } });
-        created += 1;
-      }
-      continue;
-    }
+    const existing = await prisma.product.findFirst({ where: { OR: [{ slug: product.slug }, { sku: product.sku }] }, select: { id: true, sku: true } });
+    if (existing) continue;
     await prisma.product.create({
       data: {
         ...fields,
@@ -133,23 +125,9 @@ export async function importCatalog(catalog = readCatalog()): Promise<{ created:
     created += 1;
   }
 
-  let removed = 0;
-  let unpublished = 0;
-  const samples = await prisma.product.findMany({
-    where: { slug: { in: SAMPLE_SLUGS.filter((slug) => !catalogSlugs.has(slug)) } },
-    select: { id: true, _count: { select: { orderItems: true } } },
-  });
-  for (const sample of samples) {
-    // Ordered samples are kept (unpublished) so order history stays intact.
-    if (sample._count.orderItems > 0) {
-      await prisma.product.update({ where: { id: sample.id }, data: { published: false } });
-      unpublished += 1;
-    } else {
-      await prisma.product.delete({ where: { id: sample.id } });
-      removed += 1;
-    }
-  }
-
+  const removed = 0;
+  const unpublished = 0;
+  // Existing records, including development samples, are never changed by import.
   return { created, existing: catalog.length - created, removed, unpublished };
 }
 
@@ -158,8 +136,7 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   // Renames first, so a database that already holds the old drafts gets them renamed rather than duplicated.
-  applyCatalogUpdates()
-    .then(async (updates) => ({ updates, imported: await importCatalog() }))
+  importCatalog()
     .then((result) => console.log(`Catalogue import: ${JSON.stringify(result)}`))
     .catch((error: unknown) => {
       console.error(error);

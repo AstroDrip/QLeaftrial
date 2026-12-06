@@ -13,6 +13,10 @@ export interface CatalogueMedia {
 }
 
 export interface CatalogueProduct {
+  categoryParent?: string | null;
+  categoryPriority?: boolean;
+  categorySortOrder?: number;
+  spaces?: string[];
   id: string;
   slug: string;
   name: string;

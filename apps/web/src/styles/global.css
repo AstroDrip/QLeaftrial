@@ -445,12 +445,11 @@ body.has-floating-cart .main-content { padding-bottom: 150px; }
 @keyframes cart-sheet-out { to { opacity: 0; transform: translateX(var(--cart-slide)); } }
 
 /* ---------- Floating cart: the delivery line arrives first, then the cart button rises in under it ---------- */
-.floating-cart .free-delivery-wrap--compact { animation: floating-cart-line-in 260ms var(--ease-out) both; }
 .floating-cart__button { animation: floating-cart-in 280ms var(--ease-out) 220ms backwards; }
 @keyframes floating-cart-line-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes floating-cart-in { from { opacity: 0; transform: translateY(24px); } }
 @media (prefers-reduced-motion: reduce) {
-  .cart-page--sheet, .cart-page--sheet.is-leaving, .floating-cart .free-delivery-wrap--compact, .floating-cart__button { animation: none; }
+  .cart-page--sheet, .cart-page--sheet.is-leaving, .floating-cart__button { animation: none; }
 }
 
 /* ---------- Uppercase labels: navigation and section headings only (never product text or About Us) ----------
@@ -518,6 +517,7 @@ html[lang="ar"] .checkout-form__legal { line-height: 1.8; }
 }
 .checkout-payment-segment .checkout-payment-option {
   flex: 1;
+  min-width: 0;
   position: relative;
   margin: 0;
 }
@@ -552,7 +552,8 @@ html[lang="ar"] .checkout-payment-segment span { font-family: var(--arabic); }
   border-color: var(--moss-deep);
 }
 .checkout-payment-segment input:focus-visible + span {
-  outline: none;
+  outline: 2px solid var(--ink);
+  outline-offset: -4px;
   box-shadow: 0 0 0 3px rgba(63, 91, 67, .16);
   z-index: 2;
 }
@@ -560,3 +561,6 @@ html[lang="ar"] .checkout-payment-segment span { font-family: var(--arabic); }
   opacity: .55;
   cursor: not-allowed;
 }
+.category-child > a, .category-child > button { padding-inline-start: 1.75rem !important; }
+.category-parent > a, .category-parent > button { font-weight: 700; }
+.shop-menu__panel { max-height: min(70dvh, 38rem); overflow-y: auto; }

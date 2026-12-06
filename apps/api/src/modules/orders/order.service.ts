@@ -295,9 +295,8 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
         paymentMethod: input.paymentMethod,
         transactionReference: input.transactionReference,
         subtotalQar: priced,
-        // No delivery fee is priced online. At or above the free-delivery threshold delivery is free; below it the
-        // team confirms the charge with the customer, so the order is flagged and the fee stays unset (0) until an
-        // admin enters it. Decided here from the server's own subtotal, never from the request.
+        // The owner confirms delivery charges for every new order. Zero is an unset fee,
+        // not a free-delivery offer; the pending flag remains until an admin confirms it.
         deliveryFeeQar: 0,
         deliveryChargePending: deliveryChargeToConfirm(priced),
         // Saved in the same transaction as the order, so an order and its location are never separated.

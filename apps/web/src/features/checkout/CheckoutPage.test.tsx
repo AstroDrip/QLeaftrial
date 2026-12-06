@@ -56,7 +56,7 @@ describe("CheckoutPage", () => {
     renderCheckout();
 
     expect(await screen.findByRole("option", { name: "Al Khor" })).toBeInTheDocument();
-    expect(screen.getByTestId("delivery-charge-notice")).toHaveTextContent("For orders below QAR 150, our team will contact you to confirm the delivery charge.");
+    expect(screen.getByTestId("delivery-charge-notice")).toHaveTextContent("Our team will contact you to confirm the delivery charge.");
     const summary = screen.getByRole("heading", { name: "Order summary" }).parentElement!;
     expect(summary).toHaveTextContent("DeliveryTo be confirmed");
     expect(summary).toHaveTextContent("Total before delivery20 QAR");
@@ -69,10 +69,21 @@ describe("CheckoutPage", () => {
     await userEvent.click(await screen.findByRole("radio", { name: "Fawran" }));
     expect(screen.getByText(/wait for the shop to confirm the final amount/i)).toBeVisible();
     expect(screen.queryByText(/fixture-only/)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/transfer reference/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/transfer reference/i)).toBeInTheDocument();
   });
 
-  it("at 149 QAR still shows the notice; at exactly 150 QAR delivery is free and there is no notice", async () => {
+  it("clears an unsent Fawran reference when switching back to COD", async () => {
+    useCartStore.setState({ items: [plant(100)] });
+    renderCheckout(vi.fn(), { fawran: { name: "Fixture merchant", identifier: "fixture-only" } });
+    await userEvent.click(await screen.findByRole("radio", { name: "Fawran" }));
+    await userEvent.type(screen.getByLabelText(/transfer reference/i), "fixture-reference");
+    await userEvent.click(screen.getByRole("radio", { name: /cash on delivery/i }));
+    expect(screen.queryByLabelText(/transfer reference/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Fawran" }));
+    expect(screen.getByLabelText(/transfer reference/i)).toHaveValue("");
+  });
+
+  it("keeps delivery owner-confirmed at both 149 and 150 QAR", async () => {
     useCartStore.setState({ items: [plant(149)] });
     renderCheckout();
     expect(await screen.findByTestId("delivery-charge-notice")).toBeInTheDocument();
@@ -81,26 +92,27 @@ describe("CheckoutPage", () => {
     useCartStore.setState({ items: [plant(75, 2)] });
     renderCheckout();
     await screen.findByRole("option", { name: "Al Khor" });
-    expect(screen.queryByTestId("delivery-charge-notice")).not.toBeInTheDocument();
+    expect(screen.getByTestId("delivery-charge-notice")).toBeInTheDocument();
     const summary = screen.getByRole("heading", { name: "Order summary" }).parentElement!;
-    expect(summary).toHaveTextContent("DeliveryFree");
-    expect(summary).toHaveTextContent("Total150 QAR");
+    expect(summary).toHaveTextContent("DeliveryTo be confirmed");
+    expect(summary).toHaveTextContent("Total before delivery150 QAR");
   });
 
-  it("encourages a bigger basket for free delivery but still lets a small order through", async () => {
+  it("allows a small order without encouraging a delivery reward", async () => {
     useCartStore.setState({ items: [plant(20)] });
     renderCheckout();
 
-    expect(await screen.findByText("Add 130 QAR more to get free delivery")).toBeInTheDocument();
-    expect(screen.getByText("Free delivery on orders of 150 QAR or more")).toBeInTheDocument();
+    expect(await screen.findByTestId("delivery-charge-notice")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Place order" })).toBeEnabled();
   });
 
-  it("tells the customer when they have unlocked free delivery", async () => {
+  it("does not offer free delivery on larger orders", async () => {
     useCartStore.setState({ items: [plant(75, 2)] });
     renderCheckout();
 
-    expect(await screen.findByText("You\u2019ve unlocked free delivery!")).toBeInTheDocument();
+    expect(await screen.findByTestId("delivery-charge-notice")).toBeInTheDocument();
+    expect(screen.queryByText(/unlocked free delivery/i)).not.toBeInTheDocument();
   });
 
   it("places an order below the free-delivery amount without sending any delivery charge", async () => {

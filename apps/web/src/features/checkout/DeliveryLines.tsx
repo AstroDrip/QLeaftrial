@@ -1,26 +1,23 @@
 import { useSiteLanguage } from "../../app/providers";
-import { FREE_DELIVERY_THRESHOLD_QAR } from "../cart/delivery-rules";
 
-// The delivery line, the total and, below the free-delivery threshold, the notice that the QLeaves team will
-// confirm the delivery charge. Below the threshold no delivery price is shown or invented: the total is the
-// products only, labelled as such, until the team confirms the charge.
+// Delivery charges are confirmed by the owner, independently of order value.
 export function DeliveryLines({ subtotalQar, pending, placed = false }: { subtotalQar: number; pending: boolean; placed?: boolean }) {
   const { content, isArabic } = useSiteLanguage();
   const t = isArabic
     ? {
         delivery: "التوصيل",
         toConfirm: "سيتم تأكيدها",
-        free: "مجاني",
+        free: "تم التأكيد",
         totalBefore: "الإجمالي قبل التوصيل",
-        notice: `للطلبات التي تقل عن ${FREE_DELIVERY_THRESHOLD_QAR} ر.ق، سيتواصل معك فريقنا لتأكيد رسوم التوصيل.`,
+        notice: "نوصل إلى جميع أنحاء قطر. سيتواصل معك فريقنا لتأكيد رسوم التوصيل.",
         noticePlaced: "سيتواصل معك فريقنا لتأكيد رسوم التوصيل قبل التوصيل.",
       }
     : {
         delivery: "Delivery",
         toConfirm: "To be confirmed",
-        free: "Free",
+        free: "Confirmed",
         totalBefore: "Total before delivery",
-        notice: `For orders below QAR ${FREE_DELIVERY_THRESHOLD_QAR}, our team will contact you to confirm the delivery charge.`,
+        notice: "Delivery is available across Qatar. Our team will contact you to confirm the delivery charge.",
         noticePlaced: "Our team will contact you to confirm the delivery charge before delivery.",
       };
   return (

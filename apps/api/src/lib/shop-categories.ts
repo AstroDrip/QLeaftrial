@@ -5,7 +5,9 @@
 // `key` is the value stored on products and used in shop links (?category=...). It is kept as it is, so existing
 // products, links and bookmarks keep working; only the name customers see comes from `en` / `ar`.
 
+import { CATEGORY_TREE } from "./category-hierarchy.js";
 export type ShopCategoryDefinition = {
+  parent?: string | null;
   key: string;
   en: string;
   ar: string;
@@ -14,14 +16,12 @@ export type ShopCategoryDefinition = {
   image: string;
 };
 
-export const SHOP_CATEGORIES: readonly ShopCategoryDefinition[] = [
-  { key: "Indoor Plants", en: "Indoor Plants", ar: "نباتات داخلية", aliases: [], image: "/media/categories/indoor-plants" },
-  { key: "Table Top Plants", en: "Tabletop Plants", ar: "نباتات مكتبية", aliases: ["Table Tops", "Table Top"], image: "/media/categories/tabletop-plants" },
-  { key: "Gift Plants", en: "Gift Plants", ar: "نباتات للإهداء", aliases: ["Gift a Plant"], image: "/media/categories/gift-plants" },
-  { key: "Outdoor Plants", en: "Outdoor Plants", ar: "نباتات خارجية", aliases: [], image: "/media/categories/outdoor-plants" },
-  { key: "Pots", en: "Pots", ar: "أصص", aliases: ["Pots & Planters"], image: "/media/categories/pots" },
-  { key: "Garden Accessories", en: "Garden Accessories", ar: "مستلزمات الحديقة", aliases: [], image: "/media/categories/garden-accessories" },
-];
+const ARABIC: Record<string, string> = { indoor: "نباتات داخلية", "indoor-premium": "نباتات داخلية مميزة", "office-plants": "نباتات المكاتب", "gift-plants": "نباتات للإهداء", "hanging-plants-succulents": "نباتات معلقة وعصاريات", outdoor: "نباتات خارجية", "outdoor-flowering-plants": "نباتات خارجية مزهرة", "jasmine-varieties-climbers": "أصناف الياسمين والنباتات المتسلقة", trees: "أشجار", "fruits-herbs": "فواكه وأعشاب", "garden-materials": "مستلزمات الحديقة" };
+export const SHOP_CATEGORIES: readonly ShopCategoryDefinition[] = CATEGORY_TREE.map(category => ({
+  key: category.slug, en: category.name, ar: ARABIC[category.slug], parent: category.parentSlug,
+  aliases: category.slug === "indoor" ? ["Indoor Plants"] : category.slug === "outdoor" ? ["Outdoor Plants"] : category.slug === "garden-materials" ? ["Garden Accessories", "Pots", "Pots & Planters"] : [],
+  image: `/media/categories/${category.slug === "garden-materials" ? "garden-accessories" : (category.parentSlug ?? category.slug) === "outdoor" ? "outdoor-plants" : category.slug === "gift-plants" ? "gift-plants" : "indoor-plants"}`,
+}));
 
 const fold = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
 const byName = new Map<string, ShopCategoryDefinition>();
@@ -50,8 +50,8 @@ export function compareCategories(a: string, b: string): number {
 /** The name customers see. Unlisted categories fall back to the product's own Arabic name, then the stored value. */
 export function categoryName(value: string, language: "en" | "ar", storedArabic?: string | null): string {
   const found = findShopCategory(value);
-  if (language === "ar") return found?.ar ?? (storedArabic?.trim() || value);
-  return found?.en ?? value;
+  if (language === "ar") return found?.ar ?? "جميع النباتات";
+  return found?.en ?? "All plants";
 }
 
 /**
@@ -61,7 +61,9 @@ export function categoryName(value: string, language: "en" | "ar", storedArabic?
 export function orderedCategoryCounts(counts: Record<string, number>): Array<{ category: string; count: number }> {
   const merged = new Map<string, number>();
   for (const [category, count] of Object.entries(counts)) {
-    const key = canonicalCategory(category);
+    const known = findShopCategory(category);
+    if (!known) continue;
+    const key = known.key;
     merged.set(key, (merged.get(key) ?? 0) + count);
   }
   for (const category of SHOP_CATEGORIES) if (!merged.has(category.key)) merged.set(category.key, 0);

@@ -243,7 +243,10 @@ describe("Google Sheets in the API", () => {
 
   async function placeOrder() {
     const product = await seededProduct("house-plant");
-    return request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }));
+    const created = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }));
+    // These Sheets fixtures start with an owner-confirmed charge; order value no longer waives it.
+    await prisma.order.update({ where: { id: created.body.id }, data: { deliveryChargePending: false, deliveryFeeConfirmedAt: new Date() } });
+    return created;
   }
 
   it("syncs a completed paid order once and preserves it if payment reversal is refused", async () => {

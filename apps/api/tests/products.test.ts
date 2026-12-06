@@ -96,7 +96,7 @@ describe("product catalogue", () => {
     expect(response.body).toEqual(expect.objectContaining({
       nameAr: "نبات منزلي",
       descriptionAr: expect.any(String),
-      categoryAr: "نباتات داخلية",
+      categoryAr: "نباتات داخلية مميزة",
       lightAr: "إضاءة ساطعة غير مباشرة",
     }));
   });
@@ -187,7 +187,7 @@ describe("product catalogue", () => {
     expect(response.status).toBe(200);
     expect(response.body.categories).toContain("Outdoor");
     expect(response.body.lights).toContain("Full sun");
-    expect(response.body.categoryLabels.Indoor).toBe("نباتات داخلية");
+    expect(response.body.categoryLabels.indoor).toBe("نباتات داخلية");
     expect(response.body.lightLabels["Bright indirect"]).toBe("إضاءة ساطعة غير مباشرة");
   });
 
@@ -198,7 +198,7 @@ describe("product catalogue", () => {
       expect.objectContaining({
         slug: "house-plant",
         name: "نبات منزلي",
-        category: "نباتات داخلية",
+        category: "indoor-premium",
         light: "إضاءة ساطعة غير مباشرة",
       }),
     );

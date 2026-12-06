@@ -2,11 +2,14 @@ import { PLACEMENT_FILTERS, SIZE_FILTERS, inSize, placementValues, sizeRange } f
 import { prisma } from "../../lib/prisma.js";
 import type { ProductDetail, ProductQuery, ProductSummary } from "./product.schemas.js";
 import { searchPublishedProducts } from "./product-search-index.js";
-import { canonicalCategory, categoryName, compareCategories } from "../../lib/shop-categories.js";
+import { canonicalCategory, categoryName, compareCategories, SHOP_CATEGORIES } from "../../lib/shop-categories.js";
 
+import { categorySelection, publicCategoryFields, compareCategorizedProducts, categoryDescendantSlugs, type CategoryRelation } from "../../lib/category-hierarchy.js";
 const PAGE_SIZE = 24;
 
 const publicProductSelection = {
+  categories: categorySelection,
+  spaces: { select: { space: true } },
   id: true,
   slug: true,
   name: true,
@@ -46,6 +49,8 @@ const publicProductSelection = {
 } as const;
 
 type PublicProductRecord = {
+  categories?: CategoryRelation[];
+  spaces?: Array<{ space: string }>;
   id: string;
   slug: string;
   name: string;
@@ -89,6 +94,8 @@ type PublicProductRecord = {
 };
 
 type PublicProductWhere = {
+  categories?: { some: { category: { slug: { in: string[] } } } };
+  spaces?: { some: { space: string } };
   published: boolean;
   category?: string;
   light?: string;
@@ -152,8 +159,8 @@ function toSummary(
     slug: product.slug,
     name: isArabic && product.nameAr?.trim() ? product.nameAr : product.name,
     nameAr: product.nameAr,
-    category: isArabic && product.categoryAr?.trim() ? product.categoryAr : product.category,
-    categoryAr: product.categoryAr,
+    ...publicCategoryFields(product.categories),
+    spaces: product.spaces?.map(entry => entry.space) ?? [],
     light: isArabic && product.lightAr?.trim() ? product.lightAr : product.light,
     lightAr: product.lightAr,
     priceQar: product.priceQar,
@@ -206,7 +213,8 @@ export async function listProducts(query: ProductQuery): Promise<{
   const where: PublicProductWhere = {
     published: true,
     // Older names and the display name ("Tabletop Plants") lead to the stored category.
-    ...(query.category ? { category: canonicalCategory(query.category) } : {}),
+    ...(query.space ? { spaces: { some: { space: query.space } } } : {}),
+    ...(query.category ? { categories: { some: { category: { slug: { in: categoryDescendantSlugs(canonicalCategory(query.category)) } } } } } : {}),
     ...(query.light ? { light: query.light } : {}),
     ...(query.placement ? { placement: { in: placementValues(query.placement) } } : {}),
     ...(query.size ? { heightCm: sizeRange(query.size) } : {}),
@@ -225,7 +233,16 @@ export async function listProducts(query: ProductQuery): Promise<{
     where.id = { in: hits.map((hit) => hit.id) };
   }
   // With a search, results come best match first unless the customer chose another order.
-  const sort = query.sort ?? (hits ? "relevance" : "newest");
+  const sort = query.sort ?? (hits ? "relevance" : "owner");
+
+  if (sort === "owner") {
+    const links = await prisma.product.findMany({ where, select: { id: true, categories: categorySelection } });
+    const ordered = links.map(row => ({ id: row.id, ...publicCategoryFields(row.categories) })).sort(compareCategorizedProducts);
+    const pageIds = ordered.slice((query.page - 1) * PAGE_SIZE, query.page * PAGE_SIZE).map(row => row.id);
+    const records = pageIds.length ? await productRepository.findMany({ where: { published: true, id: { in: pageIds } }, select: publicProductSelection, orderBy: [{ slug: "asc" }], skip: 0, take: PAGE_SIZE }) : [];
+    const byId = new Map(records.map(row => [row.id, row]));
+    return { items: pageIds.flatMap(id => byId.get(id) ?? []).map(row => toSummary(row, query.lang)), page: query.page, pageSize: PAGE_SIZE, totalItems: ordered.length, totalPages: Math.ceil(ordered.length / PAGE_SIZE) };
+  }
 
   if (hits && sort === "relevance") {
     const allowed = new Set((await productIdRepository.findMany({ where, select: { id: true } })).map((row) => row.id));
@@ -276,6 +293,7 @@ export async function listProducts(query: ProductQuery): Promise<{
 }
 
 export async function listProductFilters(language: ProductQuery["lang"] = "en"): Promise<{
+  totalProducts: number;
   categories: string[];
   lights: string[];
   categoryLabels: Record<string, string>;
@@ -284,20 +302,22 @@ export async function listProductFilters(language: ProductQuery["lang"] = "en"):
   placements: string[];
   sizes: string[];
 }> {
-  const products = await productFilterRepository.findMany({
+  const records = await prisma.product.findMany({
     where: { published: true },
-    select: { category: true, categoryAr: true, light: true, lightAr: true, placement: true, heightCm: true },
+    select: { categories: categorySelection, light: true, lightAr: true, placement: true, heightCm: true },
   });
+  const products = records.map(row => ({ ...row, ...publicCategoryFields(row.categories) }));
   const label = (value: string, arabic: string | null) => language === "ar" && arabic?.trim() ? arabic : value;
   const categoryCounts: Record<string, number> = {};
-  for (const product of products) categoryCounts[product.category] = (categoryCounts[product.category] ?? 0) + 1;
+  for (const product of products) for (const key of [product.category, product.categoryParent].filter(Boolean) as string[]) categoryCounts[key] = (categoryCounts[key] ?? 0) + 1;
 
   return {
     // In the shop's own order (lib/shop-categories.ts), named as customers see them.
-    categories: [...new Set(products.map((product) => product.category))].sort(compareCategories).map((category) => categoryName(category, language, products.find((product) => product.category === category)?.categoryAr)),
+    categories: SHOP_CATEGORIES.map(category => language === "ar" ? category.ar : category.en),
+    totalProducts: products.length,
     lights: [...new Set(products.flatMap((product) => product.light ? [label(product.light, product.lightAr)] : []))].sort(),
     // Arabic names, keyed by stored category (the storefront maps English names itself).
-    categoryLabels: Object.fromEntries([...new Set(products.map((product) => product.category))].map((category) => [category, categoryName(category, "ar", products.find((product) => product.category === category)?.categoryAr)])),
+    categoryLabels: Object.fromEntries(SHOP_CATEGORIES.map(category => [category.key, category.ar])),
     lightLabels: Object.fromEntries(products.flatMap((product) => product.light && product.lightAr ? [[product.light, product.lightAr]] : [])),
     categoryCounts,
     // Only choices that would find something: "indoor" and "outdoor" (a plant for both counts for each).

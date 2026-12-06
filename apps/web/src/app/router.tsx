@@ -26,6 +26,10 @@ const TermsPage = lazy(() => loadLegal().then((module) => ({ default: module.Ter
 const ShippingReturnsPage = lazy(() => loadLegal().then((module) => ({ default: module.ShippingReturnsPage })));
 const PublicInvoicePage = lazy(() => import("../features/invoice/PublicInvoicePage").then((module) => ({ default: module.PublicInvoicePage })));
 const AboutPage = lazy(() => loadLegal().then((module) => ({ default: module.AboutPage })));
+const ServicesPage = lazy(() => import("../features/legal/ServicesPage").then((module) => ({ default: module.ServicesPage })));
+const BlogPage = lazy(() => import("../features/blog/BlogPages").then((module) => ({ default: module.BlogPage })));
+const BlogArticlePage = lazy(() => import("../features/blog/BlogPages").then((module) => ({ default: module.BlogArticlePage })));
+const AdminBlogPage = lazy(() => import("../features/admin/AdminBlogPage").then((module) => ({ default: module.AdminBlogPage })));
 
 function LoadingPage() {
   const { content } = useSiteLanguage();
@@ -60,6 +64,9 @@ export const router = createBrowserRouter([
       { path: "terms", element: deferred(<TermsPage />) },
       { path: "shipping-returns", element: deferred(<ShippingReturnsPage />) },
       { path: "about", element: deferred(<AboutPage />) },
+      { path: "services", element: deferred(<ServicesPage />) },
+      { path: "blog", element: deferred(<BlogPage />) },
+      { path: "blog/:slug", element: deferred(<BlogArticlePage />) },
       { path: "*", element: <NotFoundPage /> },
     ],
   },
@@ -73,6 +80,7 @@ export const router = createBrowserRouter([
       { path: "products", element: deferred(<AdminProductsPage />) },
       { path: "orders", element: deferred(<AdminOrdersPage />) },
       { path: "reviews", element: deferred(<AdminReviewsPage />) },
+      { path: "blog", element: deferred(<AdminBlogPage />) },
       { path: "sales", element: deferred(<AdminSalesPage />) },
       { path: "invoices", element: deferred(<AdminInvoicesPage />) },
       { path: "invoices/:orderId", element: deferred(<AdminInvoicePage />) },

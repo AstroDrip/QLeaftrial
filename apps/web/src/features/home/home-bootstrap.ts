@@ -17,7 +17,10 @@ export function readHomeBootstrap(): HomeBootstrap | null {
     const text = document.getElementById(HOME_BOOTSTRAP_ELEMENT_ID)?.textContent;
     if (text) {
       const parsed: unknown = JSON.parse(text);
-      if (isHomeBootstrap(parsed)) cached = parsed;
+      if (isHomeBootstrap(parsed)) cached = { ...parsed,
+        categoryCounts: parsed.products.every(product => product.categorySortOrder === undefined) ? {} : parsed.categoryCounts,
+        products: parsed.products.map(product => product.categorySortOrder === undefined ? { ...product, category: "", categoryAr: null, categoryParent: null } : product),
+      };
     }
   } catch {
     // Damaged data is ignored; the live catalogue takes over.

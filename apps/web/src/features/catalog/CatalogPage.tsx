@@ -13,9 +13,11 @@ import { ProductCard } from "./ProductCard";
 import { Seo } from "../../components/Seo";
 import "./catalog.css";
 import { friendlyError } from "../../lib/friendly-error";
-import { canonicalCategory, categoryName, orderedCategoryCounts } from "./shop-categories";
+import { SHOP_SPACES } from "../../../../api/src/lib/shop-spaces";
+import { canonicalCategory, categoryName, orderedCategoryCounts, findShopCategory } from "./shop-categories";
 
 const SORT_OPTIONS = [
+  { value: "owner", label: "sortOwner" },
   { value: "relevance", label: "sortRelevance" },
   { value: "newest", label: "sortNewest" },
   { value: "featured", label: "sortFeatured" },
@@ -71,7 +73,7 @@ export function CatalogPage() {
   const requestedSort = searchParams.get("sort");
   const searching = Boolean(searchParams.get("q")?.trim());
   // Searching: best match first unless another order is chosen. Browsing: newest first.
-  const defaultSort: ProductListParams["sort"] = searching ? "relevance" : "newest";
+  const defaultSort: ProductListParams["sort"] = searching ? "relevance" : "owner";
   const sort: ProductListParams["sort"] =
     SORT_OPTIONS.some((option) => option.value === requestedSort) && (orderingEnabled || !requestedSort?.startsWith("price")) && (searching || requestedSort !== "relevance")
       ? requestedSort as ProductListParams["sort"]
@@ -87,6 +89,7 @@ export function CatalogPage() {
   const page = Number(searchParams.get("page") ?? 1) || 1;
 
   const params: ProductListParams = {
+    space: searchParams.get("space") || undefined,
     q: searchParams.get("q") ?? undefined,
     category,
     light,
@@ -151,7 +154,7 @@ export function CatalogPage() {
   const waitingTooLong = useSlowPlaceholder(isPlaceholderData && Boolean(saved));
   const showingSaved = (isError || waitingTooLong) && Boolean(saved);
   const shown = isError && saved ? saved : result;
-  const totalCount = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const totalCount = filters?.totalProducts ?? catalogue.data?.products.length ?? Object.entries(counts).filter(([key]) => !findShopCategory(key)?.parent).reduce((sum, [, count]) => sum + count, 0);
   const label = (value: string, labels?: Record<string, string>) => categoryName(value, isArabic ? "ar" : "en", labels?.[value]);
   const totalPages = shown?.totalPages ?? 0;
 
@@ -177,6 +180,7 @@ export function CatalogPage() {
   }
 
   const activeFilters = [
+    params.space ? { key: "space", text: SHOP_SPACES.find(space => space.key === params.space)?.[isArabic ? "ar" : "en"] ?? params.space } : null,
     params.q ? { key: "q", text: `“${params.q}”` } : null,
     params.light ? { key: "light", text: label(params.light, filters?.lightLabels) } : null,
     placement ? { key: "placement", text: sizeCopy.placements[placement] } : null,
@@ -212,7 +216,7 @@ export function CatalogPage() {
             </button>
           </li>
           {categories.map((value) => (
-            <li key={value}>
+            <li key={value} className={findShopCategory(value)?.parent ? "category-child" : "category-parent"}>
               <button type="button" aria-pressed={category === value} disabled={filtersPending && !catalogue.data} onClick={() => { update({ category: value }); setCategoriesOpen(false); }}>
                 <span>{label(value, categoryLabels)}</span>
                 {counts[value] ? <span className="catalog__count">{counts[value]}</span> : null}
@@ -236,12 +240,13 @@ export function CatalogPage() {
         </header>
 
         <div className="catalog__toolbar" data-testid="catalog-filters">
+          <label><span>{isArabic ? "تسوق حسب المساحة" : "Shop by Space"}</span><select value={params.space ?? ""} onChange={event => update({ space: event.target.value || undefined })}><option value="">{isArabic ? "كل المساحات" : "All spaces"}</option>{SHOP_SPACES.map(space => <option key={space.key} value={space.key}>{isArabic ? space.ar : space.en}</option>)}</select></label>
           {filtersPending || filters?.lights.length ? (
             <label>
               <span>{t.filterLight}</span>
               <select value={params.light ?? ""} onChange={(event) => update({ light: event.target.value || undefined })} data-testid="light-filter" disabled={filtersPending}>
                 <option value="">{t.filterAllLights}</option>
-                {filters?.lights.map((light) => <option key={light} value={light}>{label(light, filters.lightLabels)}</option>)}
+                {filters?.lights.map((light) => <option key={light} value={light}>{isArabic ? filters.lightLabels?.[light] || light : light}</option>)}
               </select>
             </label>
           ) : null}

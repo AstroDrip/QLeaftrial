@@ -15,6 +15,10 @@ export interface ProductMedia {
 }
 
 export interface ProductSummary {
+  categoryParent?: string | null;
+  categoryPriority?: boolean;
+  categorySortOrder?: number;
+  spaces?: string[];
   id: string;
   slug: string;
   name: string;
@@ -66,6 +70,7 @@ export interface ProductListResponse {
 }
 
 export interface ProductListParams {
+  space?: string;
   q?: string;
   category?: string;
   light?: string;
@@ -76,6 +81,6 @@ export interface ProductListParams {
   inStock?: "1";
   featured?: "1";
   page?: number;
-  sort?: "relevance" | "name-asc" | "price-asc" | "price-desc" | "newest" | "featured";
+  sort?: "owner" | "relevance" | "name-asc" | "price-asc" | "price-desc" | "newest" | "featured";
   lang?: "en" | "ar";
 }

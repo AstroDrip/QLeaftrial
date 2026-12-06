@@ -55,7 +55,7 @@ describe("SiteHeader menu", () => {
     expect(screen.getByRole("button", { name: "Close menu" })).toHaveAttribute("aria-expanded", "true");
     const menu = screen.getByRole("navigation", { name: "Menu" });
     expect(within(menu).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-      ["Home", "/"], ["Shop", "/shop"], ["About us", "/about"],
+      ["Home", "/"], ["Shop", "/shop"], ["Blog", "/blog"], ["Services", "/services"], ["About us", "/about"],
     ]);
     expect(within(menu).getByRole("link", { name: "Home" })).toHaveClass("active");
   });

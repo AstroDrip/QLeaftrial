@@ -17,7 +17,7 @@
     "prisma:check:production": "node scripts/check-production-schema.mjs",
     "prisma:baseline:production": "node scripts/prisma.mjs migrate resolve --applied 0_init --schema prisma/postgresql/schema.prisma",
     "prisma:validate:production": "node scripts/prisma.mjs validate --schema prisma/postgresql/schema.prisma",
-    "prisma:seed": "node --experimental-strip-types prisma/seed.ts",
+    "prisma:seed": "tsx prisma/seed.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
     "catalog:import": "node --experimental-strip-types prisma/import-catalog.ts",

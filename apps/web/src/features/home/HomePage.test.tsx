@@ -67,7 +67,7 @@ describe("HomePage", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: /for the love of art and plants/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /shop plants/i })).toHaveAttribute("href", "/shop");
-    expect(await screen.findByRole("link", { name: /^indoor plants$/i })).toHaveAttribute("href", "/shop?category=Indoor%20Plants");
+    expect(await screen.findByRole("link", { name: /^indoor$/i })).toHaveAttribute("href", "/shop?category=indoor");
     expect(await screen.findByText("215 QAR")).toBeInTheDocument();
     expect(productApi.list).toHaveBeenCalledWith(expect.objectContaining({ sort: "newest" }));
   });
@@ -94,7 +94,7 @@ describe("HomePage", () => {
   // A first-time visitor: nothing saved in the browser, and every request still in flight (or never answering).
   describe("with the bootstrap that ships inside the page", () => {
     const product = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
-      id, slug: id, name, nameAr: `${name} عربي`, category: "Indoor Plants", categoryAr: "نباتات داخلية", light: null, lightAr: null,
+      id, slug: id, name, nameAr: `${name} عربي`, category: "indoor-premium", categoryParent: "indoor", categorySortOrder: 10000, categoryAr: "نباتات داخلية", light: null, lightAr: null,
       priceQar: 120, compareAtPriceQar: null, featured: false, careLevel: null, stock: 3, inStock: true, createdAt: "2026-11-10T00:00:00.000Z",
       image: { url: `/media/${id}.webp`, altText: name, width: 640, height: 800, purpose: "catalogue", sortOrder: 0 },
       description: "", descriptionAr: null, media: [], ...extra,
@@ -110,7 +110,7 @@ describe("HomePage", () => {
     const bootstrap = {
       version: "2026-11-14T20:21:03.609Z", generatedAt: "2026-11-14T20:22:00.000Z", productCount: 40,
       categoryCounts: { "Indoor Plants": 30, "Outdoor Plants": 6, "Pots": 4 }, categoryLabelsAr: { "Indoor Plants": "نباتات داخلية" },
-      products: [product("zz-plant", "ZZ Plant", { featured: true }), product("peace-lily", "Peace Lily"), product("potting-soil", "Potting Soil", { category: "Garden Accessories", categoryAr: null })],
+      products: [product("zz-plant", "ZZ Plant", { featured: true }), product("peace-lily", "Peace Lily"), product("potting-soil", "Potting Soil", { category: "garden-materials", categoryParent: null, categoryAr: null })],
     };
     const never = () => new Promise<never>(() => undefined);
 
@@ -123,8 +123,8 @@ describe("HomePage", () => {
       // No waiting: these are on screen in the very first render.
       expect(screen.getByRole("heading", { name: "ZZ Plant" })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Peace Lily" })).toBeInTheDocument();
-      expect(screen.getAllByText("Indoor Plants").length).toBeGreaterThan(0);
-      expect(screen.getAllByText("Pots").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Indoor").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Garden Materials").length).toBeGreaterThan(0);
       // Garden accessories stay out of New Arrivals here too.
       expect(screen.queryByRole("heading", { name: "Potting Soil" })).not.toBeInTheDocument();
       expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();

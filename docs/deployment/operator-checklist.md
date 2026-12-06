@@ -95,7 +95,7 @@ Remove-Item Env:DATABASE_URL, Env:DIRECT_URL, Env:QLEAVES_DATABASE_PROVIDER
 
 ## 5. Before pushing the delivery-charge and sheet-status release (November 2026)
 
-Orders now record whether their delivery charge is still to be confirmed (orders below 150 QAR), and whether
+Orders now record whether their delivery charge is still to be confirmed (all new orders), and whether
 their row reached the Google Sheet. That needs migration `4_delivery_confirmation_sheet_sync` on the Mumbai
 database **before** the code goes live. It only adds columns (with defaults or empty), so no order changes.
 Run the same commands as section 4; `deploy` should apply `4_delivery_confirmation_sheet_sync`.
@@ -120,7 +120,20 @@ deployments never write to the real sheet):
    (a retry updates that row, never adds a second). An order whose row failed shows "This order is not in the
    Google Sheet yet" with a **Retry** button. Never put the JSON key in chat, email or Git.
 
-## 7. Before pushing the delivery map (November 2026)
+## Release 1: pending owner-approved rollout
+
+Do not execute a production migration or deployment without explicit owner approval. Local verification is not evidence of current production counts. Keep the existing Vercel preview settings.
+
+1. Take and verify a restorable production backup. Read current migration status and compare Product/ProductMedia/Inventory records with the supplied corrected plan. Expected export baseline: 124 products, 280 media, 90 zero prices and seven unpublished drafts. Stop on drift; never replace records to force these totals.
+2. Review additive PostgreSQL migrations `9g_release1_content_discovery` and `9h_category_hierarchy`. Apply through the existing Prisma migration command only after approval. The complete test history contains 18 migrations. Never use schema push against production.
+3. Configure `SUPABASE_BLOG_IMAGE_BUCKET` as a private bucket with existing server-only Supabase credentials. Draft image access remains authenticated; verify published versus unpublished access before rollout.
+4. With DATABASE_URL supplied securely in the environment, run `npx tsx apps/api/scripts/reconcile-categories.ts --postgresql` for read-only reconciliation. After a clean preflight and explicit approval, the write command adds `--apply --approved-production-category-write`. It writes category data only, transactionally, and rejects conflicting assignments.
+5. Verify unchanged Product, ProductMedia and Inventory records, 124 unique links with no orphans, preserved zero prices/publication states, CSV owner ordering and eleven review flags. Keep legacy category fields. Reconcile newly added production records explicitly if the baseline has changed.
+6. Regenerate the catalogue/home bootstrap from the approved database, then deploy only with approval. Verify category navigation, unpublished visibility, blog privacy and checkout. Preserve backup and reports for rollback; do not drop populated relation tables as an improvised rollback.
+
+See `docs/audits/CATEGORY_RECONCILIATION_PLAN_2026-12-06.md` for the exact hierarchy, corrected CSV hash and remaining owner-data gaps. No rollout commands above have been run against production in this task.
+
+## 7. Before pushing the delivery map (November 2026; historical)
 
 Orders can now carry a confirmed delivery location. That needs migration `5_order_delivery_location` on the
 Mumbai database **before** the code goes live (it adds one new table and one yes/no column; no existing data

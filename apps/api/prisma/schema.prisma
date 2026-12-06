@@ -64,6 +64,8 @@ model Session {
 }
 
 model Product {
+  categories  ProductCategory[]
+  spaces      ProductSpace[]
   id          String         @id @default(cuid())
   slug        String         @unique
   sku         String         @unique
@@ -121,6 +123,71 @@ model Product {
   @@index([published, featured])
 }
 
+model Category {
+  id        String @id @default(cuid())
+  slug      String @unique
+  name      String
+  nameAr    String?
+  parentId  String?
+  parent    Category? @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children  Category[] @relation("CategoryTree")
+  sortOrder Int @default(0)
+  isActive  Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  products  ProductCategory[]
+  @@index([parentId, sortOrder])
+}
+
+model ProductCategory {
+  productId     String @unique
+  categoryId    String
+  ownerPriority Boolean @default(false)
+  sortOrder     Int @default(0)
+  reviewRequired Boolean @default(false)
+  reviewNote    String?
+  product       Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category      Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  @@id([productId, categoryId])
+  @@index([categoryId, ownerPriority, sortOrder])
+}
+
+model ProductSpace {
+  productId String
+  space     String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  @@id([productId, space])
+  @@index([space])
+}
+
+model BlogArticle {
+  id          String @id @default(cuid())
+  slug        String @unique
+  title       String
+  excerpt     String
+  author      String
+  topic       String
+  language    String @default("en")
+  content     String
+  coverId     String?
+  published   Boolean @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  images      BlogImage[]
+  @@index([published, publishedAt])
+}
+
+model BlogImage {
+  id        String @id @default(cuid())
+  articleId String
+  article   BlogArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  source    String
+  mimeType  String
+  alt       String
+  @@index([articleId])
+}
+
 model ProductMedia {
   id        String   @id @default(cuid())
   productId String
@@ -176,7 +243,7 @@ model Order {
   status          OrderStatus   @default(PENDING)
   subtotalQar     Int
   deliveryFeeQar  Int           @default(0)
-  // Below the free-delivery threshold the team confirms the delivery charge with the customer. True until an
+  // For each new order the team confirms the delivery charge with the customer. True until an
   // admin enters it (deliveryFeeQar, possibly 0); deliveryFeeConfirmedAt records when.
   deliveryChargePending  Boolean   @default(false)
   deliveryFeeConfirmedAt DateTime?

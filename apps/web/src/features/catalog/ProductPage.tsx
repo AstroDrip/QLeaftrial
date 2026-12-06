@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useSiteLanguage, useStoreSettings } from "../../app/providers";
 import { productApi } from "./product-api";
 import { localizeProduct } from "./localize-product";
+import { categoryName } from "./shop-categories";
 import { AddToCartButton } from "../cart/AddToCartButton";
 import { ProductCard } from "./ProductCard";
 import { whatsappLink } from "../../content/contact";
@@ -116,8 +117,9 @@ export function ProductPage() {
       />
       <nav className="product-detail__crumbs" aria-label={isArabic ? "مسار التنقل" : "Breadcrumb"}>
         <Link to="/shop">{content.nav.shop}</Link>
+        {product.categoryParent ? <><span aria-hidden="true">/</span><Link to={`/shop?category=${encodeURIComponent(product.categoryParent)}`}>{categoryName(product.categoryParent, isArabic ? "ar" : "en")}</Link></> : null}
         <span aria-hidden="true">/</span>
-        <Link to={`/shop?category=${encodeURIComponent(product.category)}`}>{localized.category}</Link>
+        <Link to={product.category ? `/shop?category=${encodeURIComponent(product.category)}` : "/shop"}>{localized.category}</Link>
       </nav>
       {showingSaved ? (
         <div className="product-detail__saved" role="status" data-testid="product-saved">
