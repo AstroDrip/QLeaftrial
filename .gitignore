@@ -22,3 +22,11 @@ apps/web/public/catalogue/
 # Disposable root compiler output and one-off patch script (not source patterns).
 /.tsc-output.txt
 /.tmp_admin_patch.js
+
+# Protected local recovery inputs; never publish raw database exports/backups.
+/qleaves-production-restore/
+/qleaves-products-report.json
+/qleaves-recovery-audit.csv
+/recovered-products.csv
+/recovery-media-inventory.json
+/qleaves-pre-migration-*.json.gz
