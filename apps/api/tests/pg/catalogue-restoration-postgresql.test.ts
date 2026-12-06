@@ -1,0 +1,63 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import pg from "pg";
+import { PG_TEST_URL } from "./global-setup";
+import { buildExecutionSql } from "../../../../scripts/qleaves-recovery/recovery-sql.mjs";
+
+const sql = readFileSync(new URL("../../../../scripts/qleaves-recovery/qleaves-production-restore.sql", import.meta.url), "utf8");
+const manifest = JSON.parse(readFileSync(new URL("../../../../scripts/qleaves-recovery/restore-manifest.json", import.meta.url), "utf8"));
+const db = new pg.Client({ connectionString: PG_TEST_URL });
+// Prisma's timestamp-without-time-zone columns store UTC; pg otherwise interprets them
+// in the Windows process timezone and changes the instant during JSON comparison.
+pg.types.setTypeParser(1114, value => new Date(value.replace(' ', 'T') + 'Z'));
+const quote = (s: string) => '"' + s.replaceAll('"', '""') + '"';
+const stable = (value: unknown): unknown => value instanceof Date ? value.toISOString() : Array.isArray(value) ? value.map(stable) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([k,v]) => [k,stable(v)])) : value;
+const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(stable(value))).digest("hex");
+
+describe("catalogue recovery transaction", () => {
+  beforeAll(async () => {
+    const target = new URL(PG_TEST_URL);
+    if (target.hostname !== "127.0.0.1" || target.pathname !== "/qleaves_test") throw new Error("Disposable test database required");
+    await db.connect();
+    await db.query('TRUNCATE public."Product" CASCADE');
+    await db.query('DELETE FROM public."Category"');
+    for (const c of [...manifest.categories].sort((a, b) => Number(Boolean(a.parentId)) - Number(Boolean(b.parentId)))) {
+      await db.query('INSERT INTO public."Category" (id,slug,name,"parentId","updatedAt") VALUES ($1,$2,$3,$4,now())', [c.id,c.slug,c.name,c.parentId]);
+    }
+  });
+  afterAll(() => db.end());
+
+  it("aborts on a conflicting category before inserting any product", async () => {
+    await db.query('UPDATE public."Category" SET name=$1 WHERE slug=$2', ['Incorrect root', 'indoor']);
+    await expect(db.query(sql)).rejects.toThrow(/Category mismatch/);
+    await db.query('ROLLBACK');
+    expect(Number((await db.query('SELECT count(*) FROM public."Product"')).rows[0].count)).toBe(0);
+    await db.query('UPDATE public."Category" SET name=$1 WHERE slug=$2', ['Indoor Plants', 'indoor']);
+  });
+
+  it("restores all expected fields, media, zero inventory and private owner drafts atomically", async () => {
+    expect(createHash('sha256').update(sql).digest('hex')).toBe(manifest.sqlSha256);
+    expect(sql).not.toMatch(/\b(?:DELETE\s+FROM|TRUNCATE|DROP\s+(?:TABLE|TYPE)|ALTER\s+TABLE)\b/i);
+    const protectedTables: Record<string, {fingerprint:string}> = {};
+    for (const table of ['Category','AdminUser','Order','StoreSettings','_prisma_migrations']) {
+      protectedTables[table] = { fingerprint: (await db.query(`SELECT md5(coalesce(string_agg(t::text,'|' ORDER BY t::text),'')) AS hash FROM public.${quote(table)} t`)).rows[0].hash };
+    }
+    await db.query(buildExecutionSql(sql, protectedTables));
+    for (const [table, expected] of Object.entries(manifest.fingerprints) as [string, {columns:string[];sha256:string}][]) {
+      const order = table === 'Inventory' || table === 'ProductCategory' ? 'productId' : 'id';
+      const rows = (await db.query(`SELECT ${expected.columns.map(quote).join(',')} FROM public.${quote(table)} ORDER BY ${quote(order)} COLLATE "C"`)).rows;
+      expect(rows).toHaveLength(manifest.counts[table]);
+      expect(digest(rows), table).toBe(expected.sha256);
+    }
+    expect(Number((await db.query('SELECT count(*) FROM public."Product" WHERE NOT published AND "needsReview" AND "priceQar"=0 AND "costPrice"=0')).rows[0].count)).toBe(69);
+    expect(Number((await db.query('SELECT count(*) FROM public."ProductCategory" WHERE "ownerPriority"')).rows[0].count)).toBe(92);
+  });
+
+  it("refuses a repeated import and leaves the restored catalogue intact", async () => {
+    await expect(db.query(sql)).rejects.toThrow(/not empty/);
+    await db.query('ROLLBACK');
+    expect(Number((await db.query('SELECT count(*) FROM public."Product"')).rows[0].count)).toBe(manifest.counts.Product);
+    expect(Number((await db.query('SELECT count(*) FROM public."ProductMedia"')).rows[0].count)).toBe(278);
+  });
+});

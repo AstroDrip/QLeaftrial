@@ -1,0 +1,874 @@
+{
+  "sourceSha256": "4a3ea32216b68058126c406f7e7ddddd36c17b15890e32c04131d3a1d0f83062",
+  "sqlSha256": "3863fa004c58c84449aaa67462c4469ae2f6595862a673bd327b0400998414ef",
+  "counts": {
+    "Product": 192,
+    "ProductMedia": 278,
+    "Inventory": 192,
+    "ProductCategory": 192
+  },
+  "fingerprints": {
+    "Product": {
+      "columns": [
+        "id",
+        "slug",
+        "sku",
+        "name",
+        "nameAr",
+        "description",
+        "descriptionAr",
+        "category",
+        "categoryAr",
+        "light",
+        "lightAr",
+        "priceQar",
+        "compareAtPriceQar",
+        "costPrice",
+        "published",
+        "featured",
+        "scientificName",
+        "watering",
+        "wateringAr",
+        "careLevel",
+        "placement",
+        "needsReview",
+        "reviewNote",
+        "createdAt",
+        "updatedAt",
+        "searchAliases"
+      ],
+      "sha256": "b6d2c2af19e6cf4813dabfdf1a1aefd0fa95c7d464f564d5f5b1d24b3ffb5328"
+    },
+    "ProductMedia": {
+      "columns": [
+        "id",
+        "productId",
+        "url",
+        "altText",
+        "sortOrder",
+        "createdAt",
+        "updatedAt",
+        "height",
+        "purpose",
+        "width"
+      ],
+      "sha256": "aa69997c977bc92109642082b89d81af05d4ee79bd0fb4e1bebf293a4eb7cc8b"
+    },
+    "Inventory": {
+      "columns": [
+        "productId",
+        "quantity",
+        "createdAt",
+        "updatedAt"
+      ],
+      "sha256": "c75f987a298335b68522f9fbc32c517c69f51440795c7ae4bfb2670f7f7eb073"
+    },
+    "ProductCategory": {
+      "columns": [
+        "productId",
+        "categoryId",
+        "ownerPriority",
+        "sortOrder",
+        "reviewRequired",
+        "reviewNote"
+      ],
+      "sha256": "dfaa47b363bbd999e0df6ba8bea368708842b5d62e0a816be8577f2a220cc646"
+    }
+  },
+  "categories": [
+    {
+      "id": "cat_indoor_plants",
+      "slug": "indoor",
+      "name": "Indoor Plants",
+      "parentId": null
+    },
+    {
+      "id": "cat_outdoor_plants",
+      "slug": "outdoor",
+      "name": "Outdoor Plants",
+      "parentId": null
+    },
+    {
+      "id": "cat_garden_tools_materials",
+      "slug": "garden-materials",
+      "name": "Garden Tools and Materials",
+      "parentId": null
+    },
+    {
+      "id": "cat_indoor_premium",
+      "slug": "indoor-premium",
+      "name": "Indoor Premium",
+      "parentId": "cat_indoor_plants"
+    },
+    {
+      "id": "cat_office_plants",
+      "slug": "office-plants",
+      "name": "Office Plants",
+      "parentId": "cat_indoor_plants"
+    },
+    {
+      "id": "cat_gift_plants",
+      "slug": "gift-plants",
+      "name": "Gift Plants",
+      "parentId": "cat_indoor_plants"
+    },
+    {
+      "id": "cat_hanging_plants_succulents",
+      "slug": "hanging-plants-succulents",
+      "name": "Hanging Plants and Succulents",
+      "parentId": "cat_indoor_plants"
+    },
+    {
+      "id": "cat_outdoor_flowering",
+      "slug": "outdoor-flowering-plants",
+      "name": "Outdoor Flowering Plants",
+      "parentId": "cat_outdoor_plants"
+    },
+    {
+      "id": "cat_jasmine_climbers",
+      "slug": "jasmine-varieties-climbers",
+      "name": "Jasmine Varieties and Climbers",
+      "parentId": "cat_outdoor_plants"
+    },
+    {
+      "id": "cat_trees",
+      "slug": "trees",
+      "name": "Trees",
+      "parentId": "cat_outdoor_plants"
+    },
+    {
+      "id": "cat_fruits_herbs",
+      "slug": "fruits-herbs",
+      "name": "Fruits and Herbs",
+      "parentId": "cat_outdoor_plants"
+    }
+  ],
+  "ownerResults": {
+    "reused": 20,
+    "uncertain draft": 11,
+    "missing draft": 58
+  },
+  "unassignedRecoveredSkus": [],
+  "originalInventoryQuantities": {
+    "6": 1,
+    "9": 4,
+    "10": 114,
+    "8": 1,
+    "7": 2,
+    "0": 1
+  },
+  "reconciliation": [
+    {
+      "owner": "Monstera",
+      "category": "indoor-premium",
+      "productId": "cmvraszke0003w34o22bf6scr",
+      "sku": "SP-11345",
+      "result": "reused",
+      "evidence": "Source explicitly identifies Monstera deliciosa; size retained in description/alias"
+    },
+    {
+      "owner": "Bird of Paradise",
+      "category": "indoor-premium",
+      "productId": "cmvraszkj0006w34o2vwvmt3f",
+      "sku": "SP-11303",
+      "result": "reused",
+      "evidence": "Source name and description identify Bird of Paradise"
+    },
+    {
+      "owner": "Dieffenbachia",
+      "category": "indoor-premium",
+      "productId": "cmwdchqru005hw3tobnp0bu7p",
+      "sku": "QL-058",
+      "result": "reused",
+      "evidence": "Unqualified standard record; bushy/upright/pale-leaf variants preserved separately"
+    },
+    {
+      "owner": "Epipremnum",
+      "category": "indoor-premium",
+      "productId": "owner_aa5d4a516e725d5e35d7",
+      "sku": "OWNER-AA5D4A516E725D5E35D7",
+      "result": "uncertain draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: SP-11547"
+    },
+    {
+      "owner": "Ficus bonsai S shape",
+      "category": "indoor-premium",
+      "productId": "owner_23669d8de17e3271101b",
+      "sku": "OWNER-23669D8DE17E3271101B",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "Pachira Money Tree",
+      "category": "indoor-premium",
+      "productId": "cmwdchqfc000ew3to3oyisfzo",
+      "sku": "QL-001",
+      "result": "reused",
+      "evidence": "Source scientificName Pachira aquatica; braided form retained in alias/description"
+    },
+    {
+      "owner": "Yucca 3 stem",
+      "category": "indoor-premium",
+      "productId": "owner_e7ef57de8dca3ffc5c21",
+      "sku": "OWNER-E7EF57DE8DCA3FFC5C21",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "Kentia Palm",
+      "category": "indoor-premium",
+      "productId": "owner_4f453decc4763ebcb652",
+      "sku": "OWNER-4F453DECC4763EBCB652",
+      "result": "uncertain draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: SP-11349"
+    },
+    {
+      "owner": "ZZ Bushy Big Pot",
+      "category": "indoor-premium",
+      "productId": "owner_1fa2ea5e3face2e53a88",
+      "sku": "OWNER-1FA2EA5E3FACE2E53A88",
+      "result": "uncertain draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: SP-11371, SP-11516"
+    },
+    {
+      "owner": "Spathyllum",
+      "category": "indoor-premium",
+      "productId": "cmvraszl5000fw34oingaaucj",
+      "sku": "SP-11333",
+      "result": "reused",
+      "evidence": "Owner explicitly permits Peace Lily match; size retained in alias/description"
+    },
+    {
+      "owner": "Areca palm",
+      "category": "office-plants",
+      "productId": "cmvraszk50000w34o59x0c8zo",
+      "sku": "SP-11278",
+      "result": "reused",
+      "evidence": "Source name and description identify Areca Palm"
+    },
+    {
+      "owner": "fiddle fig",
+      "category": "office-plants",
+      "productId": "owner_501e2dd255c994619574",
+      "sku": "OWNER-501E2DD255C994619574",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "dracaena lemon lime",
+      "category": "office-plants",
+      "productId": "cmwdchquv006uw3tof38vlbo3",
+      "sku": "QL-071",
+      "result": "reused",
+      "evidence": "Unqualified Lemon Lime record; cane variants kept separately"
+    },
+    {
+      "owner": "Dracaena massangena",
+      "category": "office-plants",
+      "productId": "cmwdchqt80063w3tojujjasqe",
+      "sku": "QL-064",
+      "result": "reused",
+      "evidence": "Source scientificName Dracaena fragrans 'Massangeana'; on-canes variant separate"
+    },
+    {
+      "owner": "ficus Benjamina",
+      "category": "office-plants",
+      "productId": "owner_a2be4ec384017cea1619",
+      "sku": "OWNER-A2BE4EC384017CEA1619",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "ficus Benjamina twilight",
+      "category": "office-plants",
+      "productId": "owner_dd74a73fa734e58ab9c5",
+      "sku": "OWNER-DD74A73FA734E58AB9C5",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "big kentia palm",
+      "category": "office-plants",
+      "productId": "owner_306b880f5565079019a8",
+      "sku": "OWNER-306B880F5565079019A8",
+      "result": "uncertain draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: SP-11349"
+    },
+    {
+      "owner": "aglonima creta",
+      "category": "gift-plants",
+      "productId": "owner_25bf70f53218efeec917",
+      "sku": "OWNER-25BF70F53218EFEEC917",
+      "result": "uncertain draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: QL-005, QL-015"
+    },
+    {
+      "owner": "aglonima red",
+      "category": "gift-plants",
+      "productId": "cmvraszmi0013w34ozktdxytt",
+      "sku": "SP-11512",
+      "result": "reused",
+      "evidence": "Explicit Aglaonema Red record; Siam Aurora/Pink not substituted"
+    },
+    {
+      "owner": "Anthurium red",
+      "category": "gift-plants",
+      "productId": "cmvraszne001fw34o4po2t4xe",
+      "sku": "SP-11564",
+      "result": "reused",
+      "evidence": "Explicit red Anthurium; pink record separate"
+    },
+    {
+      "owner": "Calathea Freddy",
+      "category": "gift-plants",
+      "productId": "cmwdchqkg002nw3toa0vw5tp0",
+      "sku": "QL-026",
+      "result": "reused",
+      "evidence": "Source Freddie, scientificName Goeppertia concinna 'Freddie'; owner spelling retained"
+    },
+    {
+      "owner": "calathea makoyana",
+      "category": "gift-plants",
+      "productId": "cmvrasznk001iw34o831tbwj7",
+      "sku": "SP-11569",
+      "result": "reused",
+      "evidence": "Explicit Calathea Makoyana record"
+    },
+    {
+      "owner": "Calathea Orbifolia",
+      "category": "gift-plants",
+      "productId": "cmwdchqm50038w3todure5m9y",
+      "sku": "QL-033",
+      "result": "reused",
+      "evidence": "Source scientificName Goeppertia orbifolia"
+    },
+    {
+      "owner": "chamodra palm",
+      "category": "gift-plants",
+      "productId": "owner_052efc34b36d1da03466",
+      "sku": "OWNER-052EFC34B36D1DA03466",
+      "result": "uncertain draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: SP-11484, QL-043"
+    },
+    {
+      "owner": "marantha",
+      "category": "gift-plants",
+      "productId": "owner_3672350651915bab3496",
+      "sku": "OWNER-3672350651915BAB3496",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "monstera adansoni",
+      "category": "gift-plants",
+      "productId": "cmvraszlz000uw34ofnt4r9kt",
+      "sku": "SP-11518",
+      "result": "reused",
+      "evidence": "Explicit Monstera Adansonii record; owner spelling retained"
+    },
+    {
+      "owner": "poinsettia",
+      "category": "gift-plants",
+      "productId": "owner_0b040d5b36c63f0228b4",
+      "sku": "OWNER-0B040D5B36C63F0228B4",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "pothos",
+      "category": "hanging-plants-succulents",
+      "productId": "owner_1063aa19c81ccd227ec0",
+      "sku": "OWNER-1063AA19C81CCD227EC0",
+      "result": "uncertain draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: SP-11547"
+    },
+    {
+      "owner": "nephrocephis hanging",
+      "category": "hanging-plants-succulents",
+      "productId": "owner_014818e1ad9f9c391c1b",
+      "sku": "OWNER-014818E1AD9F9C391C1B",
+      "result": "uncertain draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: SP-11522"
+    },
+    {
+      "owner": "lipstick plant",
+      "category": "hanging-plants-succulents",
+      "productId": "owner_f214395d7f62e4656cc5",
+      "sku": "OWNER-F214395D7F62E4656CC5",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "Scindapus hanging",
+      "category": "hanging-plants-succulents",
+      "productId": "owner_3a29cd94ba2937e0f973",
+      "sku": "OWNER-3A29CD94BA2937E0F973",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "Traescantia",
+      "category": "hanging-plants-succulents",
+      "productId": "owner_9e89588e5a7700cd21fa",
+      "sku": "OWNER-9E89588E5A7700CD21FA",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "cactus",
+      "category": "hanging-plants-succulents",
+      "productId": "owner_c49a52913da41eb2a15e",
+      "sku": "OWNER-C49A52913DA41EB2A15E",
+      "result": "uncertain draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: SP-11874, QL-050"
+    },
+    {
+      "owner": "crassula",
+      "category": "hanging-plants-succulents",
+      "productId": "cmwdchqpg004uw3toulwoc35u",
+      "sku": "QL-051",
+      "result": "reused",
+      "evidence": "Unqualified Jade Plant with Crassula ovata; Gollum cultivar separate"
+    },
+    {
+      "owner": "howaritha",
+      "category": "hanging-plants-succulents",
+      "productId": "owner_06857bf5a944a9c4aeec",
+      "sku": "OWNER-06857BF5A944A9C4AEEC",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "bamboo sticks",
+      "category": "hanging-plants-succulents",
+      "productId": "owner_5b5d2b3c5039cb09b108",
+      "sku": "OWNER-5B5D2B3C5039CB09B108",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "croton plant",
+      "category": "hanging-plants-succulents",
+      "productId": "cmwdchqod004cw3toyaz0dqug",
+      "sku": "QL-045",
+      "result": "reused",
+      "evidence": "Source Codiaeum variegatum, narrow-red-leaf form in alias/description; Petra/Mammy names preserved"
+    },
+    {
+      "owner": "Bougainvillea",
+      "category": "outdoor-flowering-plants",
+      "productId": "cmvrasznx001ow34ozn6fnlh8",
+      "sku": "SP-11637",
+      "result": "reused",
+      "evidence": "Existing pink Bougainvillea; pink identity remains in description/alias; all colour/size SKUs retained"
+    },
+    {
+      "owner": "Adenium",
+      "category": "outdoor-flowering-plants",
+      "productId": "cmvraszo3001rw34ops5vv91z",
+      "sku": "SP-11645",
+      "result": "reused",
+      "evidence": "Explicit Adenium record"
+    },
+    {
+      "owner": "Allamanda",
+      "category": "outdoor-flowering-plants",
+      "productId": "cmvraszoi001ww34oh172xhdm",
+      "sku": "SP-11647",
+      "result": "reused",
+      "evidence": "Source Alamanda description identifies golden trumpet plant; owner spelling retained"
+    },
+    {
+      "owner": "Jatropha",
+      "category": "outdoor-flowering-plants",
+      "productId": "owner_cc7e86df5f7658c3e89b",
+      "sku": "OWNER-CC7E86DF5F7658C3E89B",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "Begonia radicans",
+      "category": "outdoor-flowering-plants",
+      "productId": "owner_5b066707e710d590aaf2",
+      "sku": "OWNER-5B066707E710D590AAF2",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "blue bell",
+      "category": "outdoor-flowering-plants",
+      "productId": "owner_71a8f8add25d48d40b96",
+      "sku": "OWNER-71A8F8ADD25D48D40B96",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "big Bougainvillea",
+      "category": "outdoor-flowering-plants",
+      "productId": "owner_d6664182133da292e70c",
+      "sku": "OWNER-D6664182133DA292E70C",
+      "result": "uncertain draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: HB-DRAFT-7"
+    },
+    {
+      "owner": "cassia alata",
+      "category": "outdoor-flowering-plants",
+      "productId": "owner_a9ced8fbffc643ec3fcd",
+      "sku": "OWNER-A9CED8FBFFC643EC3FCD",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "cassia fistula",
+      "category": "outdoor-flowering-plants",
+      "productId": "owner_de60d95a6b0b7225587b",
+      "sku": "OWNER-DE60D95A6B0B7225587B",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "millingtonia hortensis",
+      "category": "outdoor-flowering-plants",
+      "productId": "owner_8669485c5b5466c8ed7f",
+      "sku": "OWNER-8669485C5B5466C8ED7F",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "Murayya jasmine",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_86508e062a3edbec5174",
+      "sku": "OWNER-86508E062A3EDBEC5174",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "jasmine grandiflora",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_d1c6d66cd9a7619c618d",
+      "sku": "OWNER-D1C6D66CD9A7619C618D",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "jasmine sambac",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_fa80904860bbca852314",
+      "sku": "OWNER-FA80904860BBCA852314",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "jasmine mogra",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_eed53f492396a5ee5de1",
+      "sku": "OWNER-EED53F492396A5EE5DE1",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "jasmine nithidum",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_412f34b5a6227d5a6728",
+      "sku": "OWNER-412F34B5A6227D5A6728",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "Quiscalis India (Rangoon creeper)",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_5f4fa906564befa8dc76",
+      "sku": "OWNER-5F4FA906564BEFA8DC76",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "night blooming jasmine",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_3e982af7fdf4047a12ef",
+      "sku": "OWNER-3E982AF7FDF4047A12EF",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "brufelsia",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_a8471aea0b3cf72bf6f7",
+      "sku": "OWNER-A8471AEA0B3CF72BF6F7",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "roses",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_c90a4d8bb807941a9cd0",
+      "sku": "OWNER-C90A4D8BB807941A9CD0",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "gardeniya",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_07638eb27997e2c37adb",
+      "sku": "OWNER-07638EB27997E2C37ADB",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "Mandevilla",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_f40d12d9f8c753dc714c",
+      "sku": "OWNER-F40D12D9F8C753DC714C",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "coral vine",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_88dd5937537573de38ec",
+      "sku": "OWNER-88DD5937537573DE38EC",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "Duranta",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_92940e7c05d6778272c3",
+      "sku": "OWNER-92940E7C05D6778272C3",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "ipomea",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_449d9448e990c1ee85d3",
+      "sku": "OWNER-449D9448E990C1EE85D3",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "jacqomontia",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_b9d47e42bed15a03b961",
+      "sku": "OWNER-B9D47E42BED15A03B961",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "cassia",
+      "category": "jasmine-varieties-climbers",
+      "productId": "owner_583495991b1cb7003b87",
+      "sku": "OWNER-583495991B1CB7003B87",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "big olive tree",
+      "category": "trees",
+      "productId": "owner_e702a92026ace8a244ac",
+      "sku": "OWNER-E702A92026ACE8A244AC",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "kinar sidra tree",
+      "category": "trees",
+      "productId": "owner_493d8408b2076e77ba15",
+      "sku": "OWNER-493D8408B2076E77BA15",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "albizia lebbeck",
+      "category": "trees",
+      "productId": "owner_be8796055749acd7f2fa",
+      "sku": "OWNER-BE8796055749ACD7F2FA",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "neem tree",
+      "category": "trees",
+      "productId": "owner_1f32dc0dc439bed34cd9",
+      "sku": "OWNER-1F32DC0DC439BED34CD9",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "ravenata madagascariensis",
+      "category": "trees",
+      "productId": "owner_0f984f47c49c57230f0e",
+      "sku": "OWNER-0F984F47C49C57230F0E",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "bucida",
+      "category": "trees",
+      "productId": "owner_32f841f489b2e502b396",
+      "sku": "OWNER-32F841F489B2E502B396",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "sesbania grandiflora",
+      "category": "trees",
+      "productId": "owner_8f6345f556264eee7d8a",
+      "sku": "OWNER-8F6345F556264EEE7D8A",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "Tecomaria capensis yellow",
+      "category": "trees",
+      "productId": "owner_bd4432003ab97a745431",
+      "sku": "OWNER-BD4432003AB97A745431",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "pennijetum setaceum",
+      "category": "trees",
+      "productId": "owner_5287dbd9bba892c66ff1",
+      "sku": "OWNER-5287DBD9BBA892C66FF1",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "ehretta ball",
+      "category": "trees",
+      "productId": "owner_076039e20604c684a753",
+      "sku": "OWNER-076039E20604C684A753",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "ehretta cone shape",
+      "category": "trees",
+      "productId": "owner_41e817d8024d88cc12ea",
+      "sku": "OWNER-41E817D8024D88CC12EA",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "hibiscus",
+      "category": "trees",
+      "productId": "owner_9d49cf3fde30b347d962",
+      "sku": "OWNER-9D49CF3FDE30B347D962",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "leucophyllum frutescens",
+      "category": "trees",
+      "productId": "owner_9935946a1545d88dc4f9",
+      "sku": "OWNER-9935946A1545D88DC4F9",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "Alovera",
+      "category": "fruits-herbs",
+      "productId": "cmvrasynq000cw34ono58j4sm",
+      "sku": "SP-11643",
+      "result": "reused",
+      "evidence": "Explicit Aloe Vera record; owner spelling retained"
+    },
+    {
+      "owner": "basil",
+      "category": "fruits-herbs",
+      "productId": "owner_8769cea7d3516228b737",
+      "sku": "OWNER-8769CEA7D3516228B737",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "mint",
+      "category": "fruits-herbs",
+      "productId": "owner_354132681d4f01d90aa8",
+      "sku": "OWNER-354132681D4F01D90AA8",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "holy tulsi",
+      "category": "fruits-herbs",
+      "productId": "owner_b5a53c3cce9221dc1767",
+      "sku": "OWNER-B5A53C3CCE9221DC1767",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "morigha",
+      "category": "fruits-herbs",
+      "productId": "owner_bd48ed60f82ac928ae5f",
+      "sku": "OWNER-BD48ED60F82AC928AE5F",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "banana plant",
+      "category": "fruits-herbs",
+      "productId": "owner_e8768542e8c57c91168f",
+      "sku": "OWNER-E8768542E8C57C91168F",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "citrus kumquat",
+      "category": "fruits-herbs",
+      "productId": "owner_cd844ac5c7ae1bc55c77",
+      "sku": "OWNER-CD844AC5C7AE1BC55C77",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "mulberry red",
+      "category": "fruits-herbs",
+      "productId": "owner_e563035519aaf6669a66",
+      "sku": "OWNER-E563035519AAF6669A66",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "sapota",
+      "category": "fruits-herbs",
+      "productId": "owner_47366cf087c60de48746",
+      "sku": "OWNER-47366CF087C60DE48746",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "punica grantum",
+      "category": "fruits-herbs",
+      "productId": "owner_82855d08c7583348e266",
+      "sku": "OWNER-82855D08C7583348E266",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "grapevine",
+      "category": "fruits-herbs",
+      "productId": "owner_c42bc244d1de6c173e77",
+      "sku": "OWNER-C42BC244D1DE6C173E77",
+      "result": "uncertain draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: QL-044"
+    },
+    {
+      "owner": "passion fruit",
+      "category": "fruits-herbs",
+      "productId": "owner_028fb6b3f5a9e454f873",
+      "sku": "OWNER-028FB6B3F5A9E454F873",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    },
+    {
+      "owner": "mango tree",
+      "category": "fruits-herbs",
+      "productId": "owner_3d6f5b1bbf9daabfc3a3",
+      "sku": "OWNER-3D6F5B1BBF9DAABFC3A3",
+      "result": "missing draft",
+      "evidence": "Owner draft: identity/content/price/availability/photos require confirmation. Candidates: no reliable recovered match"
+    }
+  ]
+}

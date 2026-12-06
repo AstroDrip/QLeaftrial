@@ -1,0 +1,536 @@
+[
+  {
+    "name": "Monstera",
+    "category": "indoor-premium",
+    "sortOrder": 1,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Bird of Paradise",
+    "category": "indoor-premium",
+    "sortOrder": 2,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Dieffenbachia",
+    "category": "indoor-premium",
+    "sortOrder": 3,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Epipremnum",
+    "category": "indoor-premium",
+    "sortOrder": 4,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Ficus bonsai S shape",
+    "category": "indoor-premium",
+    "sortOrder": 5,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Pachira Money Tree",
+    "category": "indoor-premium",
+    "sortOrder": 6,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Yucca 3 stem",
+    "category": "indoor-premium",
+    "sortOrder": 7,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Kentia Palm",
+    "category": "indoor-premium",
+    "sortOrder": 8,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "ZZ Bushy Big Pot",
+    "category": "indoor-premium",
+    "sortOrder": 9,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Spathyllum",
+    "category": "indoor-premium",
+    "sortOrder": 10,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Areca palm",
+    "category": "office-plants",
+    "sortOrder": 1,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "fiddle fig",
+    "category": "office-plants",
+    "sortOrder": 2,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "dracaena lemon lime",
+    "category": "office-plants",
+    "sortOrder": 3,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Dracaena massangena",
+    "category": "office-plants",
+    "sortOrder": 4,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "ficus Benjamina",
+    "category": "office-plants",
+    "sortOrder": 5,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "ficus Benjamina twilight",
+    "category": "office-plants",
+    "sortOrder": 6,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "big kentia palm",
+    "category": "office-plants",
+    "sortOrder": 7,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "aglonima creta",
+    "category": "gift-plants",
+    "sortOrder": 1,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "aglonima red",
+    "category": "gift-plants",
+    "sortOrder": 2,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Anthurium red",
+    "category": "gift-plants",
+    "sortOrder": 3,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Calathea Freddy",
+    "category": "gift-plants",
+    "sortOrder": 4,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "calathea makoyana",
+    "category": "gift-plants",
+    "sortOrder": 5,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Calathea Orbifolia",
+    "category": "gift-plants",
+    "sortOrder": 6,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "chamodra palm",
+    "category": "gift-plants",
+    "sortOrder": 7,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "marantha",
+    "category": "gift-plants",
+    "sortOrder": 8,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "monstera adansoni",
+    "category": "gift-plants",
+    "sortOrder": 9,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "poinsettia",
+    "category": "gift-plants",
+    "sortOrder": 10,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "pothos",
+    "category": "hanging-plants-succulents",
+    "sortOrder": 1,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "nephrocephis hanging",
+    "category": "hanging-plants-succulents",
+    "sortOrder": 2,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "lipstick plant",
+    "category": "hanging-plants-succulents",
+    "sortOrder": 3,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Scindapus hanging",
+    "category": "hanging-plants-succulents",
+    "sortOrder": 4,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Traescantia",
+    "category": "hanging-plants-succulents",
+    "sortOrder": 5,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "cactus",
+    "category": "hanging-plants-succulents",
+    "sortOrder": 6,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "crassula",
+    "category": "hanging-plants-succulents",
+    "sortOrder": 7,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "howaritha",
+    "category": "hanging-plants-succulents",
+    "sortOrder": 8,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "bamboo sticks",
+    "category": "hanging-plants-succulents",
+    "sortOrder": 9,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "croton plant",
+    "category": "hanging-plants-succulents",
+    "sortOrder": 10,
+    "root": "Indoor Plants"
+  },
+  {
+    "name": "Bougainvillea",
+    "category": "outdoor-flowering-plants",
+    "sortOrder": 1,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "Adenium",
+    "category": "outdoor-flowering-plants",
+    "sortOrder": 2,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "Allamanda",
+    "category": "outdoor-flowering-plants",
+    "sortOrder": 3,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "Jatropha",
+    "category": "outdoor-flowering-plants",
+    "sortOrder": 4,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "Begonia radicans",
+    "category": "outdoor-flowering-plants",
+    "sortOrder": 5,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "blue bell",
+    "category": "outdoor-flowering-plants",
+    "sortOrder": 6,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "big Bougainvillea",
+    "category": "outdoor-flowering-plants",
+    "sortOrder": 7,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "cassia alata",
+    "category": "outdoor-flowering-plants",
+    "sortOrder": 8,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "cassia fistula",
+    "category": "outdoor-flowering-plants",
+    "sortOrder": 9,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "millingtonia hortensis",
+    "category": "outdoor-flowering-plants",
+    "sortOrder": 10,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "Murayya jasmine",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 1,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "jasmine grandiflora",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 2,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "jasmine sambac",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 3,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "jasmine mogra",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 4,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "jasmine nithidum",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 5,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "Quiscalis India (Rangoon creeper)",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 6,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "night blooming jasmine",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 7,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "brufelsia",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 8,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "roses",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 9,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "gardeniya",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 10,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "Mandevilla",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 11,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "coral vine",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 12,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "Duranta",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 13,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "ipomea",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 14,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "jacqomontia",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 15,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "cassia",
+    "category": "jasmine-varieties-climbers",
+    "sortOrder": 16,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "big olive tree",
+    "category": "trees",
+    "sortOrder": 1,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "kinar sidra tree",
+    "category": "trees",
+    "sortOrder": 2,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "albizia lebbeck",
+    "category": "trees",
+    "sortOrder": 3,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "neem tree",
+    "category": "trees",
+    "sortOrder": 4,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "ravenata madagascariensis",
+    "category": "trees",
+    "sortOrder": 5,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "bucida",
+    "category": "trees",
+    "sortOrder": 6,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "sesbania grandiflora",
+    "category": "trees",
+    "sortOrder": 7,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "Tecomaria capensis yellow",
+    "category": "trees",
+    "sortOrder": 8,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "pennijetum setaceum",
+    "category": "trees",
+    "sortOrder": 9,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "ehretta ball",
+    "category": "trees",
+    "sortOrder": 10,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "ehretta cone shape",
+    "category": "trees",
+    "sortOrder": 11,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "hibiscus",
+    "category": "trees",
+    "sortOrder": 12,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "leucophyllum frutescens",
+    "category": "trees",
+    "sortOrder": 13,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "Alovera",
+    "category": "fruits-herbs",
+    "sortOrder": 1,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "basil",
+    "category": "fruits-herbs",
+    "sortOrder": 2,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "mint",
+    "category": "fruits-herbs",
+    "sortOrder": 3,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "holy tulsi",
+    "category": "fruits-herbs",
+    "sortOrder": 4,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "morigha",
+    "category": "fruits-herbs",
+    "sortOrder": 5,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "banana plant",
+    "category": "fruits-herbs",
+    "sortOrder": 6,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "citrus kumquat",
+    "category": "fruits-herbs",
+    "sortOrder": 7,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "mulberry red",
+    "category": "fruits-herbs",
+    "sortOrder": 8,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "sapota",
+    "category": "fruits-herbs",
+    "sortOrder": 9,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "punica grantum",
+    "category": "fruits-herbs",
+    "sortOrder": 10,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "grapevine",
+    "category": "fruits-herbs",
+    "sortOrder": 11,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "passion fruit",
+    "category": "fruits-herbs",
+    "sortOrder": 12,
+    "root": "Outdoor Plants"
+  },
+  {
+    "name": "mango tree",
+    "category": "fruits-herbs",
+    "sortOrder": 13,
+    "root": "Outdoor Plants"
+  }
+]
