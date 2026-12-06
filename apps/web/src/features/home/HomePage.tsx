@@ -155,6 +155,8 @@ export function HomePage() {
             viewAll={t.viewAll}
             previousLabel={t.categoriesPrevious}
             nextLabel={t.categoriesNext}
+            pauseLabel={isArabic ? "إيقاف عرض الفئات مؤقتاً" : "Pause category slideshow"}
+            resumeLabel={isArabic ? "استئناف عرض الفئات" : "Resume category slideshow"}
             onIntent={() => prefetchRoute("/shop")}
           />
         </section>

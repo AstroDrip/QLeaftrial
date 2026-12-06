@@ -25,7 +25,9 @@ await call('Page.addScriptToEvaluateOnNewDocument', { source: `if(location.origi
 await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
 await mkdir('test-results/release1', { recursive: true });
 const results = [];
-for (const width of [390, 768, 1440]) {
+const widths = process.env.RELEASE1_QA_WIDTHS?.split(',').map(Number) ?? [390, 768, 1440];
+if (widths.some(width => !Number.isInteger(width) || width < 280 || width > 2560)) throw new Error('Invalid QA viewport width');
+for (const width of widths) {
   await call('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 844 : 1000, deviceScaleFactor: 1, mobile: width === 390 });
   for (const route of routes) {
     await call('Page.navigate', { url: base + route });
@@ -42,6 +44,7 @@ for (const width of [390, 768, 1440]) {
     const name = `${width}${language === 'ar' ? '-ar' : ''}-${route.replace(/[^a-z0-9]/gi, '_') || 'home'}`;
     const metrics = await evaluate(`(() => { const grids=[...document.querySelectorAll('.product-grid')].map(g=>({ columns:getComputedStyle(g).gridTemplateColumns, count:g.children.length })); return {title:document.title, width:innerWidth, scroll:document.documentElement.scrollWidth, grids, heading:document.querySelector('h1')?.textContent, brokenImages:[...document.images].filter(i=>i.complete && !i.naturalWidth && i.getBoundingClientRect().width>0).map(i=>i.getAttribute('src')).slice(0,8)}; })()`);
     Object.assign(metrics, await evaluate(`(() => { const blog=document.querySelector('.blog-grid'), rail=document.querySelector('.rail__scroller'), bounds=rail?.getBoundingClientRect(); return { blogColumns:blog ? getComputedStyle(blog).columnCount : null, paymentWidths:[...document.querySelectorAll('.checkout-payment-option')].map(e=>e.getBoundingClientRect().width), completeCategoryCards:bounds ? [...rail.querySelectorAll('.home-categories > li')].filter(e=>{const r=e.getBoundingClientRect();return r.left>=bounds.left-1 && r.right<=bounds.right+1;}).length : null }; })()`));
+    Object.assign(metrics, await evaluate(`(() => { const rail=document.querySelector('.rail__scroller'), list=rail?.querySelector('ul'), card=list?.querySelector('li'), hero=document.querySelector('.brand-hero'), support=document.querySelector('.brand-page .legal-page__content'); return { categoryGeometry:rail ? {width:rail.clientWidth,gap:parseFloat(getComputedStyle(list).columnGap),columns:Number(getComputedStyle(rail).getPropertyValue('--rail-cols')),cardWidth:card.getBoundingClientRect().width,cards:list.children.length} : null, brandGeometry:hero ? {columns:getComputedStyle(hero).gridTemplateColumns,width:hero.getBoundingClientRect().width,supportWidth:support?.getBoundingClientRect().width,textWidth:hero.firstElementChild.getBoundingClientRect().width} : null }; })()`));
     const screenshot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
     await writeFile(`test-results/release1/${name}.png`, Buffer.from(screenshot.data, 'base64'));
     if (route === '/checkout' && process.env.RELEASE1_QA_INTERACTIONS === '1') {

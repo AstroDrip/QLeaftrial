@@ -220,4 +220,47 @@ describe("CategoryRail", () => {
     expect(frame.scrollLeft).toBe(5 * CARD);
     expect(screen.getByRole("button", { name: "Next categories" })).toBeInTheDocument();
   });
+
+  it("lets a reader pause indefinitely and explicitly resume the slideshow", () => {
+    stubLayout(500);
+    const { container } = renderRail();
+    const frame = row(container);
+    fireEvent.click(screen.getByRole("button", { name: "Pause category slideshow" }));
+    const stopped = frame.scrollLeft;
+    act(() => { vi.advanceTimersByTime(20000); });
+    expect(frame.scrollLeft).toBe(stopped);
+    fireEvent.click(screen.getByRole("button", { name: "Resume category slideshow" }));
+    act(() => { vi.advanceTimersByTime(3400); });
+    expect(frame.scrollLeft).toBe(stopped + CARD);
+  });
+
+  it("pauses for keyboard focus while arrow navigation still reaches the next card", () => {
+    stubLayout(500);
+    const { container } = renderRail();
+    const frame = row(container);
+    fireEvent.focus(frame);
+    const start = frame.scrollLeft;
+    act(() => { vi.advanceTimersByTime(10000); });
+    expect(frame.scrollLeft).toBe(start);
+    fireEvent.keyDown(frame, { key: "ArrowRight" });
+    act(() => { vi.advanceTimersByTime(800); });
+    expect(frame.scrollLeft).toBe(start + CARD);
+    fireEvent.blur(frame);
+    act(() => { vi.advanceTimersByTime(8000); });
+    expect(frame.scrollLeft).toBeGreaterThan(start + CARD);
+  });
+
+  it("hands an in-progress arrow animation over to touch immediately", () => {
+    stubLayout(500);
+    const { container } = renderRail();
+    const frame = row(container);
+    fireEvent.click(screen.getByRole("button", { name: "Next categories" }));
+    act(() => { vi.advanceTimersByTime(150); });
+    fireEvent.pointerDown(frame);
+    frame.scrollLeft += 30;
+    const touched = frame.scrollLeft;
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(frame.scrollLeft).toBe(touched);
+    fireEvent.pointerUp(frame);
+  });
 });

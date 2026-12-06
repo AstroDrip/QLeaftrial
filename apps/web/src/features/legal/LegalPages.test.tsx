@@ -39,6 +39,9 @@ describe("legal pages", () => {
 
     expect(await screen.findByRole("heading", { name: "About us" })).toBeInTheDocument();
     expect(screen.getByText(/Founded in 2018/)).toBeInTheDocument();
+    expect(screen.getByText("At Qleaves, we believe every space deserves a touch of nature. We are passionate about indoor plants and helping plant lovers create beautiful, refreshing green spaces.")).toBeInTheDocument();
+    expect(screen.getByText("Our collection is selected with care, offering quality plants, attractive varieties and helpful plant-care guidance.")).toBeInTheDocument();
+    expect(screen.getByText("Whether you are a beginner or an experienced plant enthusiast, Qleaves is here to grow with you. Let's make every space greener!")).toBeInTheDocument();
     expect(screen.queryByText(/once it has been shared by the founders/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Explore the plants" })).toHaveAttribute("href", "/shop");
     expect(await screen.findByText("CR-12345")).toBeInTheDocument();

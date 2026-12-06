@@ -5,14 +5,13 @@
 .home-promises strong { font-family: var(--serif); font-size: var(--step-1); font-weight: 500; }
 .home-promises span { color: var(--text-muted); font-size: .9rem; }
 
-/* Shop by category: one scrolling row (see CategoryRail). The row bleeds out over the page gutters so the
-   next card shows at the edge, and a few pixels of padding keep a lifted card and its focus ring unclipped. */
+/* Category-only rail: three full desktop cards; two full cards with scrolling below 1024px. */
 /* A scrolling row's own width must never count toward its parent's minimum width, or on a phone the whole page lays out as wide as the row. */
 .home > * { min-width: 0; }
 /* The rail shows whole cards only: each card is sized from the rail's own width (container units), so a fixed number
-   fits exactly, two on phones and tablets, four on wider screens. Every resting position (auto-glide, arrows, a
+   fits exactly, two on phones and tablets, three on wider screens. Every resting position (auto-glide, arrows, a
    swipe that snaps) is a card edge, so no card is ever left cut in half. The rail stays inside the page margins. */
-.rail__scroller { --rail-cols: 4; --rail-gap: var(--space-4); container-type: inline-size; margin: -6px 0; padding: 6px 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding-inline: 0; }
+.rail__scroller { --rail-cols: 3; --rail-gap: var(--space-4); container-type: inline-size; margin: -6px 0; padding: 6px 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding-inline: 0; }
 /* While the rail glides by itself, snapping would fight each animation frame; it is switched back on at rest. */
 .rail__scroller[data-gliding] { scroll-snap-type: none; }
 .rail__scroller::-webkit-scrollbar { display: none; }
@@ -20,7 +19,9 @@
 .home-categories li { --rail-card: calc((100cqi - (var(--rail-cols) - 1) * var(--rail-gap)) / var(--rail-cols)); flex: 0 0 var(--rail-card); width: var(--rail-card); min-width: 0; scroll-snap-align: start; }
 .home-categories a { display: grid; gap: .2rem; }
 .section-head__aside { display: flex; align-items: center; gap: var(--space-4); }
-.rail__controls { display: flex; gap: var(--space-2); }
+.rail__controls { display: flex; justify-content: flex-end; gap: var(--space-2); margin-block: .5rem; }
+.rail__controls .rail__arrow { width: 44px; height: 44px; }
+.rail__scroller:focus-visible { outline: 2px solid var(--moss); outline-offset: 2px; }
 .rail__arrow { display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-full); background: transparent; color: var(--ink); transition: background-color 180ms var(--ease-out), border-color 180ms var(--ease-out), transform 120ms var(--ease-out); }
 .rail__arrow:hover { border-color: var(--moss); background: var(--surface-sunk); }
 .rail__arrow:active { transform: scale(.94); }
@@ -29,10 +30,6 @@
 @media (max-width: 1023px) {
   /* Phones and tablets: two whole cards side by side. */
   .rail__scroller { --rail-cols: 2; }
-}
-@media (max-width: 720px) {
-  /* Phones swipe instead of using the arrows. */
-  .rail__controls { display: none; }
 }
 .home-categories img { width: 100%; height: auto; aspect-ratio: 1; margin-bottom: .5rem; border-radius: var(--radius-lg); background: #fff; object-fit: cover; transition: transform 500ms var(--ease-out); }
 .home-categories a:hover img { transform: translateY(-3px); }

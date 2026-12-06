@@ -1,9 +1,11 @@
-.brand-page { max-width: 1240px; }
-.brand-hero { display: grid; grid-template-columns: 1.05fr 1fr; align-items: center; gap: clamp(2rem, 6vw, 5rem); padding-block: var(--space-6); }
+.page-shell.brand-page { max-width: var(--page-max); gap: clamp(2rem, 4vw, 3rem); }
+.brand-hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: center; gap: clamp(1.5rem, 4vw, 3rem); padding-block: 0; }
 .brand-hero > * { min-width: 0; }
 .brand-hero h1 { font-size: clamp(2.5rem, 5vw, 4.6rem); max-width: 15ch; }
 .brand-hero p:not(.eyebrow) { max-width: 48ch; color: var(--text-muted); font-size: var(--step-1); line-height: 1.7; }
 .brand-photo { display: block; width: 100%; height: auto; aspect-ratio: 5 / 4; object-fit: cover; border-radius: var(--radius-md); }
+.brand-copy { display: grid; gap: 1rem; margin-block: 1rem 1.5rem; }
+.brand-hero .brand-copy p { margin: 0; max-width: 60ch; font-size: var(--step-0); line-height: 1.75; }
 .brand-story { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(1.5rem, 5vw, 4rem); padding-block: clamp(2rem, 5vw, 4rem); border-top: 1px solid var(--line); }
 .brand-story h2, .brand-enquiry h2 { font-size: clamp(1.8rem, 3vw, 2.7rem); }
 .brand-story p, .brand-enquiry p, .brand-services p { color: var(--text-muted); line-height: 1.75; max-width: 65ch; }
@@ -13,10 +15,12 @@
 .brand-service__number { display: block; margin-bottom: 1.5rem; color: var(--moss); font-size: .85rem; letter-spacing: .12em; }
 .brand-enquiry { padding: clamp(1.5rem, 4vw, 3rem); border: 1px solid var(--line); border-radius: var(--radius-md); margin-block: var(--space-6); }
 .brand-page .primary-button { display: inline-flex; width: fit-content; max-width: 100%; text-align: center; text-decoration: none; }
-.brand-page .legal-page__content { max-width: 860px; margin: 3rem auto 0; }
+.brand-page .legal-page__content { width: 100%; margin: 0; padding-top: var(--space-6); border-top: 1px solid var(--line); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.brand-page .legal-page__content > section { min-width: 0; }
+.brand-page .legal-page__content > [role], .brand-page .legal-page__content > section:has(#about-business-heading) { grid-column: 1 / -1; }
 .brand-page a:focus-visible { outline: 2px solid var(--moss); outline-offset: 5px; }
-@media (max-width: 700px) {
-  .brand-hero, .brand-story, .brand-services { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 860px) {
+  .brand-hero, .brand-story, .brand-services, .brand-page .legal-page__content { grid-template-columns: minmax(0, 1fr); }
   .brand-hero { gap: 1.5rem; }
   .brand-photo { aspect-ratio: 4 / 3; max-height: 330px; }
   .brand-story { gap: .5rem; }

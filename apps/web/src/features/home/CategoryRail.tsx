@@ -28,6 +28,8 @@ export function CategoryRail({
   viewAll,
   previousLabel,
   nextLabel,
+  pauseLabel = "Pause category slideshow",
+  resumeLabel = "Resume category slideshow",
   onIntent,
 }: {
   items: RailItem[];
@@ -36,9 +38,12 @@ export function CategoryRail({
   viewAll: string;
   previousLabel: string;
   nextLabel: string;
+  pauseLabel?: string;
+  resumeLabel?: string;
   onIntent?: () => void;
 }) {
   const reduced = useReducedMotion();
+  const [paused, setPaused] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   // Width of one full row including the gap after it; null while the row fits and nothing needs to loop.
@@ -46,6 +51,7 @@ export function CategoryRail({
   const [inView, setInView] = useState(typeof IntersectionObserver === "undefined");
   const [pageHidden, setPageHidden] = useState(() => typeof document !== "undefined" && document.hidden);
   const holds = useRef({ hover: false, touch: false, focus: false, until: 0 });
+  const nudging = useRef<{ raf: number; to: number } | null>(null);
   const looping = loop !== null;
 
   const measure = useCallback(() => {
@@ -104,7 +110,7 @@ export function CategoryRail({
     if (!frame || loop === null) return;
     let timer = 0;
     const recentre = () => {
-      if (holds.current.touch) return;
+      if (holds.current.touch || holds.current.focus || frame.dataset.gliding !== undefined) return;
       let position = Math.abs(frame.scrollLeft);
       if (position < loop) position += loop;
       else if (position >= loop * 2) position -= loop;
@@ -132,7 +138,7 @@ export function CategoryRail({
     return card.getBoundingClientRect().width + (parseFloat(getComputedStyle(row).columnGap) || 0);
   };
 
-  const drifting = looping && !reduced && inView && !pageHidden;
+  const drifting = looping && !reduced && !paused && inView && !pageHidden;
   useEffect(() => {
     const frame = scroller.current;
     if (!frame || !drifting || loop === null) return;
@@ -146,6 +152,7 @@ export function CategoryRail({
       raf = requestAnimationFrame(step);
       const hold = holds.current;
       const actual = frame.scrollLeft;
+      if (nudging.current) { glide = null; written = actual; nextAt = time + RESUME_AFTER; return; }
       // Anything other than our own last write means a person moved it: let go, follow them, then wait.
       if (Math.abs(actual - written) > 1.5) { glide = null; nextAt = time + RESUME_AFTER; written = actual; delete frame.dataset.gliding; }
       if (hold.hover || hold.touch || hold.focus || time < hold.until) {
@@ -179,7 +186,6 @@ export function CategoryRail({
   }, [drifting, loop]);
 
   // Arrow presses glide too; pressing again mid-glide carries on from where that glide was heading.
-  const nudging = useRef<{ raf: number; to: number } | null>(null);
   useEffect(() => () => { if (nudging.current) cancelAnimationFrame(nudging.current.raf); }, []);
   function nudge(direction: 1 | -1) {
     const frame = scroller.current;
@@ -203,6 +209,11 @@ export function CategoryRail({
   }
 
   const hold = (key: "hover" | "touch" | "focus", on: boolean) => {
+    if (key === "touch" && on && nudging.current) {
+      cancelAnimationFrame(nudging.current.raf);
+      nudging.current = null;
+      if (scroller.current) delete scroller.current.dataset.gliding;
+    }
     holds.current[key] = on;
     if (!on) holds.current.until = Math.max(holds.current.until, performance.now() + 600);
   };
@@ -213,8 +224,12 @@ export function CategoryRail({
       <div className="section-head">
         <h2 id={headingId}>{title}</h2>
         <div className="section-head__aside">
+          <Link to="/shop">{viewAll}</Link>
+        </div>
+      </div>
           {looping ? (
-            <div className="rail__controls">
+            <div className="rail__controls" onFocus={() => hold("focus", true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) hold("focus", false); }}>
+              {!reduced ? <button type="button" className="rail__arrow" aria-label={paused ? resumeLabel : pauseLabel} onClick={() => setPaused(value => !value)}><span aria-hidden="true">{paused ? "▶" : "Ⅱ"}</span></button> : null}
               <button type="button" className="rail__arrow rail__arrow--prev" aria-label={previousLabel} onClick={() => nudge(-1)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5 8 12l7 7" /></svg>
               </button>
@@ -223,22 +238,21 @@ export function CategoryRail({
               </button>
             </div>
           ) : null}
-          <Link to="/shop">{viewAll}</Link>
-        </div>
-      </div>
       <div
         ref={scroller}
         className="rail__scroller"
         role="group"
         aria-label={title}
+        tabIndex={looping ? 0 : undefined}
+        onKeyDown={event => { if (looping && (event.key === "ArrowLeft" || event.key === "ArrowRight")) { event.preventDefault(); nudge((event.key === "ArrowRight" ? sign() : -sign()) as 1 | -1); } }}
         onPointerEnter={(event) => { if (event.pointerType !== "touch") hold("hover", true); }}
         onPointerLeave={() => hold("hover", false)}
         onPointerDown={() => hold("touch", true)}
         onPointerUp={() => hold("touch", false)}
         onPointerCancel={() => hold("touch", false)}
         onWheel={() => { holds.current.until = performance.now() + RESUME_AFTER; }}
-        onFocus={(event) => { try { hold("focus", (event.target as HTMLElement).matches(":focus-visible")); } catch { hold("focus", true); } }}
-        onBlur={() => hold("focus", false)}
+        onFocus={() => hold("focus", true)}
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) hold("focus", false); }}
       >
         <ul ref={list} className="home-categories">
           {Array.from({ length: copies }, (_, copy) => items.map((item) => {
@@ -248,7 +262,7 @@ export function CategoryRail({
             return (
               <li key={`${copy}-${item.key}`} aria-hidden={real ? undefined : true}>
                 <Link to={item.to} onMouseEnter={onIntent} tabIndex={real ? undefined : -1}>
-                  <img src={item.image} srcSet={item.srcSet} sizes={item.srcSet ? "(max-width: 1023px) 50vw, 25vw" : undefined} alt="" width={640} height={640} loading="lazy" decoding="async" draggable={false} />
+                  <img src={item.image} srcSet={item.srcSet} sizes={item.srcSet ? "(max-width: 1023px) 50vw, 33vw" : undefined} alt="" width={640} height={640} loading="lazy" decoding="async" draggable={false} />
                   <span className="home-categories__name">{item.name}</span>
                   {item.count ? <span className="home-categories__count">{item.count}</span> : null}
                 </Link>

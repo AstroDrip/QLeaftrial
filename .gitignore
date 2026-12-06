@@ -18,3 +18,7 @@ apps/web/public/catalogue/
 
 # Local run logs
 *.log
+
+# Disposable root compiler output and one-off patch script (not source patterns).
+/.tsc-output.txt
+/.tmp_admin_patch.js
