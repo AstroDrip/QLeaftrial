@@ -1,6 +1,6 @@
 # QLeaves recovery master status
 
-Updated: 2026-12-07. Production catalogue restored at 05:51:56 UTC (11:21:56 IST). Read-only database, public API and 48 live viewport checks passed. Admin bootstrap remains pending. Earlier phase notes below are historical checkpoints, not current blockers.
+Updated: 2026-12-07. Production catalogue restored at 05:51:56 UTC (11:21:56 IST). Read-only database, public API and 48 live viewport checks passed. First production admin created; live login/session/logout verification passed. Earlier phase notes below are historical checkpoints, not current blockers.
 
 ## Resume point and Git
 
@@ -76,4 +76,5 @@ Import completed and independently verified. Stock-safety commit 1ab0684 deploye
 - Owner reconfirmed delivery charges must be confirmed by the team for every order. No QAR 150 free-delivery threshold is restored.
 - All five delivery-charge regression tests passed, including totals below/at/above QAR 150, ignored client-supplied fees, admin fee confirmation and edited orders. Initial sandbox run could not connect to its local test server; rerun with localhost permission passed.
 - Native Edge CDP live layout audit passed 48 combinations: six routes (home, shop, category, product, About, Services), English/Arabic and widths 320/390/768/1440. No horizontal overflow or enabled add-to-cart buttons; Arabic direction is RTL; mobile product grids have two columns. Homepage shows two complete category cards at 320/390/768 and three at 1440 in both languages. No Playwright, screenshots, cart fabrication or order submissions used. Report: `test-results/recovery/live-layout.json`. This checks geometry and disabled controls; it does not constitute a complete accessibility audit or visual image review.
-- Remaining: secure first-admin creation/login verification; broader interactive accessibility and final visual review are not claimed complete. No real order, payment or customer message was submitted. Stock must be owner-confirmed before ordering can resume; 69 drafts still need owner data and review, and two unidentified recovered products need category confirmation.
+- First production admin created on 2026-12-07 using owner-supplied local credentials and the guarded bootstrap helper. Password stored as an Argon2 hash; credentials were not printed or committed. Live HTTPS login returned 200, authenticated session returned 200, and test-session logout returned 204. Vercel uses the shared database account; seed environment variables are not required there. Checkpoint f1589cc deployed successfully.
+- Remaining: broader interactive accessibility and final visual review are not claimed complete. No real order, payment or customer message was submitted. Stock must be owner-confirmed before ordering can resume; 69 drafts still need owner data and review, and two unidentified recovered products need category confirmation.
