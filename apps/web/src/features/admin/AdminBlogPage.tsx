@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useBlocker } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSiteLanguage } from "../../app/providers";
 import { ArticleBody } from "../blog/BlogPages";
 import { blogImageUrl, blogRequest, type BlogArticle, type BlogInput } from "../blog/blog-api";
 
 const empty = (): BlogInput => ({ title: "", slug: "", excerpt: "", author: "", topic: "", language: "en", coverId: null, published: false, content: [{ type: "paragraph", text: "" }] });
+const articleInput = (article: BlogArticle): BlogInput => ({ title: article.title, slug: article.slug, excerpt: article.excerpt, author: article.author, topic: article.topic, language: article.language, content: article.content, coverId: article.coverId, published: article.published });
 export function AdminBlogPage() {
   const { isArabic } = useSiteLanguage();
   const client = useQueryClient();
@@ -16,17 +18,32 @@ export function AdminBlogPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [savedDraft, setSavedDraft] = useState(() => JSON.stringify(empty()));
+  const [notice, setNotice] = useState("");
+  const [pendingSelection, setPendingSelection] = useState<{ article: BlogArticle | null } | null>(null);
+  const dirty = editing && JSON.stringify(draft) !== savedDraft;
+  const blocker = useBlocker(dirty || busy);
   const tr = (en: string, ar: string) => isArabic ? ar : en;
+  useEffect(() => {
+    if (!dirty && !busy) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, busy]);
+  function requestEdit(article: BlogArticle | null) {
+    if (dirty) setPendingSelection({ article }); else edit(article);
+  }
   function edit(article: BlogArticle | null) {
+    const next = article ? articleInput(article) : empty();
     setSelected(article);
-    setDraft(article ? { title: article.title, slug: article.slug, excerpt: article.excerpt, author: article.author, topic: article.topic, language: article.language, content: article.content, coverId: article.coverId, published: article.published } : empty());
+    setDraft(next); setSavedDraft(JSON.stringify(next)); setNotice(""); setPendingSelection(null);
     setEditing(true); setPreview(false); setError(""); setConfirmDelete(false);
   }
   async function save(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
     try {
       const article = await blogRequest<BlogArticle>(selected ? `/admin/blog/${selected.id}` : "/admin/blog", { method: selected ? "PUT" : "POST", body: JSON.stringify(draft) });
-      edit(article); await client.invalidateQueries({ queryKey: ["admin", "blog"] });
+      edit(article); setNotice(article.published ? tr("Published article saved.", "تم حفظ المقال المنشور.") : tr("Draft saved. It is not visible in the shop.", "تم حفظ المسودة. لا تظهر في المتجر.")); await client.invalidateQueries({ queryKey: ["admin", "blog"] });
       await client.invalidateQueries({ queryKey: ["blog"] });
       await client.invalidateQueries({ queryKey: ["blog-article"] });
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save article"); } finally { setBusy(false); }
@@ -47,15 +64,22 @@ export function AdminBlogPage() {
   async function remove() {
     if (!selected) return;
     setBusy(true); setError("");
-    try { await blogRequest(`/admin/blog/${selected.id}`, { method: "DELETE" }); setEditing(false); setSelected(null); await client.invalidateQueries({ queryKey: ["admin", "blog"] }); await client.invalidateQueries({ queryKey: ["blog"] }); await client.invalidateQueries({ queryKey: ["blog-article"] }); }
+    try { await blogRequest(`/admin/blog/${selected.id}`, { method: "DELETE" }); setEditing(false); setSelected(null); setNotice(tr("Article deleted.", "تم حذف المقال.")); await client.invalidateQueries({ queryKey: ["admin", "blog"] }); await client.invalidateQueries({ queryKey: ["blog"] }); await client.invalidateQueries({ queryKey: ["blog-article"] }); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Delete failed"); } finally { setBusy(false); }
   }
-  return <section><h1>{tr("Blog", "المدونة")}</h1><button type="button" onClick={() => edit(null)} disabled={busy}>{tr("New article", "مقال جديد")}</button>
-    {query.isPending ? <p role="status">{tr("Loading…", "جارٍ التحميل…")}</p> : query.isError ? <p role="alert">{tr("Articles could not be loaded.", "تعذر تحميل المقالات.")}</p> : <ul>{query.data.items.map(article => <li key={article.id}><button type="button" onClick={() => edit(article)} disabled={busy}>{article.title} · {article.published ? tr("Published", "منشور") : tr("Draft", "مسودة")}</button></li>)}</ul>}
+  return <section className="admin-blog"><h1>{tr("Blog", "المدونة")}</h1><p>{tr("Create a draft, preview it, then publish when the content is approved.", "أنشئ مسودة وعاينها، ثم انشرها بعد اعتماد المحتوى.")}</p><button type="button" onClick={() => requestEdit(null)} disabled={busy}>{tr("New article", "مقال جديد")}</button>
+    {query.isPending ? <p role="status">{tr("Loading…", "جارٍ التحميل…")}</p> : query.isError ? <div role="alert"><p>{tr("Articles could not be loaded.", "تعذر تحميل المقالات.")}</p><button type="button" onClick={() => void query.refetch()}>{tr("Try again", "حاول مرة أخرى")}</button></div> : query.data.items.length ? <ul className="blog-editor__list">{query.data.items.map(article => <li key={article.id}><button type="button" onClick={() => requestEdit(article)} disabled={busy}>{article.title} · {article.published ? tr("Published", "منشور") : tr("Draft", "مسودة")}</button></li>)}</ul> : <p>{tr("No articles yet. Start with a new draft.", "لا توجد مقالات بعد. ابدأ بمسودة جديدة.")}</p>}
+    {dirty || notice ? <p role="status">{dirty ? tr("Unsaved changes", "تغييرات غير محفوظة") : notice}</p> : null}
+    {pendingSelection || blocker.state === "blocked" ? <div className="blog-editor__warning" role="alertdialog" aria-labelledby="blog-unsaved-title" aria-describedby="blog-unsaved-description">
+      <h2 id="blog-unsaved-title">{tr("Leave this edit?", "مغادرة التعديل؟")}</h2><p id="blog-unsaved-description">{busy ? tr("Wait for the current operation to finish.", "انتظر حتى تنتهي العملية الحالية.") : tr("Your unsaved changes will be lost.", "ستفقد التغييرات غير المحفوظة.")}</p>
+      <button type="button" autoFocus onClick={() => { setPendingSelection(null); if (blocker.state === "blocked") blocker.reset(); }}>{tr("Keep editing", "متابعة التعديل")}</button>
+      <button type="button" disabled={busy} onClick={() => { if (blocker.state === "blocked") blocker.proceed(); else if (pendingSelection) edit(pendingSelection.article); }}>{tr("Discard changes", "تجاهل التغييرات")}</button>
+    </div> : null}
     {error ? <p role="alert">{error}</p> : null}
     {editing ? <form className="blog-editor" onSubmit={save}>
       <fieldset disabled={busy} className="blog-editor">
         <legend>{selected ? tr("Edit article", "تعديل المقال") : tr("New draft", "مسودة جديدة")}</legend>
+        <p>{tr("URL slug: use lowercase English letters, numbers and hyphens, for example office-plant-care.", "مسار الرابط: استخدم حروفاً إنجليزية صغيرة وأرقاماً وشرطات، مثل office-plant-care.")}</p>
         {([['title', 'Title', 'العنوان', 180], ['slug', 'URL slug', 'مسار الرابط', 140], ['author', 'Author', 'الكاتب', 120], ['topic', 'Topic', 'الموضوع', 80], ['excerpt', 'Excerpt', 'المقتطف', 500]] as const).map(([key, en, ar, max]) => <label key={key}>{tr(en, ar)}<input value={draft[key]} maxLength={max} required={key === "title" || key === "slug"} pattern={key === "slug" ? "[a-z0-9]+(-[a-z0-9]+)*" : undefined} onChange={event => setDraft(current => ({ ...current, [key]: event.target.value }))} /></label>)}
         <label>{tr("Language", "اللغة")}<select value={draft.language} onChange={event => setDraft(current => ({ ...current, language: event.target.value as "en" | "ar" }))}><option value="en">English</option><option value="ar">العربية</option></select></label>
         <p>{tr("Use **bold** and *italic*. List blocks use one item per line.", "استخدم **للخط العريض** و*للخط المائل*. ضع كل عنصر قائمة في سطر منفصل.")}</p>
@@ -65,14 +89,14 @@ export function AdminBlogPage() {
           </select></label>
           {part.type === "image" ? <img width="160" src={blogImageUrl(part.imageId, true)} alt="" /> : null}
           <label>{part.type === "image" ? tr("Caption", "تعليق الصورة") : tr("Content", "المحتوى")}<textarea maxLength={part.type === "image" ? 500 : 10000} value={part.text} onChange={event => setDraft(current => ({ ...current, content: current.content.map((entry, i) => i === index ? { ...entry, text: event.target.value } : entry) }))} /></label>
-          <div className="blog-editor__actions"><button type="button" disabled={index === 0} onClick={() => setDraft(current => { const content = [...current.content]; [content[index - 1], content[index]] = [content[index], content[index - 1]]; return { ...current, content }; })}>{tr("Move up", "للأعلى")}</button><button type="button" onClick={() => setDraft(current => ({ ...current, content: current.content.filter((_, i) => i !== index) }))}>{tr("Remove block", "حذف الفقرة")}</button></div>
+          <div className="blog-editor__actions"><button type="button" disabled={index === 0} onClick={() => setDraft(current => { const content = [...current.content]; [content[index - 1], content[index]] = [content[index], content[index - 1]]; return { ...current, content }; })}>{tr("Move up", "للأعلى")}</button><button type="button" disabled={index === draft.content.length - 1} onClick={() => setDraft(current => { const content = [...current.content]; [content[index], content[index + 1]] = [content[index + 1], content[index]]; return { ...current, content }; })}>{tr("Move down", "للأسفل")}</button><button type="button" onClick={() => setDraft(current => ({ ...current, content: current.content.filter((_, i) => i !== index) }))}>{tr("Remove block", "حذف الفقرة")}</button></div>
         </div>)}
         <button type="button" disabled={draft.content.length >= 100} onClick={() => setDraft(current => ({ ...current, content: [...current.content, { type: "paragraph", text: "" }] }))}>{tr("Add block", "إضافة فقرة")}</button>
         {selected ? <><label>{tr("Upload images (2 MB each)", "رفع صور (2 ميجابايت لكل صورة)")}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple onChange={event => { void upload(event.target.files); event.target.value = ""; }} /></label>
           <label>{tr("Cover image", "صورة الغلاف")}<select value={draft.coverId ?? ""} onChange={event => setDraft(current => ({ ...current, coverId: event.target.value || null }))}><option value="">{tr("None", "بدون")}</option>{selected.images.map(image => <option key={image.id} value={image.id}>{image.alt}</option>)}</select></label>
           <div className="blog-editor__images">{selected.images.map(image => <div key={image.id}><img src={blogImageUrl(image.id, true)} alt={image.alt} /><button type="button" disabled={draft.content.length >= 100} onClick={() => setDraft(current => ({ ...current, content: [...current.content, { type: "image", imageId: image.id, text: "" }] }))}>{tr("Insert image", "إدراج الصورة")}</button></div>)}</div>
         </> : <p>{tr("Save the draft to upload images.", "احفظ المسودة لرفع الصور.")}</p>}
-        <label><input type="checkbox" checked={draft.published} onChange={event => setDraft(current => ({ ...current, published: event.target.checked }))} />{tr("Publish (uncheck and save to unpublish)", "نشر (ألغِ الاختيار واحفظ لإلغاء النشر)")}</label>
+        <label className="blog-editor__publish"><input type="checkbox" checked={draft.published} onChange={event => setDraft(current => ({ ...current, published: event.target.checked }))} />{tr("Publish (uncheck and save to unpublish)", "نشر (ألغِ الاختيار واحفظ لإلغاء النشر)")}</label>
         <div className="blog-editor__actions"><button type="submit">{tr("Save article", "حفظ المقال")}</button><button type="button" onClick={() => setPreview(!preview)}>{tr("Preview", "معاينة")}</button>{selected ? <button type="button" onClick={() => setConfirmDelete(true)}>{tr("Delete article", "حذف المقال")}</button> : null}</div>
         {confirmDelete ? <div role="alert"><p>{tr("Delete this article permanently?", "حذف هذا المقال نهائياً؟")}</p><button type="button" onClick={() => void remove()}>{tr("Confirm deletion", "تأكيد الحذف")}</button><button type="button" onClick={() => setConfirmDelete(false)}>{tr("Keep article", "إبقاء المقال")}</button></div> : null}
       </fieldset>

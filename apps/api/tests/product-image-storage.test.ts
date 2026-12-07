@@ -88,6 +88,17 @@ describe("product image storage", () => {
       Authorization: "Bearer legacy-jwt",
     });
   });
+  it("prefers a supplied service-role JWT for storage when both key formats exist", async () => {
+    vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+    vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_test");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "eyJ.fixture.signature");
+    vi.stubEnv("SUPABASE_PRODUCT_IMAGE_BUCKET", "product-images");
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await storeProductImage(ONE_PIXEL_PNG, "new-fern");
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ apikey: "eyJ.fixture.signature", Authorization: "Bearer eyJ.fixture.signature" });
+  });
 
   it("does not log an upstream storage response body when upload fails", async () => {
     vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");

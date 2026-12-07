@@ -27,5 +27,21 @@
 .blog-editor__actions, .blog-editor__images { display: flex; flex-wrap: wrap; gap: .75rem; }
 .blog-editor__images img { width: 100px; height: 90px; object-fit: cover; }
 .blog-editor__block { padding: 1rem; border: 1px solid var(--line); display: grid; gap: .5rem; }
+.admin-blog, .blog-editor, .blog-editor > *, .blog-editor__block > * { min-width: 0; }
+.admin-blog { overflow-wrap: anywhere; }
+.blog-editor input:not([type="checkbox"]), .blog-editor textarea, .blog-editor select { width: 100%; max-width: 100%; box-sizing: border-box; }
+.blog-editor__list { display: grid; gap: .5rem; padding-inline-start: 1.5rem; }
+.blog-editor__list button { max-width: 100%; white-space: normal; text-align: start; }
+.blog-editor__warning { margin-block: 1rem; padding: 1rem; border: 2px solid var(--moss); border-radius: var(--radius-md); }
+.blog-editor__warning button { margin-inline-end: .75rem; margin-bottom: .5rem; }
+.blog-editor__images > div { display: grid; gap: .5rem; max-width: 100%; }
+.blog-editor__actions button { white-space: normal; }
+.admin-shell .admin-blog button { min-height: 44px; padding: .6rem .9rem; border: 1px solid var(--admin-border-strong); border-radius: var(--admin-radius); background: var(--admin-surface-raised); color: var(--admin-text); cursor: pointer; }
+.admin-shell .admin-blog button:disabled { opacity: .5; cursor: not-allowed; }
+.admin-shell .admin-blog button:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 3px; }
+.admin-shell .admin-blog button[type="submit"] { background: var(--admin-accent); color: var(--admin-bg); }
+.admin-shell fieldset.blog-editor { border: 1px solid var(--admin-border-strong); border-radius: var(--admin-radius); padding: 1rem; }
+.admin-shell .blog-editor__publish { display: flex; align-items: center; gap: .75rem; min-height: 44px; }
+.admin-shell .blog-editor__publish input[type="checkbox"] { width: 1.25rem; height: 1.25rem; min-height: 0; flex-shrink: 0; margin: 0; padding: 0; accent-color: var(--admin-accent); }
 @media (max-width: 1000px) { .blog-grid { columns: 2; } }
 @media (max-width: 600px) { .blog-grid { columns: 1; } .blog-card img { aspect-ratio: 4/3 !important; } }

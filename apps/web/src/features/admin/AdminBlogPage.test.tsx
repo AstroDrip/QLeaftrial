@@ -1,18 +1,23 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdminBlogPage } from "./AdminBlogPage";
 import type { BlogArticle } from "../blog/blog-api";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { transferableAbortController } from "node:util";
 
 const article: BlogArticle = { id: "fixture", slug: "fixture", title: "Fixture article", excerpt: "Fixture excerpt", author: "Fixture author", topic: "Fixture", language: "en", content: [{ type: "paragraph", text: "**Fixture text**" }], coverId: "fixture-image", images: [{ id: "fixture-image", alt: "Fixture cover" }], published: false, publishedAt: null };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 function setup(items: BlogArticle[] = []) {
+  // React Router uses Node's Request; its signal must come from Node rather than jsdom.
+  vi.stubGlobal("AbortController", transferableAbortController().constructor);
   const fetchMock = vi.fn(async (_url: unknown, init?: RequestInit) => ({ ok: true, status: 200, json: async () => init?.method ? { ...article, ...JSON.parse(String(init.body ?? "{}")) } : { items } }));
   vi.stubGlobal("fetch", fetchMock);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  render(<QueryClientProvider client={client}><AdminBlogPage /></QueryClientProvider>);
-  return fetchMock;
+  const router = createMemoryRouter([{ path: "/", element: <AdminBlogPage /> }, { path: "/other", element: <p>Another page</p> }]);
+  render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+  return Object.assign(fetchMock, { router });
 }
 describe("blog content management", () => {
   it("creates a draft with no invented publication metadata", async () => {
@@ -37,5 +42,48 @@ describe("blog content management", () => {
     const request = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT")![1]!;
     expect(JSON.parse(String(request.body)).published).toBe(true);
     expect(fetchMock.mock.calls.every(([url]) => String(url).includes("/admin/blog"))).toBe(true);
+  });
+  it("keeps unsaved edits until the editor explicitly discards them", async () => {
+    setup([article]);
+    await userEvent.click(await screen.findByRole("button", { name: "Fixture article · Draft" }));
+    await userEvent.type(screen.getByLabelText("Title"), " changed");
+    await userEvent.click(screen.getByRole("button", { name: "New article" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Title")).toHaveValue("Fixture article changed");
+    await userEvent.click(screen.getByRole("button", { name: "New article" }));
+    await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(screen.getByLabelText("Title")).toHaveValue("");
+    expect(screen.getByRole("checkbox", { name: /Publish/ })).not.toBeChecked();
+  });
+  it("guards route changes and browser reloads, then clears the guard after saving", async () => {
+    const fetchMock = setup([article]);
+    await userEvent.click(await screen.findByRole("button", { name: "Fixture article · Draft" }));
+    await userEvent.type(screen.getByLabelText("Title"), " changed");
+    const unloading = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unloading);
+    expect(unloading.defaultPrevented).toBe(true);
+    await act(async () => { await fetchMock.router.navigate("/other"); });
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save article" }));
+    expect(await screen.findByText("Draft saved. It is not visible in the shop.")).toBeInTheDocument();
+    const savedUnload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(savedUnload);
+    expect(savedUnload.defaultPrevented).toBe(false);
+    await act(async () => { await fetchMock.router.navigate("/other"); });
+    expect(screen.getByText("Another page")).toBeInTheDocument();
+  });
+  it("retains edits when saving fails and allows a retry", async () => {
+    const fetchMock = setup([article]);
+    await userEvent.click(await screen.findByRole("button", { name: "Fixture article · Draft" }));
+    await userEvent.type(screen.getByLabelText("Title"), " changed");
+    fetchMock.mockRejectedValueOnce(new Error("Connection lost"));
+    await userEvent.click(screen.getByRole("button", { name: "Save article" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Connection lost");
+    expect(screen.getByLabelText("Title")).toHaveValue("Fixture article changed");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save article" }));
+    expect(await screen.findByText("Draft saved. It is not visible in the shop.")).toBeInTheDocument();
   });
 });

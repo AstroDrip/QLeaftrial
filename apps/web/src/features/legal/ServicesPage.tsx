@@ -22,6 +22,7 @@ export function ServicesPage() {
         <p className="eyebrow">{isArabic ? "خدمات QLeaves" : "QLeaves services"}</p>
         <h1>{title}</h1>
         <p>{description}</p>
+        <div className="brand-copy"><p>{isArabic ? "تحتاج نباتات المكتب إلى عناية منتظمة بالتربة والأوراق والنمو. تشمل خدماتنا مهام العناية التالية، ويمكنك التواصل معنا لمناقشة ما تحتاجه نباتاتك." : "Office plants need regular attention to their soil, leaves and growth. Our maintenance services cover the care tasks below. Tell us about your plants so we can discuss what they need."}</p></div>
         <a className="primary-button" href="#service-enquiry">{isArabic ? "استفسر عن العناية بالنباتات" : "Ask about plant care"}</a>
       </div>
       <img className="brand-photo" src="/media/categories/tabletop-plants-960.webp" alt={isArabic ? "أوراق نبات عصاري قرب نافذة" : "Succulent foliage near a window"} width={960} height={960} decoding="async" />
@@ -36,6 +37,7 @@ export function ServicesPage() {
     <section className="brand-enquiry" id="service-enquiry" aria-labelledby="service-enquiry-heading">
       <h2 id="service-enquiry-heading">{isArabic ? "أخبرنا عن نباتات مكتبك" : "Tell us about your office plants"}</h2>
       <p>{isArabic ? "تواصل معنا لمناقشة العناية التي تحتاجها نباتاتك وتأكيد الخدمات المشمولة في خطة الصيانة." : "Get in touch to discuss the care your plants need and confirm which services would be included in your maintenance plan."}</p>
+      <p>{isArabic ? "اذكر موقع المكتب وعدد النباتات، وأخبرنا إن لاحظت أوراقاً جافة أو صفراء أو كنت غير متأكد من الري. يمكنك إرفاق صور لمساعدتنا على فهم احتياجاتك. اسأل الفريق عن المواعيد والتكلفة قبل الاتفاق على الخدمة." : "Share your office location and the number of plants. Let us know if you have noticed dry or yellow leaves, or are unsure about watering. Photos can help explain what needs attention. Ask the team about scheduling and cost before agreeing to the service."}</p>
       <a className="primary-button" href={WHATSAPP_URL} target="_blank" rel="noreferrer">{isArabic ? "تواصل مع QLeaves عبر واتساب" : "Contact QLeaves on WhatsApp"}</a>
     </section>
   </section>;

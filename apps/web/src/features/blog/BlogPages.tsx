@@ -36,7 +36,7 @@ export function BlogPage() {
   const title = isArabic ? "المدونة" : "The journal";
   return <section className="page-shell blog-page"><Seo title={title} description={isArabic ? "مقالات QLeaves عن النباتات." : "Plant stories and growing notes from QLeaves."} path="/blog" />
     <header className="blog-heading"><p className="eyebrow">QLEAVES JOURNAL</p><h1>{title}</h1></header>
-    {query.isPending ? <p role="status">{isArabic ? "جارٍ التحميل…" : "Loading articles…"}</p> : query.isError ? <p role="alert">{isArabic ? "تعذر تحميل المقالات." : "Articles could not be loaded."}</p> : <>
+    {query.isPending ? <p role="status">{isArabic ? "جارٍ التحميل…" : "Loading articles…"}</p> : query.isError ? <div role="alert"><p>{isArabic ? "تعذر تحميل المقالات." : "Articles could not be loaded."}</p><button type="button" onClick={() => void query.refetch()}>{isArabic ? "حاول مرة أخرى" : "Try again"}</button></div> : <>
       {!query.data.items.length ? <p>{isArabic ? "ستظهر المقالات هنا عند نشرها." : "Articles will appear here when they’re published."}</p> : null}
       <div className="blog-grid">{query.data.items.map(article => <article className="blog-card" key={article.id}>
         {article.coverId ? <Link to={`/blog/${article.slug}`} tabIndex={-1} aria-hidden="true"><img src={blogImageUrl(article.coverId)} alt="" loading="lazy" /></Link> : null}
@@ -51,5 +51,5 @@ export function BlogArticlePage() {
   const { slug } = useParams();
   const { isArabic } = useSiteLanguage();
   const query = useQuery({ queryKey: ["blog-article", slug], queryFn: () => blogRequest<BlogArticle>(`/blog/${encodeURIComponent(slug ?? "")}`), staleTime: 0, gcTime: 0, retry: false });
-  return <section className="page-shell blog-page">{query.isPending ? <p role="status">{isArabic ? "جارٍ التحميل…" : "Loading article…"}</p> : query.isError ? <><h1>{isArabic ? "المقال غير متاح" : "Article unavailable"}</h1><Link to="/blog">{isArabic ? "العودة للمدونة" : "Back to the journal"}</Link></> : <><Seo title={query.data.title} description={query.data.excerpt} path={`/blog/${query.data.slug}`} /><ArticleBody article={query.data} /><Advice /></>}</section>;
+  return <section className="page-shell blog-page"><nav aria-label={isArabic ? "التنقل في المدونة" : "Journal navigation"}><Link to="/blog">{isArabic ? "العودة للمدونة" : "Back to the journal"}</Link></nav>{query.isPending ? <p role="status">{isArabic ? "جارٍ التحميل…" : "Loading article…"}</p> : query.isError ? <><h1>{isArabic ? "المقال غير متاح" : "Article unavailable"}</h1><p>{isArabic ? "قد يكون المقال غير منشور، أو تعذر تحميله. يمكنك المحاولة مرة أخرى." : "This article may be unpublished, or it could not be loaded. You can try again."}</p><button type="button" onClick={() => void query.refetch()}>{isArabic ? "حاول مرة أخرى" : "Try again"}</button></> : <><Seo title={query.data.title} description={query.data.excerpt} path={`/blog/${query.data.slug}`} /><ArticleBody article={query.data} /><Advice /></>}</section>;
 }

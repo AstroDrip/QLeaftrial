@@ -1,11 +1,12 @@
 import request from "supertest";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
 import { prisma } from "../src/lib/prisma";
 import { loggedInAgent, resetDatabase } from "./helpers";
 
 const draft = { slug: "fixture-article", title: "Fixture article", excerpt: "Fixture excerpt", author: "Fixture editor", topic: "Fixture", language: "en", content: [{ type: "paragraph", text: "Fixture **formatted** content" }], coverId: null, published: false };
 describe("blog publication and privacy", () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
   beforeEach(async () => { await prisma.blogArticle.deleteMany(); await resetDatabase(); });
   it("requires admin authentication for all management operations", async () => {
     const app = request(createApp());
@@ -53,5 +54,20 @@ describe("blog publication and privacy", () => {
     await admin.post("/api/v1/admin/blog").send({ ...draft, content: [{ type: "html", text: "<script>alert(1)</script>" }] }).expect(400);
     await admin.post("/api/v1/admin/blog").send(draft).expect(201);
     await admin.post("/api/v1/admin/blog").send(draft).expect(409);
+  });
+  it("refuses a public production image bucket before uploading any draft bytes", async () => {
+    const admin = await loggedInAgent();
+    const created = await admin.post("/api/v1/admin/blog").send(draft).expect(201);
+    vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+    vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_fixture");
+    vi.stubEnv("SUPABASE_PRODUCT_IMAGE_BUCKET", "product-images");
+    vi.stubEnv("SUPABASE_BLOG_IMAGE_BUCKET", "blog-images");
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ public: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await admin.post(`/api/v1/admin/blog/${created.body.id}/images`).send({ dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6YJYAAAAASUVORK5CYII=", alt: "Fixture pixel" }).expect(503);
+    expect(response.body.error.code).toBe("BLOG_STORAGE_UNAVAILABLE");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await prisma.blogImage.count({ where: { articleId: created.body.id } })).toBe(0);
   });
 });

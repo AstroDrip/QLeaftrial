@@ -82,7 +82,10 @@ export function productImageStorageConfig(): ProductImageStorageConfig {
   const bucket = process.env.SUPABASE_PRODUCT_IMAGE_BUCKET?.trim();
   const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
   const legacyKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  const apiKey = secretKey || legacyKey;
+  // Storage on this project requires a JWT Authorization header. Prefer a valid
+  // server-only service-role JWT when supplied; keep opaque-key support for other projects.
+  const legacyBearer = Boolean(legacyKey?.startsWith("eyJ")) || (!secretKey && Boolean(legacyKey));
+  const apiKey = legacyBearer ? legacyKey : secretKey;
 
   if (!baseUrl || !bucket || !apiKey) {
     throw new Error(
@@ -90,7 +93,7 @@ export function productImageStorageConfig(): ProductImageStorageConfig {
     );
   }
 
-  return { baseUrl, bucket, apiKey, legacyBearer: !secretKey && Boolean(legacyKey) };
+  return { baseUrl, bucket, apiKey, legacyBearer };
 }
 
 export function objectPathUrl(baseUrl: string, bucket: string, storagePath: string): string {
