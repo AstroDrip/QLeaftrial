@@ -81,4 +81,4 @@ Import completed and independently verified. Stock-safety commit 1ab0684 deploye
 
 ## Prompt 1 editor and Services follow-up
 
-Owner approved finishing existing storefront/blog/admin flows, modestly expanding confirmed Services content and keeping new production articles unpublished. See `docs/audits/PROMPT1_FINAL_EDITOR_REVIEW.md` for changes, focused regression evidence, isolated browser verification and outstanding production Storage configuration. No Prompt 2/3 work or production article publication was performed.
+Owner approved finishing existing storefront/blog/admin flows, modestly expanding confirmed Services content and keeping new production articles unpublished. See `docs/audits/PROMPT1_FINAL_EDITOR_REVIEW.md` for changes, focused regression evidence and isolated browser verification. Commit cf7a91a deployed successfully. Production Storage configuration and eight scoped upload/privacy checks passed on 2026-12-07; all temporary test objects and the unpublished verification draft were removed. No Prompt 2/3 work or production article publication was performed. Owner stock/content/identity gaps remain open.
