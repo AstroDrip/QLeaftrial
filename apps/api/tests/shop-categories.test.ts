@@ -3,7 +3,7 @@ import { canonicalCategory, categoryName, orderedCategoryCounts, SHOP_CATEGORIES
 
 describe("owner category navigation", () => {
   it("lists roots and their children in owner order", () => {
-    expect(SHOP_CATEGORIES.map(category => category.en)).toEqual(["Indoor", "Indoor Premium", "Office Plants", "Gift Plants", "Hanging Plants and Succulents", "Outdoor", "Outdoor Flowering Plants", "Jasmine Varieties and Climbers", "Trees", "Fruits and Herbs", "Garden Materials"]);
+    expect(SHOP_CATEGORIES.map(category => category.en)).toEqual(["Indoor Plants", "Indoor Premium", "Office Plants", "Gift Plants", "Hanging Plants and Succulents", "Outdoor Plants", "Outdoor Flowering Plants", "Jasmine Varieties and Climbers", "Trees", "Fruits and Herbs", "Garden Tools and Materials"]);
     expect(SHOP_CATEGORIES.filter(category => !category.parent)).toHaveLength(3);
   });
   it("localizes supplied categories without displaying legacy labels", () => {

@@ -104,7 +104,7 @@ export function ProductPage() {
           name: localized.name,
           description: localized.description,
           image: product.media.map((media) => new URL(media.url, "https://qleaves.qa").toString()),
-          ...(orderingEnabled && !showingSaved && forSale(product) ? {
+          ...(orderingEnabled && !showingSaved && forSale(product) && product.inStock ? {
             offers: {
               "@type": "Offer",
               priceCurrency: "QAR",
@@ -164,7 +164,7 @@ export function ProductPage() {
             className="product-detail__stock"
             data-testid={product.inStock ? "in-stock" : "out-of-stock"}
           >
-            {product.inStock ? content.product.inStock : forSale(product) ? (isArabic ? "متاح للطلب، رهن تأكيد التوفر" : "Available to order, subject to confirmation") : content.product.outOfStock}
+            {product.inStock ? content.product.inStock : forSale(product) ? (isArabic ? "بانتظار تأكيد التوفر" : "Availability unconfirmed") : content.product.outOfStock}
           </p>
         ) : null}
         <p className="product-detail__description">

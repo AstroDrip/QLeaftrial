@@ -76,10 +76,10 @@ describe("AddToCartButton", () => {
     expect(screen.queryByRole("button", { name: /decrease house plant quantity/i })).not.toBeInTheDocument();
   });
 
-  it("allows an approved plant to be ordered even when no stock is on hand", () => {
+  it("blocks zero-stock plants pending availability confirmation", () => {
     render(<AddToCartButton product={{ ...plant, stock: 0, inStock: false }} />);
-    const button = screen.getByRole("button", { name: /add house plant to cart/i });
-    expect(button).toBeEnabled();
+    const button = screen.getByRole("button", { name: /availability unconfirmed for house plant/i });
+    expect(button).toBeDisabled();
   });
 
   it("clears a pending confirmation timer when unmounted", async () => {

@@ -3,7 +3,7 @@ import { CATEGORY_TREE, categoryDescendantSlugs, compareCategoryPlacements, isAs
 
 describe("owner category hierarchy", () => {
   it("contains three roots and exactly the eight supplied children", () => {
-    expect(CATEGORY_TREE.filter(category => category.parentSlug === null).map(category => category.name)).toEqual(["Indoor", "Outdoor", "Garden Materials"]);
+    expect(CATEGORY_TREE.filter(category => category.parentSlug === null).map(category => category.name)).toEqual(["Indoor Plants", "Outdoor Plants", "Garden Tools and Materials"]);
     expect(categoryDescendantSlugs("indoor")).toEqual(["indoor", "indoor-premium", "office-plants", "gift-plants", "hanging-plants-succulents"]);
     expect(categoryDescendantSlugs("outdoor")).toEqual(["outdoor", "outdoor-flowering-plants", "jasmine-varieties-climbers", "trees", "fruits-herbs"]);
     expect(categoryDescendantSlugs("garden-materials")).toEqual(["garden-materials"]);

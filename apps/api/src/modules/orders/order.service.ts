@@ -255,11 +255,14 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
     const products = await tx.product.findMany({
       // A published product without a real price can never be bought.
       where: { id: { in: [...quantities.keys()] }, published: true, priceQar: { gt: 0 } },
-      select: { id: true, name: true, sku: true, priceQar: true },
+      select: { id: true, name: true, sku: true, priceQar: true, inventory: { select: { quantity: true } } },
       orderBy: { id: "asc" },
     });
     if (products.length !== quantities.size) {
       throw new ApiError(400, "PRODUCT_NOT_FOUND", "One or more products are unavailable");
+    }
+    if (products.some(product => (product.inventory?.quantity ?? 0) <= 0)) {
+      throw new ApiError(409, "STOCK_UNCONFIRMED", "Availability must be confirmed before these products can be ordered");
     }
 
     // The customer agreed to a total. If a price changed since, nothing is charged at the new price without asking.

@@ -284,7 +284,7 @@ describe("CatalogPage", () => {
     renderWithClient(<CatalogPage />);
 
     await waitFor(() => expect(mockFilters).toHaveBeenCalled());
-    const category = await screen.findByRole("button", { name: "Indoor" });
+    const category = await screen.findByRole("button", { name: "Indoor Plants" });
     await userEvent.click(category);
     expect(category).toHaveAttribute("aria-pressed", "true");
     await waitFor(() =>
@@ -346,12 +346,12 @@ describe("CatalogPage", () => {
 
     const list = await screen.findByTestId("category-filter");
     expect(await within(list).findByRole("button", { name: /all categories\s*12/i })).toHaveAttribute("aria-pressed", "true");
-    expect(within(list).getByRole("button", { name: /indoor\s*8/i })).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: /indoor plants\s*8/i })).toBeInTheDocument();
 
     const toggle = screen.getByRole("button", { expanded: false });
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await userEvent.click(within(list).getByRole("button", { name: /^indoor\s*8$/i }));
+    await userEvent.click(within(list).getByRole("button", { name: /^indoor plants\s*8$/i }));
     expect(toggle).toHaveAttribute("aria-expanded", "false");
 
     await userEvent.selectOptions(screen.getByTestId("price-filter"), "50-100");

@@ -28,10 +28,11 @@ export function parsePlacementCsv(text: string): PlacementRow[] {
 }
 
 export function plannedPlacement(row: PlacementRow) {
-  const definition = CATEGORY_TREE.find(category => category.name === row.subcategory);
+  const definition = CATEGORY_TREE.find(category => category.name === row.subcategory || (row.subcategory === "Garden Materials" && category.slug === "garden-materials"));
   if (!definition || !isAssignableCategory(definition.slug)) throw new Error(`Unsupported assignment: ${row.subcategory}`);
   const parent = definition.parentSlug ? CATEGORY_TREE.find(category => category.slug === definition.parentSlug)! : definition;
-  if (parent.name !== row.topLevel) throw new Error(`Wrong parent for ${row.subcategory}`);
+  const legacyRoot: Record<string, string> = { Indoor: "Indoor Plants", Outdoor: "Outdoor Plants", "Garden Materials": "Garden Tools and Materials" };
+  if (parent.name !== (legacyRoot[row.topLevel] ?? row.topLevel)) throw new Error(`Wrong parent for ${row.subcategory}`);
   const sortOrder = Number(row.sortOrder);
   if (!/^\d+$/.test(row.sortOrder) || !Number.isSafeInteger(sortOrder) || sortOrder > 2147483647) throw new Error("Invalid sort order");
   for (const value of [row.ownerPriority, row.published, row.reviewRequired]) if (!/^(true|false)$/i.test(value)) throw new Error("Invalid boolean");

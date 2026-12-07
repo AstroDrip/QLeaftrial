@@ -1,16 +1,16 @@
 /** Owner-supplied tree. Legacy category strings are intentionally not aliases. */
 export const CATEGORY_TREE = [
-  { slug: "indoor", name: "Indoor", parentSlug: null, sortOrder: 1 },
+  { slug: "indoor", name: "Indoor Plants", parentSlug: null, sortOrder: 1 },
   { slug: "indoor-premium", name: "Indoor Premium", parentSlug: "indoor", sortOrder: 1 },
   { slug: "office-plants", name: "Office Plants", parentSlug: "indoor", sortOrder: 2 },
   { slug: "gift-plants", name: "Gift Plants", parentSlug: "indoor", sortOrder: 3 },
   { slug: "hanging-plants-succulents", name: "Hanging Plants and Succulents", parentSlug: "indoor", sortOrder: 4 },
-  { slug: "outdoor", name: "Outdoor", parentSlug: null, sortOrder: 2 },
+  { slug: "outdoor", name: "Outdoor Plants", parentSlug: null, sortOrder: 2 },
   { slug: "outdoor-flowering-plants", name: "Outdoor Flowering Plants", parentSlug: "outdoor", sortOrder: 1 },
   { slug: "jasmine-varieties-climbers", name: "Jasmine Varieties and Climbers", parentSlug: "outdoor", sortOrder: 2 },
   { slug: "trees", name: "Trees", parentSlug: "outdoor", sortOrder: 3 },
   { slug: "fruits-herbs", name: "Fruits and Herbs", parentSlug: "outdoor", sortOrder: 4 },
-  { slug: "garden-materials", name: "Garden Materials", parentSlug: null, sortOrder: 3 },
+  { slug: "garden-materials", name: "Garden Tools and Materials", parentSlug: null, sortOrder: 3 },
 ] as const;
 
 export function isAssignableCategory(slug: string): boolean {

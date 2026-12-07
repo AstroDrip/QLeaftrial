@@ -9,6 +9,16 @@ describe("order money and state integrity", () => {
   beforeEach(resetDatabase);
   afterAll(() => prisma.$disconnect());
 
+  it("rejects a stale cart when inventory is zero without creating an order", async () => {
+    const product = await seededProduct("house-plant");
+    await prisma.inventory.update({ where: { productId: product.id }, data: { quantity: 0 } });
+    const before = await prisma.order.count();
+    const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }));
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe("STOCK_UNCONFIRMED");
+    expect(await prisma.order.count()).toBe(before);
+  });
+
   async function placed(priceQar = 120, quantity = 1) {
     const product = await seededProduct("house-plant");
     await prisma.product.update({ where: { id: product.id }, data: { priceQar } });

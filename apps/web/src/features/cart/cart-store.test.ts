@@ -35,13 +35,13 @@ describe("cart store", () => {
     expect(useCartStore.getState().items[0]?.quantity).toBe(100);
   });
 
-  it("allows priced plants with no stock and rejects unpriced plants", () => {
+  it("rejects both zero-stock and unpriced plants", () => {
     useCartStore.getState().addItem({ ...plant, priceQar: 0, stock: 0 });
     expect(useCartStore.getState().items).toEqual([]);
 
     useCartStore.getState().addItem({ ...plant, stock: 0 });
     useCartStore.getState().setQuantity(plant.id, 2);
-    expect(useCartStore.getState().items[0]?.quantity).toBe(2);
+    expect(useCartStore.getState().items).toEqual([]);
 
     useCartStore.getState().setQuantity(plant.id, 0);
     expect(useCartStore.getState().items).toEqual([]);
