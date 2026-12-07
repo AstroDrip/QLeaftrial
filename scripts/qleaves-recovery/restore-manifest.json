@@ -1,11 +1,11 @@
 {
   "sourceSha256": "4a3ea32216b68058126c406f7e7ddddd36c17b15890e32c04131d3a1d0f83062",
-  "sqlSha256": "3863fa004c58c84449aaa67462c4469ae2f6595862a673bd327b0400998414ef",
+  "sqlSha256": "dfe5b3f5f70141d0a9457eb481295bbf9a56632c1ebb5a098d5c7c393e2148e4",
   "counts": {
     "Product": 192,
     "ProductMedia": 278,
     "Inventory": 192,
-    "ProductCategory": 192
+    "ProductCategory": 190
   },
   "fingerprints": {
     "Product": {
@@ -72,7 +72,7 @@
         "reviewRequired",
         "reviewNote"
       ],
-      "sha256": "dfaa47b363bbd999e0df6ba8bea368708842b5d62e0a816be8577f2a220cc646"
+      "sha256": "ea2b11e9cfe618a0164e9c57e7025d61c33aa35eb32a4571d345a043a949ab5e"
     }
   },
   "categories": [
@@ -148,7 +148,10 @@
     "uncertain draft": 11,
     "missing draft": 58
   },
-  "unassignedRecoveredSkus": [],
+  "unassignedRecoveredSkus": [
+    "QL-025",
+    "QL-038"
+  ],
   "originalInventoryQuantities": {
     "6": 1,
     "9": 4,

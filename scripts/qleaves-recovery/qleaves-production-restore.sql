@@ -875,7 +875,6 @@ INSERT INTO public."ProductCategory" ("productId","categoryId","ownerPriority","
 ('cmwdchqj70029w3tok5air572','cat_hanging_plants_succulents',FALSE,10049,TRUE,'Provisional prior exact-slug category placement; not a confirmed owner-name match. Provisional placement by trailing/succulent form; review exact plant habit'),
 ('cmwdchqjf002cw3toj5e6x7ps','cat_hanging_plants_succulents',FALSE,10048,TRUE,'Provisional prior exact-slug category placement; not a confirmed owner-name match. Provisional placement by trailing/succulent form; review exact plant habit'),
 ('cmwdchqju002hw3toi71d1xyv','cat_office_plants',FALSE,10077,TRUE,'Provisional prior exact-slug category placement; not a confirmed owner-name match. Provisional placement by common office-plant use'),
-('cmwdchqk6002kw3to2fa7b4z1','cat_gift_plants',FALSE,10047,TRUE,'Provisional prior exact-slug category placement; not a confirmed owner-name match. Provisional placement by plant type; non-owner-list product'),
 ('cmwdchqkg002nw3toa0vw5tp0','cat_gift_plants',TRUE,4,FALSE,'Source Freddie, scientificName Goeppertia concinna ''Freddie''; owner spelling retained'),
 ('cmwdchqkr002qw3tozx4q8w3c','cat_gift_plants',FALSE,10025,TRUE,'Provisional prior exact-slug category placement; not a confirmed owner-name match. Provisional placement by plant type; non-owner-list product'),
 ('cmwdchql0002tw3topgk0uzpg','cat_gift_plants',FALSE,10023,TRUE,'Provisional prior exact-slug category placement; not a confirmed owner-name match. Provisional placement by plant type; non-owner-list product'),
@@ -888,7 +887,6 @@ INSERT INTO public."ProductCategory" ("productId","categoryId","ownerPriority","
 ('cmwdchqmi003gw3to8mjy80ui','cat_gift_plants',FALSE,10029,TRUE,'Provisional prior exact-slug category placement; not a confirmed owner-name match. Provisional placement by plant type; non-owner-list product'),
 ('cmwdchqmq003jw3to6sgopz1g','cat_gift_plants',FALSE,10032,TRUE,'Provisional prior exact-slug category placement; not a confirmed owner-name match. Provisional placement by plant type; non-owner-list product'),
 ('cmwdchqmv003mw3tohcy61puw','cat_hanging_plants_succulents',FALSE,10057,TRUE,'Provisional prior exact-slug category placement; not a confirmed owner-name match. Provisional placement by trailing/succulent form; review exact plant habit'),
-('cmwdchqn2003pw3tobtmbgmep','cat_office_plants',FALSE,10076,TRUE,'Provisional prior exact-slug category placement; not a confirmed owner-name match. Provisional placement by common office-plant use'),
 ('cmwdchqn8003sw3tocby1u2o7','cat_hanging_plants_succulents',FALSE,10054,TRUE,'Provisional prior exact-slug category placement; not a confirmed owner-name match. Provisional placement by trailing/succulent form; review exact plant habit'),
 ('cmwdchqnf003vw3to0q47reh3','cat_hanging_plants_succulents',FALSE,10056,TRUE,'Provisional prior exact-slug category placement; not a confirmed owner-name match. Provisional placement by trailing/succulent form; review exact plant habit'),
 ('cmwdchqnl003yw3tod2pj3jgr','cat_gift_plants',FALSE,10034,TRUE,'Provisional prior exact-slug category placement; not a confirmed owner-name match. Provisional placement by plant type; non-owner-list product'),
@@ -1013,7 +1011,7 @@ DO $verify$ BEGIN
 IF (SELECT count(*) FROM public."Product") <> 192 THEN RAISE EXCEPTION 'Count mismatch: Product'; END IF;
 IF (SELECT count(*) FROM public."ProductMedia") <> 278 THEN RAISE EXCEPTION 'Count mismatch: ProductMedia'; END IF;
 IF (SELECT count(*) FROM public."Inventory") <> 192 THEN RAISE EXCEPTION 'Count mismatch: Inventory'; END IF;
-IF (SELECT count(*) FROM public."ProductCategory") <> 192 THEN RAISE EXCEPTION 'Count mismatch: ProductCategory'; END IF;
+IF (SELECT count(*) FROM public."ProductCategory") <> 190 THEN RAISE EXCEPTION 'Count mismatch: ProductCategory'; END IF;
 IF EXISTS (SELECT 1 FROM public."Inventory" WHERE quantity <> 0) THEN RAISE EXCEPTION 'Inventory not zero'; END IF;
 IF (SELECT count(*) FROM public."Product" WHERE published) <> 123 THEN RAISE EXCEPTION 'Publication mismatch'; END IF;
 IF EXISTS (SELECT 1 FROM public."ProductMedia" a LEFT JOIN public."Product" p ON p.id=a."productId" WHERE p.id IS NULL) THEN RAISE EXCEPTION 'Orphan ProductMedia'; END IF;

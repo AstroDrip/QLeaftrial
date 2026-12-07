@@ -126,6 +126,10 @@ def build(source, schema_file, output):
     links = {}
     unresolved = []
     for p in products:
+        # Their source notes explicitly say identity is unconfirmed; neither has
+        # enough evidence to choose an owner leaf category. Keep visible in All Products.
+        if p['sku'] in ['QL-025', 'QL-038']:
+            unresolved.append(p['sku']); continue
         old = previous.get(p['slug'])
         if not old:
             unresolved.append(p['sku']); continue
