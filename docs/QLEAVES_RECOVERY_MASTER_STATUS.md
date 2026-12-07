@@ -1,6 +1,6 @@
 # QLeaves recovery master status
 
-Updated: 2026-12-07. Active objective: recover the production catalogue under the owner's explicit safety gates. No production write has occurred in this continuation.
+Updated: 2026-12-07. Production catalogue restored at 05:51:56 UTC (11:21:56 IST). Read-only database, public API and 48 live viewport checks passed. Admin bootstrap remains pending. Earlier phase notes below are historical checkpoints, not current blockers.
 
 ## Resume point and Git
 
@@ -23,7 +23,7 @@ Updated: 2026-12-07. Active objective: recover the production catalogue under th
 
 Local configuration has PostgreSQL provider, DATABASE_URL, DIRECT_URL and Supabase URL/keys. Runtime URL uses pooler port 6543, migration URL pooler port 5432. No values or credentials recorded here. Presence does not prove deployed runtime target identity.
 
-Pending: live target identity, deployed runtime connection verification, current counts/migrations/schema, production backup/export validation. Stop before writes if any Product/ProductMedia/Inventory/ProductCategory rows exist or target identity is unresolved.
+Completed: local target identity, owner confirmation of deployed runtime target, counts/migrations/schema and fresh backup validation. The catalogue is now nonempty: do not rerun the restoration. Its empty-table guard must remain enforced.
 
 ## Remaining phases
 
@@ -36,7 +36,7 @@ Pending: live target identity, deployed runtime connection verification, current
 
 ## Deployment/import status
 
-Import: not prepared/executed yet. Production deployment: not performed. No migration rerun.
+Import completed and independently verified. Stock-safety commit 1ab0684 deployed successfully before import; its live JavaScript bundle contains the zero-stock availability message. Reviewed catalogue artifacts checkpoint e4636b4 was pushed. No migration rerun.
 
 ## Phase 1 verified results
 
@@ -59,3 +59,21 @@ Import: not prepared/executed yet. Production deployment: not performed. No migr
 - Focused stock/product tests passed except obsolete expected labels/zero-stock expectations, which were updated to the owner's latest decisions and rerun. API order-integrity and category-preservation tests passed (14 tests combined); seven hierarchy/navigation unit tests passed. Root typecheck and production build passed; existing MapLibre bundle warning remains.
 - Reusable production executor defaults to read-only. Apply requires the reviewed target/source/SQL hashes, verified TLS CA, matching runtime/migration connections, all migrations applied, empty catalogue and exact categories. It writes/verifies a fresh private backup, locks protected tables, verifies their fingerprints within the import transaction, saves exact executed SQL/hash/timestamp and post-check results. It will not run until the zero-stock guard is deployed.
 - Admin email/password setup question is pending; credentials must be configured locally, never pasted into chat or committed. Existing seed would introduce development catalogue/account data, so it must not be run against production.
+
+## Phase 4 completed: production restoration
+
+- Guarded transaction committed at 2026-12-07T05:51:56.581Z. Counts: Product 192 (123 published recovered products and 69 unpublished owner drafts), ProductMedia 278, Inventory 192 (all zero), ProductCategory 190, Category 11. Owner-priority associations: 92. QL-025 and QL-038 remain unassigned pending identification.
+- Fresh backup: `test-results/recovery/before-import-2026-12-07T05-51-52-082Z.json.gz`, 3,011 bytes; SHA-256 `5219571ac048c64c2dd2d4f27cb74539c4616548f159d6a7d99c2c1d4436c62e`. Gzip, JSON and table counts verified before import.
+- Reviewed base SQL SHA-256: `dfe5b3f5f70141d0a9457eb481295bbf9a56632c1ebb5a098d5c7c393e2148e4`. Executed SQL with protected-table guards: `test-results/recovery/executed-2026-12-07T05-51-52-082Z.sql`, SHA-256 `e17d9dbb83de110be7fbacdcf46dd78a0ec4e3e55a6d4ce0acb687aca2532619`.
+- Independent post-import canonical field fingerprints match all 192 products, 278 media records, 192 inventory records and 190 category associations. Duplicate SKUs/slugs, orphan media/inventory and multiple category assignments: zero. Protected operational-table fingerprints remained unchanged; rate-limit buckets were excluded because live requests update them. Orders 0, OrderItems 0, AdminUser 0, StoreSettings 1.
+- Private backup and verification files remain ignored locally. No credentials or operational backup data were committed.
+
+## Phase 5: public integration checks
+
+- Public GET/HEAD verification passed at 2026-12-07T05:56:23.902Z. Catalogue and pagination expose exactly 123 unique published products, all with zero stock. Two product detail endpoints match catalogue IDs.
+- All 278 referenced media URLs return successful image responses. All 11 category filters return consistent membership and owner-first first-page ordering. Public root counts: Indoor Plants 106, Outdoor Plants 12, Garden Tools and Materials 3; two unassigned products remain accessible through All Products.
+- English case variants, original-name alias, Arabic and mixed English/Arabic Monstera searches passed. The report is `test-results/recovery/live-smoke.json`; the reusable check is `scripts/qleaves-recovery/verify-live.mjs`.
+- Owner reconfirmed delivery charges must be confirmed by the team for every order. No QAR 150 free-delivery threshold is restored.
+- All five delivery-charge regression tests passed, including totals below/at/above QAR 150, ignored client-supplied fees, admin fee confirmation and edited orders. Initial sandbox run could not connect to its local test server; rerun with localhost permission passed.
+- Native Edge CDP live layout audit passed 48 combinations: six routes (home, shop, category, product, About, Services), English/Arabic and widths 320/390/768/1440. No horizontal overflow or enabled add-to-cart buttons; Arabic direction is RTL; mobile product grids have two columns. Homepage shows two complete category cards at 320/390/768 and three at 1440 in both languages. No Playwright, screenshots, cart fabrication or order submissions used. Report: `test-results/recovery/live-layout.json`. This checks geometry and disabled controls; it does not constitute a complete accessibility audit or visual image review.
+- Remaining: secure first-admin creation/login verification; broader interactive accessibility and final visual review are not claimed complete. No real order, payment or customer message was submitted. Stock must be owner-confirmed before ordering can resume; 69 drafts still need owner data and review, and two unidentified recovered products need category confirmation.
