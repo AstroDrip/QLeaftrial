@@ -1,12 +1,13 @@
-import { useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSiteLanguage } from "../../app/providers";
 import { prefetchRoute } from "../../app/route-modules";
 import { ProductImage } from "../../components/ProductImage";
 import { AddToCartButton } from "../cart/AddToCartButton";
 import { localizeProduct } from "./localize-product";
-import { productApi } from "./product-api";
+import { useCardDetails } from "./use-card-details";
+import { SHOP_SPACES } from "../../../../api/src/lib/shop-spaces";
+import { productExcerpt } from "../../../../api/src/lib/product-excerpt";
 import type { ProductMedia, ProductSummary } from "./product-types";
 import { ProductPrice, forSale } from "./product-presentation";
 import { PhotoCrossfade } from "./PhotoCrossfade";
@@ -49,25 +50,25 @@ export function ProductCard({
   startPhoto?: number;
 }) {
   const { content, language, isArabic } = useSiteLanguage();
-  const queryClient = useQueryClient();
   const localized = localizeProduct(product, isArabic);
+  const description = productExcerpt(localized.description);
+  const placement = ({ indoor: isArabic ? "داخل المنزل" : "Indoors", outdoor: isArabic ? "خارج المنزل" : "Outdoors", "indoor-outdoor": isArabic ? "داخل المنزل وخارجه" : "Indoors or outdoors" } as Record<string, string>)[product.placement ?? ""];
+  const suitability = [placement, ...SHOP_SPACES.filter(space => product.spaces?.includes(space.key)).map(space => isArabic ? space.ar : space.en)].filter(Boolean).join(isArabic ? "، " : " · ");
+  const details = useCardDetails(Boolean(description || suitability));
+  const detailsId = useId();
   const Heading = headingLevel === 2 ? "h2" : "h3";
   // Up to three different photographs (the same picture is never shown twice).
   const photos = distinctPhotos(product.media?.length ? product.media : product.image ? [product.image] : []);
   const alt = isArabic ? localized.name : product.image?.altText || localized.name;
 
-  // Warm the product page (code and data) when the shopper shows intent.
+  // Warm route code only; card details already arrive in the shared catalogue.
   function prefetch() {
     prefetchRoute(`/plants/${product.slug}`);
-    void queryClient.prefetchQuery({
-      queryKey: ["product", product.slug, language],
-      queryFn: () => productApi.detail(`${encodeURIComponent(product.slug)}?lang=${language}`),
-      staleTime: 300_000,
-    });
   }
 
   return (
-    <li className="product-card" dir={isArabic ? "rtl" : "ltr"} lang={language} onMouseEnter={prefetch} onFocus={prefetch}>
+    <li className="product-card" dir={isArabic ? "rtl" : "ltr"} lang={language} data-details-open={details.open || undefined} {...details.handlers} onMouseEnter={prefetch}>
+      <div className="product-card__visual">
       <div className="product-card__media" data-orientation={orientationOf((photos[0] ?? []).find((item) => item.purpose === "catalog") ?? photos[0]?.[0])}>
         {photos.length > 1 ? (
           <CardPhotos photos={photos} alt={alt} eager={eager} startPhoto={startPhoto} />
@@ -79,8 +80,13 @@ export function ProductCard({
           <span className="product-card__badge product-card__badge--offer">{isArabic ? "عرض" : "Offer"}</span>
         ) : null}
       </div>
+      {description || suitability ? <div id={detailsId} className="product-card__details" role="tooltip" aria-hidden={!details.open}>
+        {description ? <p>{description}</p> : null}
+        {suitability ? <p className="product-card__suitability"><strong>{isArabic ? "المكان المناسب: " : "Suited to: "}</strong>{suitability}</p> : null}
+      </div> : null}
+      </div>
       <Heading className="product-card__name" title={localized.name}>
-        <Link to={`/plants/${product.slug}`} className="product-card__link" data-testid={`view-${product.slug}`}>
+        <Link to={`/plants/${product.slug}`} className="product-card__link" data-testid={`view-${product.slug}`} aria-describedby={details.open ? detailsId : undefined}>
           {localized.name}
         </Link>
       </Heading>

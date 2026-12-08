@@ -7,6 +7,7 @@ import { PendingOrderNotice } from "../features/checkout/PendingOrderNotice";
 import { Footer } from "./Footer";
 import { SkipLink } from "./SkipLink";
 import { SiteHeader } from "./SiteHeader";
+import { StorefrontScrollRestoration } from "./StorefrontScrollRestoration";
 
 export function Layout({ children }: { children?: ReactNode }) {
   const { isArabic } = useSiteLanguage();
@@ -16,6 +17,7 @@ export function Layout({ children }: { children?: ReactNode }) {
 
   return (
     <div className="page-root">
+      <StorefrontScrollRestoration />
       <SkipLink />
       <SiteHeader />
       <main id="main-content" className="main-content" dir={isArabic ? "rtl" : "ltr"} lang={isArabic ? "ar" : "en"}>

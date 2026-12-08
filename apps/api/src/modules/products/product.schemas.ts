@@ -34,6 +34,8 @@ export type ProductMedia = {
 };
 
 export type ProductSummary = {
+  description: string;
+  descriptionAr: string | null;
   categoryParent?: string | null;
   categoryPriority?: boolean;
   categorySortOrder?: number;

@@ -1,5 +1,6 @@
 import { PLACEMENT_FILTERS, SIZE_FILTERS, inSize, placementValues, sizeRange } from "../../lib/product-size.js";
 import { prisma } from "../../lib/prisma.js";
+import { productExcerpt } from "../../lib/product-excerpt.js";
 import type { ProductDetail, ProductQuery, ProductSummary } from "./product.schemas.js";
 import { searchPublishedProducts } from "./product-search-index.js";
 import { canonicalCategory, categoryName, compareCategories, SHOP_CATEGORIES } from "../../lib/shop-categories.js";
@@ -159,6 +160,8 @@ function toSummary(
     slug: product.slug,
     name: isArabic && product.nameAr?.trim() ? product.nameAr : product.name,
     nameAr: product.nameAr,
+    description: productExcerpt(isArabic && product.descriptionAr?.trim() ? product.descriptionAr : product.description),
+    descriptionAr: product.descriptionAr ? productExcerpt(product.descriptionAr) : null,
     ...publicCategoryFields(product.categories),
     spaces: product.spaces?.map(entry => entry.space) ?? [],
     light: isArabic && product.lightAr?.trim() ? product.lightAr : product.light,

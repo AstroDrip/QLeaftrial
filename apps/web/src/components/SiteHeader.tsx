@@ -58,6 +58,9 @@ export function SiteHeader() {
 
   useEffect(() => { setMenuOpen(false); }, [pathname]);
   useEffect(() => { if (!menuMode) setMenuOpen(false); }, [menuMode]);
+  useLayoutEffect(() => {
+    if (open) panel.current?.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
+  }, [open]);
 
   // The one cart button glides from the header to just under the opened menu, centred beneath it, and back.
   // The target is measured from the real layout (the cart's resting box and the panel's height), never guessed.
@@ -103,7 +106,6 @@ export function SiteHeader() {
   function toggleMenu() {
     if (open) { closeMenu(); return; }
     setMenuOpen(true);
-    requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>("a")?.focus({ preventScroll: true }));
   }
 
   return (

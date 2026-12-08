@@ -86,7 +86,7 @@ describe("the saved catalogue", () => {
     expect(await screen.findByTestId("catalog-saved")).toHaveTextContent(/confirmed at checkout/i);
     expect(screen.queryByTestId("catalog-error")).not.toBeInTheDocument();
     // Categories come from the saved products, with their real counts.
-    expect(screen.getByRole("button", { name: /^Outdoor \d/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^Outdoor Plants \d/ })).toBeEnabled();
   });
 
   it("adds the checkout note when the live list has not answered after a few seconds", async () => {
@@ -114,7 +114,7 @@ describe("the saved catalogue", () => {
     expect(await screen.findByRole("heading", { name: "Pothos" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Monstera" })).toBeInTheDocument();
     // Category tiles show no counts; the saved catalogue still leads to the right category.
-    const indoor = screen.getAllByRole("link", { name: /^Indoor$/ })[0];
+    const indoor = screen.getAllByRole("link", { name: /^Indoor Plants$/ })[0];
     expect(indoor).toHaveAttribute("href", "/shop?category=indoor");
     expect(indoor).not.toHaveTextContent(/product/);
     expect(screen.queryByText(/briefly unavailable/i)).not.toBeInTheDocument();

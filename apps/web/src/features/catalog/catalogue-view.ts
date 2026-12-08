@@ -5,6 +5,7 @@ import { searchProducts } from "./search";
 import { canonicalCategory } from "./shop-categories";
 import { compareCategorizedProducts, categoryDescendantSlugs } from "../../../../api/src/lib/category-hierarchy";
 import { inSize, placementValues } from "./product-size";
+import { productExcerpt } from "../../../../api/src/lib/product-excerpt";
 
 // Answers a product-list query from the saved catalogue the same way the API would (same filters, search
 // fields, sort orders and page size), so switching from saved to live data never reshuffles the page.
@@ -39,6 +40,8 @@ export function catalogueProductToSummary(product: CatalogueProduct, language: S
     slug: product.slug,
     name: arabic && product.nameAr?.trim() ? product.nameAr : product.name,
     nameAr: product.nameAr,
+    description: productExcerpt(arabic && product.descriptionAr?.trim() ? product.descriptionAr : product.description),
+    descriptionAr: product.descriptionAr ? productExcerpt(product.descriptionAr) : null,
     category: product.categorySortOrder === undefined ? "" : product.category,
     categoryParent: product.categorySortOrder === undefined ? null : product.categoryParent,
     categoryPriority: product.categoryPriority,

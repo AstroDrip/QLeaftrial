@@ -50,7 +50,7 @@ describe("home page shelves", () => {
 
   it("shows category tiles without product counts, and marks an empty category as coming soon", async () => {
     renderHome([plant("p1"), plant("p2", { category: "outdoor-flowering-plants", categoryParent: "outdoor" })]);
-    const indoor = await screen.findByRole("link", { name: /^Indoor$/ });
+    const indoor = await screen.findByRole("link", { name: /^Indoor Plants$/ });
     expect(indoor).not.toHaveTextContent(/product/);
     const counts = [...document.querySelectorAll(".home-categories li:not([aria-hidden]) .home-categories__count")].map((node) => node.textContent);
     expect(counts.every((text) => text === "Coming soon")).toBe(true);

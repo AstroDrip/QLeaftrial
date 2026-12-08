@@ -251,7 +251,15 @@ body:has(.site-header--menu-open) .floating-cart { opacity: 0; visibility: hidde
 /* ---------- Product cards ---------- */
 .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--space-5) var(--space-4); margin: 0; padding: 0; list-style: none; }
 .product-card { position: relative; display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
-.product-card__media + .product-card__name { margin-top: .25rem; }
+.product-card__visual { position: relative; min-width: 0; }
+.product-card__details { position: absolute; inset-inline: 0; bottom: 0; z-index: 2; padding: .65rem; border: 1px solid rgba(52, 71, 52, .2); border-radius: var(--radius-md); background: rgba(255, 254, 236, .94); color: var(--ink); backdrop-filter: blur(10px); box-shadow: 0 4px 16px rgba(22, 31, 24, .12); font-size: clamp(.7rem, 1vw, .85rem); line-height: 1.45; opacity: 0; visibility: hidden; transform: translateY(5px); transition: opacity 160ms ease, transform 160ms ease, visibility 160ms; pointer-events: none; }
+.product-card__details p { margin: 0; overflow-wrap: anywhere; }
+.product-card__details p + p { margin-top: .35rem; }
+.product-card__details > p:first-child:not(.product-card__suitability) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.product-card[data-details-open] .product-card__details { opacity: 1; visibility: visible; transform: none; }
+.product-card__link, .product-card__media { -webkit-touch-callout: none; }
+@media (prefers-reduced-motion: reduce) { .product-card__details, .product-card__media img { transition: none; } }
+.product-card__visual + .product-card__name { margin-top: .25rem; }
 .product-card__media { position: relative; overflow: hidden; aspect-ratio: 1; border-radius: var(--radius-md); background: #fff; }
 /* The card's shape comes from its first photograph only, so a slideshow never changes the card's size. */
 .product-card__media[data-orientation="portrait"] img { object-position: center 40%; }

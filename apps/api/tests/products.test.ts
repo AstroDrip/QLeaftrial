@@ -45,6 +45,13 @@ describe("product catalogue", () => {
   );
   expect(response.body).not.toHaveProperty("arAsset");
 });
+  it("carries existing bilingual card descriptions through product listings", async () => {
+    await prisma.product.update({ where: { slug: "house-plant" }, data: { description: "Owner description.", descriptionAr: "وصف النبات من المالك", placement: "indoor" } });
+    const en = await request(createApp()).get("/api/v1/products?q=house").expect(200);
+    const ar = await request(createApp()).get("/api/v1/products?q=house&lang=ar").expect(200);
+    expect(en.body.items[0]).toMatchObject({ description: "Owner description.", placement: "indoor" });
+    expect(ar.body.items[0]).toMatchObject({ description: "وصف النبات من المالك", descriptionAr: "وصف النبات من المالك" });
+  });
 
   it("filters by category and light while excluding unpublished products", async () => {
     await prisma.product.create({
@@ -185,7 +192,7 @@ describe("product catalogue", () => {
     const response = await request(createApp()).get("/api/v1/products/filters");
 
     expect(response.status).toBe(200);
-    expect(response.body.categories).toContain("Outdoor");
+    expect(response.body.categories).toContain("Outdoor Plants");
     expect(response.body.lights).toContain("Full sun");
     expect(response.body.categoryLabels.indoor).toBe("نباتات داخلية");
     expect(response.body.lightLabels["Bright indirect"]).toBe("إضاءة ساطعة غير مباشرة");

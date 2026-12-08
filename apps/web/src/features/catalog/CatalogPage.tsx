@@ -166,7 +166,7 @@ export function CatalogPage() {
       }
       if (!keepPage) next.delete("page");
       return next;
-    });
+    }, { preventScrollReset: true, state: { qleavesPreserveScroll: true } });
   }
 
   function goTo(page: number) {
@@ -302,7 +302,7 @@ export function CatalogPage() {
                   </button>
                 </li>
               ))}
-              <li><button type="button" className="catalog__clear" onClick={() => setSearchParams(category ? { category } : {})} data-testid="clear-filters">{content.common.clear}</button></li>
+              <li><button type="button" className="catalog__clear" onClick={() => setSearchParams(category ? { category } : {}, { preventScrollReset: true, state: { qleavesPreserveScroll: true } })} data-testid="clear-filters">{content.common.clear}</button></li>
             </ul>
           ) : null}
         </div>
@@ -333,7 +333,7 @@ export function CatalogPage() {
         ) : !shown || shown.items.length === 0 ? (
           <div className="catalog__empty" data-testid="catalog-empty">
             <p>{t.noResults}</p>
-            <button type="button" className="button button--secondary" onClick={() => setSearchParams({})}>{t.showAll}</button>
+            <button type="button" className="button button--secondary" onClick={() => setSearchParams({}, { preventScrollReset: true, state: { qleavesPreserveScroll: true } })}>{t.showAll}</button>
           </div>
         ) : (
           <ul className="product-grid" data-testid="product-grid" aria-label={heading} aria-busy={isPlaceholderData}>

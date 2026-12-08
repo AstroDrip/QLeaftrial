@@ -18,12 +18,17 @@ describe("homepage bootstrap", () => {
   ];
   const bootstrap = buildHomeBootstrap({ version: "2026-11-14T20:21:03.609Z", generatedAt: "2026-11-14T20:22:00.000Z", products });
 
-  it("stays small however large the catalogue is, and carries no descriptions", () => {
+  it("stays bounded and carries short owner-provided description excerpts", () => {
     expect(bootstrap.productCount).toBe(341);
     expect(bootstrap.products.length).toBeLessThanOrEqual(36);
-    expect(JSON.stringify(bootstrap).length).toBeLessThan(25_000);
-    expect(JSON.stringify(bootstrap)).not.toContain("A long description");
+    expect(JSON.stringify(bootstrap).length).toBeLessThan(45_000);
+    expect(bootstrap.products[0].description).toContain("A long description");
+    expect(bootstrap.products.every(product => product.description.length <= 221)).toBe(true);
     expect(isHomeBootstrap(bootstrap)).toBe(true);
+  });
+  it("preserves Arabic descriptions and only supplied placement/space fields", () => {
+    const value = buildHomeBootstrap({ version: "2026-12-07T00:00:00.000Z", generatedAt: "", products: [product(1, { descriptionAr: "وصف من المالك", placement: "indoor", spaces: ["desk"] })] });
+    expect(value.products[0]).toMatchObject({ descriptionAr: "وصف من المالك", placement: "indoor", spaces: ["desk"] });
   });
 
   it("holds the featured products, the newest plants (no garden accessories among them) and the offers", () => {

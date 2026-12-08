@@ -15,6 +15,8 @@ export interface ProductMedia {
 }
 
 export interface ProductSummary {
+  description?: string;
+  descriptionAr?: string | null;
   categoryParent?: string | null;
   categoryPriority?: boolean;
   categorySortOrder?: number;

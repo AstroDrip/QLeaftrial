@@ -1,5 +1,6 @@
 import { shelfPools } from "./home-shelves.js";
 import { catalogueSizePhotos } from "./product-photos.js";
+import { productExcerpt } from "./product-excerpt.js";
 
 // The homepage bootstrap: a small, customer-safe cut of the public catalogue that ships inside the storefront's
 // own HTML, so a first-time visitor sees categories and products without waiting for any request. It is built by
@@ -8,6 +9,7 @@ import { catalogueSizePhotos } from "./product-photos.js";
 export type BootstrapMedia = { url: string; altText: string; width: number | null; height: number | null; purpose: string | null; sortOrder: number; photoKey?: string | null };
 
 export type BootstrapSourceProduct = {
+  description?: string; descriptionAr?: string | null; placement?: string | null; spaces?: string[];
   id: string; slug: string; name: string; nameAr: string | null; category: string; categoryAr: string | null;
   categoryParent?: string | null; categoryPriority?: boolean; categorySortOrder?: number;
   light: string | null; lightAr: string | null; priceQar: number; compareAtPriceQar?: number | null;
@@ -17,7 +19,7 @@ export type BootstrapSourceProduct = {
   media?: BootstrapMedia[];
 };
 
-export type BootstrapProduct = BootstrapSourceProduct & { description: ""; descriptionAr: null; media: BootstrapMedia[] };
+export type BootstrapProduct = BootstrapSourceProduct & { description: string; descriptionAr: string | null; media: BootstrapMedia[] };
 
 export type HomeBootstrap = {
   /** Same version string as the catalogue it was cut from; a newer catalogue always replaces it. */
@@ -59,7 +61,9 @@ export function buildHomeBootstrap(catalogue: { version: string; generatedAt: st
       stock: product.stock, inStock: product.inStock, createdAt: product.createdAt,
       image: product.image,
       // Cards change photographs before the API answers too: the card-size file of each distinct photograph.
-      description: "", descriptionAr: null, media: catalogueSizePhotos(product.media?.length ? product.media : product.image ? [product.image] : []),
+      description: productExcerpt(product.description), descriptionAr: product.descriptionAr ? productExcerpt(product.descriptionAr) : null,
+      placement: product.placement ?? null, spaces: product.spaces ?? [],
+      media: catalogueSizePhotos(product.media?.length ? product.media : product.image ? [product.image] : []),
     })),
   };
 }

@@ -38,14 +38,26 @@ for (const width of widths) {
     }
     await evaluate('document.fonts.ready');
     // Full-page capture alone does not trigger lazy maps or below-fold observers.
-    await evaluate(`(async()=>{for(let y=0;y<document.documentElement.scrollHeight;y+=innerHeight){scrollTo(0,y);await new Promise(r=>setTimeout(r,80));}scrollTo(0,0);})()`);
-    await evaluate(`Promise.race([Promise.allSettled([...document.images].map(image => { image.loading='eager'; return image.decode(); })), new Promise(resolve => setTimeout(resolve, 8000))])`);
+    if (process.env.RELEASE1_QA_VIEWPORT_ONLY !== '1') {
+      await evaluate(`(async()=>{for(let y=0;y<document.documentElement.scrollHeight;y+=innerHeight){scrollTo(0,y);await new Promise(r=>setTimeout(r,80));}scrollTo(0,0);})()`);
+    }
+    await evaluate(`Promise.race([Promise.allSettled([...document.images].filter(image => ${process.env.RELEASE1_QA_VIEWPORT_ONLY === '1' ? 'image.getBoundingClientRect().top < innerHeight' : 'true'}).map(image => { image.loading='eager'; return image.decode(); })), new Promise(resolve => setTimeout(resolve, 8000))])`);
     await delay(250);
     const name = `${width}${language === 'ar' ? '-ar' : ''}-${route.replace(/[^a-z0-9]/gi, '_') || 'home'}`;
     const metrics = await evaluate(`(() => { const grids=[...document.querySelectorAll('.product-grid')].map(g=>({ columns:getComputedStyle(g).gridTemplateColumns, count:g.children.length })); return {title:document.title, width:innerWidth, scroll:document.documentElement.scrollWidth, grids, heading:document.querySelector('h1')?.textContent, brokenImages:[...document.images].filter(i=>i.complete && !i.naturalWidth && i.getBoundingClientRect().width>0).map(i=>i.getAttribute('src')).slice(0,8)}; })()`);
     Object.assign(metrics, await evaluate(`(() => { const blog=document.querySelector('.blog-grid'), rail=document.querySelector('.rail__scroller'), bounds=rail?.getBoundingClientRect(); return { blogColumns:blog ? getComputedStyle(blog).columnCount : null, paymentWidths:[...document.querySelectorAll('.checkout-payment-option')].map(e=>e.getBoundingClientRect().width), completeCategoryCards:bounds ? [...rail.querySelectorAll('.home-categories > li')].filter(e=>{const r=e.getBoundingClientRect();return r.left>=bounds.left-1 && r.right<=bounds.right+1;}).length : null }; })()`));
     Object.assign(metrics, await evaluate(`(() => { const rail=document.querySelector('.rail__scroller'), list=rail?.querySelector('ul'), card=list?.querySelector('li'), hero=document.querySelector('.brand-hero'), support=document.querySelector('.brand-page .legal-page__content'); return { categoryGeometry:rail ? {width:rail.clientWidth,gap:parseFloat(getComputedStyle(list).columnGap),columns:Number(getComputedStyle(rail).getPropertyValue('--rail-cols')),cardWidth:card.getBoundingClientRect().width,cards:list.children.length} : null, brandGeometry:hero ? {columns:getComputedStyle(hero).gridTemplateColumns,width:hero.getBoundingClientRect().width,supportWidth:support?.getBoundingClientRect().width,textWidth:hero.firstElementChild.getBoundingClientRect().width} : null }; })()`));
-    const screenshot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+    if (process.env.RELEASE1_QA_SCROLL_TO) {
+      await evaluate(`document.querySelector(${JSON.stringify(process.env.RELEASE1_QA_SCROLL_TO)})?.scrollIntoView({block:'center'})`);
+      await delay(300);
+    }
+    if (route === '/shop' && process.env.RELEASE1_QA_HOVER === '1') {
+      const point = await evaluate(`(()=>{const card=document.querySelector('.product-card');card.scrollIntoView({block:'center'});const r=card.getBoundingClientRect();return {x:r.x+30,y:r.y+40};})()`);
+      await call('Input.dispatchMouseEvent', { type:'mouseMoved', ...point });
+      await delay(200);
+      if (!await evaluate(`document.querySelector('.product-card').dataset.detailsOpen==='true'`)) throw new Error('Hover details missing');
+    }
+    const screenshot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: process.env.RELEASE1_QA_VIEWPORT_ONLY !== '1' });
     await writeFile(`test-results/release1/${name}.png`, Buffer.from(screenshot.data, 'base64'));
     if (route === '/checkout' && process.env.RELEASE1_QA_INTERACTIONS === '1') {
       await evaluate(`document.querySelector('input[value="fawran"]')?.click()`);
@@ -75,5 +87,6 @@ for (const width of widths) {
 }
 const report = (process.env.RELEASE1_QA_REPORT || language).replace(/[^a-z0-9-]/gi, '');
 await writeFile(`test-results/release1/metrics-${report}.json`, JSON.stringify(results, null, 2));
-socket.close();
+await new Promise(resolve => { socket.onclose = resolve; socket.close(); });
+await fetch('http://127.0.0.1:9333/json/close/' + target.id).catch(() => {});
 console.log(JSON.stringify(results.map(({ route, viewport, width, scroll, heading, grids, brokenImages }) => ({ route, viewport, width, scroll, heading, grids, brokenImages })), null, 2));
