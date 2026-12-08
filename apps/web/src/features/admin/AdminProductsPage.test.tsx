@@ -21,7 +21,7 @@ const photo = (key: string, extra: Partial<AdminPhoto> = {}): AdminPhoto => ({ k
 const product = {
   id: "plant-1", slug: "monstera", name: "Monstera", category: "Indoor",
   description: "A lovely plant for your home.", light: "Bright indirect",
-  priceQar: 180, costPrice: 90, stock: 14, inStock: true, image: null,
+  priceQar: 180, costPrice: 90, image: null,
 };
 
 describe("AdminProductsPage", () => {
@@ -38,51 +38,45 @@ describe("AdminProductsPage", () => {
     vi.useRealTimers();
   });
 
-  it("autosaves integer stock and QAR price edits", async () => {
+  it("autosaves integer QAR price edits", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
 
-    const stock = await screen.findByRole("spinbutton", { name: /monstera stock/i });
     const price = screen.getByRole("spinbutton", { name: /monstera price/i });
-    await user.clear(stock);
-    await user.type(stock, "19");
     await user.clear(price);
     await user.type(price, "205");
     await act(async () => { vi.advanceTimersByTime(400); });
 
-    expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { stock: 19 });
     expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { priceQar: 205 });
     expect(await screen.findByText(/saved/i)).toBeInTheDocument();
   });
 
-  it("does not turn a temporarily empty field into zero", async () => {
+  it("does not turn a temporarily empty price into zero", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
-    const stock = await screen.findByRole("spinbutton", { name: /monstera stock/i });
+    const price = screen.getByRole("spinbutton", { name: /monstera price/i });
     vi.mocked(adminApi.updateProduct).mockClear();
-    await user.clear(stock);
+    await user.clear(price);
     await user.tab();
     await act(async () => { vi.advanceTimersByTime(400); });
     expect(adminApi.updateProduct).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent(/stock must be a non-negative whole number/i);
+    expect(screen.getByRole("alert")).toHaveTextContent(/must be a non-negative whole number/i);
   });
 
   it("keeps a failed field visible after a different field saves", async () => {
     vi.mocked(adminApi.updateProduct).mockImplementation(async (_id, patch) => {
-      if (patch.stock !== undefined) throw new Error("offline");
+      if (patch.priceQar !== undefined) throw new Error("offline");
       return { ...product, ...patch };
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
-    const stock = await screen.findByRole("spinbutton", { name: /monstera stock/i });
     const price = screen.getByRole("spinbutton", { name: /monstera price/i });
-    await user.clear(stock); await user.type(stock, "20");
     await user.clear(price); await user.type(price, "210");
     await act(async () => { vi.advanceTimersByTime(800); });
-    expect(await screen.findByRole("alert")).toHaveTextContent(/stock save failed/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/price save failed/i);
   });
 
   it("shows name, category, light and description in the English view without switching language", async () => {

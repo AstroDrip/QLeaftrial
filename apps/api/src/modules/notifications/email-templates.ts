@@ -22,7 +22,7 @@ const HEADLINE: Record<NotificationEvent, string> = {
   PAYMENT_FAILED: "Payment failed",
   ORDER_CANCELLED: "Order declined",
 };
-const PAYMENT_METHOD: Record<string, string> = { COD: "Cash on delivery", PAYMENT_LINK: "Payment link", FAWRAN: "Fawran", CARD: "Card (online)" };
+const PAYMENT_METHOD: Record<string, string> = { COD: "Cash on delivery", FAWRAN: "Fawran" };
 const PAYMENT_STATUS: Record<string, string> = { PENDING: "Not paid yet", PAID: "Paid", FAILED: "Failed" };
 const MISSING = "Not provided";
 

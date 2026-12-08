@@ -12,7 +12,7 @@ import type { CatalogueProduct, CatalogueSnapshot } from "./catalogue-types";
 // the freshest valid one winning, and the freshest kept in the browser for next time.
 const product = (id: string, name = id.toUpperCase()): CatalogueProduct => ({
   id, slug: id, name, nameAr: null, description: "", descriptionAr: null, category: "Indoor Plants", categoryAr: null,
-  light: null, lightAr: null, priceQar: 100, stock: 3, inStock: true, image: null, media: [],
+  light: null, lightAr: null, priceQar: 100, image: null, media: [],
 });
 const copy = (generatedAt: string, ids: string[]): CatalogueSnapshot => ({
   version: generatedAt, generatedAt, productCount: ids.length, products: ids.map((id) => product(id)),

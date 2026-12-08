@@ -150,7 +150,7 @@ export function AdminSalesPage() {
               {report.data.topItems.length ? (
                 <ol className="admin-top-items">
                   {report.data.topItems.map((item) => (
-                    <li key={item.name}>
+                    <li key={item.productId}>
                       <span>{item.name}</span>
                       <strong>{item.quantity}</strong>
                     </li>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { FallbackImage } from "../../components/FallbackImage";
+import { ProductImagePlaceholder } from "../../components/ProductImagePlaceholder";
 import { ApiClientError } from "../../lib/api-error";
 import { friendlyError } from "../../lib/friendly-error";
 import { useSiteLanguage } from "../../app/providers";
@@ -116,7 +117,11 @@ export function ProductPhotosEditor({ product, onSaved, onStale }: { product: Ad
   return (
     <div className="admin-photos" data-testid="product-photos-editor">
       <div className={`admin-photos__main${busy ? " is-busy" : ""}`}>
-        <FallbackImage className="admin-product-card__image" src={current?.detailUrl ?? current?.url ?? "/images/hero/leaf-1.svg"} alt={current?.altText ?? ""} />
+        {current ? (
+          <FallbackImage className="admin-product-card__image" src={current.detailUrl ?? current.url} alt={current.altText ?? ""} />
+        ) : (
+          <ProductImagePlaceholder className="admin-product-card__image" />
+        )}
         {status ? <span className="admin-photos__status" role="status">{status}</span> : null}
       </div>
 
@@ -145,7 +150,7 @@ export function ProductPhotosEditor({ product, onSaved, onStale }: { product: Ad
         ))}
         {Array.from({ length: Math.max(0, MAX_PRODUCT_PHOTOS - photos.length) }, (_, index) => (
           <li key={`empty-${index}`} className="admin-photos__slot">
-            <button type="button" className="admin-photos__add" disabled={busy || !editable} onClick={() => addInput.current?.click()} aria-label={`${t.add} (${product.name})`}>
+            <button type="button" className="admin-photos__add" disabled={busy} onClick={() => addInput.current?.click()} aria-label={`${t.add} (${product.name})`}>
               <span aria-hidden="true">+</span>
               <span>{t.add}</span>
             </button>

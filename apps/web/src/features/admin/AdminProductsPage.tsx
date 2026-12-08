@@ -208,8 +208,8 @@ function ProductDetailsEditor({ product, language }: { product: AdminProduct; la
 function ProductRow({ product }: { product: AdminProduct }) {
   const { isArabic: adminIsArabic, language: adminLanguage } = useSiteLanguage();
   const t = adminIsArabic
-    ? { stock: "المخزون", price: "السعر (ر.ق)", invalid: "يجب أن يكون رقمًا صحيحًا غير سالب", stockFail: "فشل حفظ المخزون", priceFail: "فشل حفظ السعر", saving: "جارٍ الحفظ…", saved: "تم الحفظ", published: "منشور", draft: "غير منشور", publish: "انقر للنشر", unpublish: "انقر لإلغاء النشر", remove: "حذف", removing: "جارٍ الحذف…", removeFail: "فشل الحذف", hasOrders: "لا يمكن حذف هذا المنتج لأنه موجود في طلبات سابقة. ألغِ نشره بدلًا من ذلك.", cardLanguage: "لغة البطاقة", noArabic: "لا يوجد نص عربي بعد؛ يظهر النص الإنجليزي للعملاء.", confirmDelete: (name: string) => `حذف "${name}"؟ لا يمكن التراجع عن هذا الإجراء.` }
-    : { stock: "Stock", price: "Price (QAR)", invalid: "must be a non-negative whole number", stockFail: "Stock save failed", priceFail: "Price save failed", saving: "Saving…", saved: "Saved", published: "Published", draft: "Unpublished", publish: "Click to publish", unpublish: "Click to unpublish", remove: "Delete", removing: "Deleting…", removeFail: "Delete failed", hasOrders: "This product appears in past orders, so it can't be deleted. Unpublish it instead.", cardLanguage: "Card language", noArabic: "No Arabic copy yet; customers see the English text.", confirmDelete: (name: string) => `Delete "${name}"? This cannot be undone.` };
+    ? { price: "السعر (ر.ق)", invalid: "يجب أن يكون رقمًا صحيحًا غير سالب", priceFail: "فشل حفظ السعر", saving: "جارٍ الحفظ…", saved: "تم الحفظ", published: "منشور", draft: "غير منشور", publish: "انقر للنشر", unpublish: "انقر لإلغاء النشر", remove: "حذف", removing: "جارٍ الحذف…", removeFail: "فشل الحذف", hasOrders: "لا يمكن حذف هذا المنتج لأنه موجود في طلبات سابقة. ألغِ نشره بدلًا من ذلك.", cardLanguage: "لغة البطاقة", noArabic: "لا يوجد نص عربي بعد؛ يظهر النص الإنجليزي للعملاء.", confirmDelete: (name: string) => `حذف "${name}"؟ لا يمكن التراجع عن هذا الإجراء.` }
+    : { price: "Price (QAR)", invalid: "must be a non-negative whole number", priceFail: "Price save failed", saving: "Saving…", saved: "Saved", published: "Published", draft: "Unpublished", publish: "Click to publish", unpublish: "Click to unpublish", remove: "Delete", removing: "Deleting…", removeFail: "Delete failed", hasOrders: "This product appears in past orders, so it can't be deleted. Unpublish it instead.", cardLanguage: "Card language", noArabic: "No Arabic copy yet; customers see the English text.", confirmDelete: (name: string) => `Delete "${name}"? This cannot be undone.` };
   const queryClient = useQueryClient();
   const applyUpdate = useProductCacheUpdate();
   const [cardLanguage, setCardLanguage] = useState<SiteLanguage>(adminLanguage);
@@ -358,7 +358,7 @@ function ProductRow({ product }: { product: AdminProduct }) {
 
 export function AdminProductsPage() {
   const { content, isArabic } = useSiteLanguage();
-  const t = isArabic ? { add: "إضافة نبات", name: "الاسم", arabicName: "الاسم العربي", slug: "الرابط المختصر", sku: "رمز المنتج", category: "الفئة", arabicCategory: "الفئة العربية", light: "الإضاءة (اختياري، اتركها فارغة للأحواض والتربة والإكسسوارات)", arabicLight: "الإضاءة بالعربية (اختياري)", price: "السعر (ر.ق)", cost: "التكلفة (ر.ق)", stock: "المخزون", description: "الوصف", arabicDescription: "الوصف العربي", alt: "النص البديل للصورة", image: "صور النبات (من 1 إلى 3، الأولى هي الرئيسية)", preview: (n: number) => `الصورة المحددة ${n}`, tooMany: "اختر 3 صور كحد أقصى.", sameTwice: "اخترت الصورة نفسها مرتين.", step: (n: number, total: number) => `جارٍ إضافة الصورة ${n} من ${total}…`, partial: "أُضيف النبات، لكن تعذر رفع بعض الصور. أضفها من بطاقة المنتج.", unpricedHint: "بسعر 0 ر.ق يُحفظ النبات غير منشور؛ وإذا نشرته يرى العملاء «السعر قريبًا» ولا يمكنهم طلبه.", adding: "جارٍ الإضافة…", product: "المنتج", status: "الحالة", loading: "جارٍ تحميل المنتجات…", loadError: "تعذر تحميل المنتجات.", imageRequired: "صورة النبات مطلوبة.", addError: "تعذر إضافة النبات", newPlant: "نبات جديد", close: "إغلاق النموذج" } : { add: "Add plant", name: "Name", arabicName: "Arabic name", slug: "Slug", sku: "SKU", category: "Category", arabicCategory: "Arabic category", light: "Light (optional, leave empty for pots, soil and accessories)", arabicLight: "Arabic light (optional)", price: "Price (QAR)", cost: "Cost (QAR)", stock: "Stock", description: "Description", arabicDescription: "Arabic description", alt: "Image alt text", image: "Plant photos (1 to 3, the first is the main one)", preview: (n: number) => `Selected photo ${n}`, tooMany: "Choose at most 3 photos.", sameTwice: "The same photo was chosen twice.", step: (n: number, total: number) => `Adding photo ${n} of ${total}…`, partial: "The plant was added, but some photos could not be uploaded. Add them from the product card.", unpricedHint: "At 0 QAR the plant is saved unpublished; if you publish it, customers see \"Price coming soon\" and cannot order it.", adding: "Adding…", product: "Product", status: "Status", loading: "Loading products…", loadError: "Could not load products.", imageRequired: "A plant image is required.", addError: "Could not add plant", newPlant: "New plant", close: "Close form" };
+  const t = isArabic ? { add: "إضافة نبات", name: "الاسم", arabicName: "الاسم العربي", slug: "الرابط المختصر", sku: "رمز المنتج", category: "الفئة", arabicCategory: "الفئة العربية", light: "الإضاءة (اختياري، اتركها فارغة للأحواض والتربة والإكسسوارات)", arabicLight: "الإضاءة بالعربية (اختياري)", price: "السعر (ر.ق)", cost: "التكلفة (ر.ق)", description: "الوصف", arabicDescription: "الوصف العربي", alt: "النص البديل للصورة", image: "صور النبات (اختيارية، من 1 إلى 3)", preview: (n: number) => `الصورة المحددة ${n}`, tooMany: "اختر 3 صور كحد أقصى.", sameTwice: "اخترت الصورة نفسها مرتين.", step: (n: number, total: number) => `جارٍ إضافة الصورة ${n} من ${total}…`, partial: "أُضيف النبات، لكن تعذر رفع بعض الصور. أضفها من بطاقة المنتج.", unpricedHint: "بسعر 0 ر.ق يُحفظ النبات غير منشور؛ وإذا نشرته يرى العملاء «السعر قريبًا» ولا يمكنهم طلبه.", adding: "جارٍ الإضافة…", product: "المنتج", status: "الحالة", loading: "جارٍ تحميل المنتجات…", loadError: "تعذر تحميل المنتجات.", addError: "تعذر إضافة النبات", newPlant: "نبات جديد", close: "إغلاق النموذج" } : { add: "Add plant", name: "Name", arabicName: "Arabic name", slug: "Slug", sku: "SKU", category: "Category", arabicCategory: "Arabic category", light: "Light (optional, leave empty for pots, soil and accessories)", arabicLight: "Arabic light (optional)", price: "Price (QAR)", cost: "Cost (QAR)", description: "Description", arabicDescription: "Arabic description", alt: "Image alt text", image: "Plant photos (optional, 1 to 3)", preview: (n: number) => `Selected photo ${n}`, tooMany: "Choose at most 3 photos.", sameTwice: "The same photo was chosen twice.", step: (n: number, total: number) => `Adding photo ${n} of ${total}…`, partial: "The plant was added, but some photos could not be uploaded. Add them from the product card.", unpricedHint: "At 0 QAR the plant is saved unpublished; if you publish it, customers see \"Price coming soon\" and cannot order it.", adding: "Adding…", product: "Product", status: "Status", loading: "Loading products…", loadError: "Could not load products.", addError: "Could not add plant", newPlant: "New plant", close: "Close form" };
   const queryClient = useQueryClient();
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState("");
@@ -386,12 +386,15 @@ export function AdminProductsPage() {
   // product stays (it is complete with one photo) and the owner is told to add the rest from its card.
   const create = useMutation({
     mutationFn: async ({ input, files }: { input: CreateAdminProductFields; files: File[] }) => {
+      if (files.length === 0) {
+        return { product: await adminApi.createProduct(input), partial: false };
+      }
       const progress = (n: number) => (step: PhotoProgress) => { if (step.step !== "saving") setCreateStep(t.step(n, files.length)); };
       let product = await adminApi.createProductWithImage(input, files[0], undefined, progress(1));
       putInList(product);
       for (const [index, file] of files.slice(1).entries()) {
         try {
-          product = await adminApi.addPhoto(product.id, file, input.imageAltText, progress(index + 2));
+          product = await adminApi.addPhoto(product.id, file, input.imageAltText?.trim() || product.name, progress(index + 2));
           putInList(product);
         } catch {
           return { product, partial: true };
@@ -437,8 +440,8 @@ export function AdminProductsPage() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
-    if (imageFiles.length === 0) {
-      setFormError(t.imageRequired);
+    if (imageFiles.length > 0 && !form.imageAltText?.trim()) {
+      setFormError(isArabic ? "النص البديل للصورة مطلوب عند اختيار صورة." : "Image alt text is required when selecting a photograph.");
       return;
     }
     create.mutate({
@@ -492,8 +495,8 @@ export function AdminProductsPage() {
           <label>{t.cost}<input required type="number" min="0" step="1" value={form.costPrice} onChange={(event) => updateField("costPrice", Number(event.target.value))} /></label>
           <label className="admin-product-form__full">{t.description}<textarea required minLength={10} value={form.description} onChange={(event) => updateField("description", event.target.value)} /></label>
           <label className="admin-product-form__full">{t.arabicDescription}<textarea dir="rtl" required minLength={10} value={form.descriptionAr} onChange={(event) => updateField("descriptionAr", event.target.value)} /></label>
-          <label>{t.alt}<input required value={form.imageAltText} onChange={(event) => updateField("imageAltText", event.target.value)} /></label>
-          <label>{t.image}<input ref={imageInput} required type="file" multiple accept={acceptedPhotoTypes()} onChange={(event) => void readImages([...(event.target.files ?? [])])} /></label>
+          <label>{t.alt}<input required={imageFiles.length > 0} value={form.imageAltText} onChange={(event) => updateField("imageAltText", event.target.value)} /></label>
+          <label>{t.image}<input ref={imageInput} type="file" multiple accept={acceptedPhotoTypes()} onChange={(event) => void readImages([...(event.target.files ?? [])])} /><span className="admin-product-form__hint">{isArabic ? "اختيارية؛ يمكن إضافة الصور لاحقًا." : "Optional; photographs can be added later."}</span></label>
         </div>
         {imagePreviews.length ? (
           <ol className="admin-product-form__photos">

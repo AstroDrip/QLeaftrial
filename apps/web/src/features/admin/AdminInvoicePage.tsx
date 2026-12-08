@@ -10,13 +10,13 @@ import "./invoice.css";
 const copy = {
   en: {
     title: "Invoice", back: "All invoices", print: "Print / save as PDF", loading: "Loading invoice…", missing: "This invoice could not be found.", declined: "Declined orders do not have an invoice.",
-    number: "Invoice no.", date: "Date", time: "Time (Qatar)", orderNo: "Order no.", billTo: "Billed to", method: { COD: "Cash on delivery", PAYMENT_LINK: "Payment link", FAWRAN: "Fawran" },
+    number: "Invoice no.", date: "Date", time: "Time (Qatar)", orderNo: "Order no.", billTo: "Billed to", method: { COD: "Cash on delivery", FAWRAN: "Fawran" },
     item: "Item", qty: "Qty", amount: "Amount (QAR)", subtotal: "Subtotal", delivery: "Delivery", total: "Total", notes: "Delivery notes", toConfirm: "To be confirmed by QLeaves", totalBefore: "Total before delivery", each: "each",
     cr: "Commercial Registration", license: "E-commerce license", thanks: "Thank you for choosing QLeaves.",
   },
   ar: {
     title: "فاتورة", back: "كل الفواتير", print: "طباعة / حفظ PDF", loading: "جارٍ تحميل الفاتورة…", missing: "تعذر العثور على هذه الفاتورة.", declined: "الطلبات المرفوضة ليس لها فاتورة.",
-    number: "رقم الفاتورة", date: "التاريخ", time: "الوقت (بتوقيت قطر)", orderNo: "رقم الطلب", billTo: "العميل", method: { COD: "الدفع عند الاستلام", PAYMENT_LINK: "رابط دفع", FAWRAN: "فوراً" },
+    number: "رقم الفاتورة", date: "التاريخ", time: "الوقت (بتوقيت قطر)", orderNo: "رقم الطلب", billTo: "العميل", method: { COD: "الدفع عند الاستلام", FAWRAN: "فوراً" },
     item: "المنتج", qty: "الكمية", amount: "المبلغ (QAR)", subtotal: "المجموع الفرعي", delivery: "التوصيل", total: "الإجمالي", notes: "ملاحظات التوصيل", toConfirm: "ستؤكدها QLeaves", totalBefore: "الإجمالي قبل التوصيل", each: "للقطعة",
     cr: "السجل التجاري", license: "ترخيص التجارة الإلكترونية", thanks: "شكرًا لاختياركم QLeaves.",
   },

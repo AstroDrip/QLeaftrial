@@ -33,16 +33,15 @@ describe("client catalogue import", () => {
     const ordered = await seededProduct("house-plant");
     await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: ordered.id, quantity: 1 }] }));
 
-    const before = await prisma.product.findMany({ include: { media: true, inventory: true }, orderBy: { id: "asc" } });
+    const before = await prisma.product.findMany({ include: { media: true }, orderBy: { id: "asc" } });
     const result = await importCatalog();
 
     const catalog = readCatalog();
     expect(result.created).toBe(catalog.filter(row => !before.some(existing => existing.sku === row.sku || existing.slug === row.slug)).length);
-    expect(await prisma.product.findMany({ where: { id: { in: before.map(row => row.id) } }, include: { media: true, inventory: true }, orderBy: { id: "asc" } })).toEqual(before);
+    expect(await prisma.product.findMany({ where: { id: { in: before.map(row => row.id) } }, include: { media: true }, orderBy: { id: "asc" } })).toEqual(before);
     expect(result.removed).toBe(0);
     expect(result.unpublished).toBe(0);
-    const imported = await prisma.product.findUnique({ where: { slug: catalog[0].slug }, include: { inventory: true, media: true } });
-    expect(imported?.inventory?.quantity).toBe(IMPORTED_STOCK);
+    const imported = await prisma.product.findUnique({ where: { slug: catalog[0].slug }, include: { media: true } });
     expect(imported?.media.length).toBe(catalog[0].media.length);
   });
 
@@ -51,7 +50,7 @@ describe("client catalogue import", () => {
 
     const drafts = await prisma.product.findMany({
       where: { slug: { startsWith: "bougainvillea-" }, published: false },
-      include: { inventory: true, media: { orderBy: { sortOrder: "asc" } } },
+      include: { media: { orderBy: { sortOrder: "asc" } } },
       orderBy: { slug: "asc" },
     });
 
@@ -61,7 +60,6 @@ describe("client catalogue import", () => {
       expect(draft).toMatchObject({ published: false, priceQar: 0, costPrice: 0, category: "Outdoor Plants", needsReview: true });
       expect(draft.name).toMatch(/^Bougainvillea /);
       expect(draft.sku).toMatch(/^HB-DRAFT-\d$/);
-      expect(draft.inventory?.quantity).toBe(0);
       expect(draft.media.map((media) => media.purpose)).toEqual(["catalog", "detail"]);
       // Upright photos keep their own proportions instead of being squared.
       for (const media of draft.media) expect(media.height! / media.width!).toBeGreaterThan(1.1);
@@ -70,14 +68,13 @@ describe("client catalogue import", () => {
     expect(await prisma.product.findUnique({ where: { slug: "bougainvillea-pink" } })).toMatchObject({ published: true });
   });
 
-  it("adds every new plant from the client's photos as a hidden draft with no price or stock", async () => {
+  it("adds every new plant from the client's photos as a hidden draft with no price", async () => {
     await importCatalog();
 
-    const drafts = await prisma.product.findMany({ where: { sku: { startsWith: "QL-0" } }, include: { inventory: true, media: true } });
+    const drafts = await prisma.product.findMany({ where: { sku: { startsWith: "QL-0" } }, include: { media: true } });
     expect(drafts).toHaveLength(88);
     for (const draft of drafts) {
       expect(draft).toMatchObject({ published: false, priceQar: 0 });
-      expect(draft.inventory?.quantity).toBe(0);
       expect(draft.media.length).toBeGreaterThanOrEqual(2);
       expect(draft.descriptionAr && draft.nameAr).toBeTruthy();
     }

@@ -53,7 +53,10 @@ export async function ensureCategories(tx: Prisma.TransactionClient) {
 }
 
 export async function inspectCategoryPlan(tx: Prisma.TransactionClient, rows: PlacementRow[]) {
-  const [products, media, inventory] = await Promise.all([tx.product.findMany({ orderBy: { id: "asc" } }), tx.productMedia.findMany({ orderBy: { id: "asc" } }), tx.inventory.findMany({ orderBy: { productId: "asc" } })]);
+  const [products, media] = await Promise.all([
+    tx.product.findMany({ orderBy: { id: "asc" } }),
+    tx.productMedia.findMany({ orderBy: { id: "asc" } }),
+  ]);
   const byId = new Map(products.map(product => [product.id, product]));
   const issues: string[] = [];
   if (rows.length !== 124 || new Set(rows.map(row => row.productId)).size !== 124) issues.push("Expected 124 distinct placement IDs");
@@ -65,10 +68,10 @@ export async function inspectCategoryPlan(tx: Prisma.TransactionClient, rows: Pl
     if (!product || product.sku !== row.sku || product.slug !== row.slug || product.published !== (row.published.toLowerCase() === "true")) issues.push(`Identity/publication mismatch: ${row.productId}`);
   }
   if (media.some(item => !byId.has(item.productId))) issues.push("Orphan media found");
-  return { issues, products, media, inventory };
+  return { issues, products, media };
 }
 
-/** Call inside a transaction. No Product, ProductMedia or Inventory writes. */
+/** Call inside a transaction. No Product or ProductMedia writes. */
 export async function applyCategoryPlan(tx: Prisma.TransactionClient, rows: PlacementRow[]) {
   const before = await inspectCategoryPlan(tx, rows);
   if (before.issues.length) throw new Error(before.issues.join("\n"));
@@ -82,7 +85,7 @@ export async function applyCategoryPlan(tx: Prisma.TransactionClient, rows: Plac
     } else await tx.productCategory.create({ data: { productId: row.productId, ...data } });
   }
   const after = await inspectCategoryPlan(tx, rows);
-  for (const key of ["products", "media", "inventory"] as const) if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) throw new Error(`Preservation check failed: ${key}`);
+  for (const key of ["products", "media"] as const) if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) throw new Error(`Preservation check failed: ${key}`);
   if (await tx.productCategory.count() !== 124) throw new Error("Expected exactly 124 category links");
   await tx.category.updateMany({ data: { updatedAt: new Date() } });
   return { products: 124, media: 280, links: 124, reviewTasks: rows.filter(row => plannedPlacement(row).reviewRequired).length };

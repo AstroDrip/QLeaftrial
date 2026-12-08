@@ -10,14 +10,13 @@ type ValidOrder = {
   addressLine1: string;
   area: string;
   deliveryNotes?: string;
-  paymentMethod: "COD" | "PAYMENT_LINK" | "FAWRAN";
+  paymentMethod: "COD" | "FAWRAN";
   deliveryFeeQar: number;
   items: Array<{ productId: string; quantity: number; unitPriceQar?: number }>;
 };
 
 export async function resetDatabase(): Promise<void> {
   await prisma.rateLimitBucket.deleteMany();
-  await prisma.inventoryMovement.deleteMany();
   await (prisma as any).adminAuditLog.deleteMany();
   await (prisma as any).notificationOutbox.deleteMany();
   await prisma.orderItem.deleteMany();
@@ -42,16 +41,6 @@ export async function seededProduct(slug: string) {
   }
 
   return product;
-}
-
-export async function inventoryFor(productId: string) {
-  const inventory = await prisma.inventory.findUnique({ where: { productId } });
-
-  if (!inventory) {
-    throw new Error(`Inventory not found for product: ${productId}`);
-  }
-
-  return inventory;
 }
 
 export function validOrder(overrides: Partial<ValidOrder> = {}): ValidOrder {

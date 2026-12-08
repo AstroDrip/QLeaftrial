@@ -15,7 +15,6 @@ describe("CartPage", () => {
           slug: "house-plant",
           name: "House Plant",
           priceQar: 180,
-          stock: 12,
           image: { url: "/house.jpg", altText: "House plant" },
           quantity: 2,
         },

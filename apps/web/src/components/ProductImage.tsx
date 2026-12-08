@@ -1,5 +1,6 @@
 import type { ImgHTMLAttributes } from "react";
 import { FallbackImage } from "./FallbackImage";
+import { ProductImagePlaceholder } from "./ProductImagePlaceholder";
 import type { ProductMedia } from "../features/catalog/product-types";
 
 type ProductImageProps = Omit<
@@ -38,6 +39,13 @@ export function ProductImage({
   const sourceSet = responsive
     ? `${catalog.url} ${catalog.width}w, ${detail.url} ${detail.width}w`
     : undefined;
+  if (!preferred && !fallbackSrc) {
+    return (
+      <ProductImagePlaceholder
+        className={typeof imageProps.className === "string" ? imageProps.className : undefined}
+      />
+    );
+  }
 
   const image = (
     <FallbackImage

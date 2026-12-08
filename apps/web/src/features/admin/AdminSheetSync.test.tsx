@@ -16,7 +16,7 @@ function renderDashboard() {
 }
 
 describe("Google Sheet card on the dashboard", () => {
-  beforeEach(() => vi.mocked(adminApi.dashboard).mockResolvedValue({ ordersToday: 0, liveInventory: 0, lowStock: 0, pendingPayoutsQar: 0 }));
+  beforeEach(() => vi.mocked(adminApi.dashboard).mockResolvedValue({ ordersToday: 0, pendingOrders: 0, confirmedOrders: 0, pendingPayoutsQar: 0 }));
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
   it("explains that it is not set up and offers no sync button", async () => {

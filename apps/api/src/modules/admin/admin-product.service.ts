@@ -348,7 +348,10 @@ export async function listAdminProductsPage(query: z.infer<typeof adminProductPa
   const search = query.q ? { OR: [{ name: containsText(query.q) }, { nameAr: containsText(query.q) }, { scientificName: containsText(query.q) }, { slug: containsText(query.q) }, { sku: containsText(query.q) }] } : {};
   const where = { ...VIEWS[query.view], ...search };
   const orderBy = {
-    name: [{ name: "asc" }], newest: [{ createdAt: "desc" }, { name: "asc" }], "price-asc": [{ priceQar: "asc" }, { name: "asc" }],
+    name: [{ name: "asc" }],
+    newest: [{ createdAt: "desc" }, { name: "asc" }],
+    "price-asc": [{ priceQar: "asc" }, { name: "asc" }],
+    "price-desc": [{ priceQar: "desc" }, { name: "asc" }],
   }[query.sort];
   const views = Object.keys(VIEWS) as Array<keyof typeof VIEWS>;
   const [items, totalItems, ...viewCounts] = await Promise.all([
@@ -417,9 +420,10 @@ type MediaRow = {
 function mediaRows(
   finalizedImages: Awaited<ReturnType<typeof finalizeProductImages>>,
   legacyImage: { url: string } | undefined,
-  altText: string,
+  altText: string | undefined,
   contentHash?: string,
 ): MediaRow[] {
+  if (!altText) return [];
   // One photograph: both of its files share a key.
   const photo = { photoKey: randomUUID(), ...(contentHash ? { contentHash } : {}) };
   if (finalizedImages.length === 0) return [{ url: legacyImage!.url, altText, sortOrder: 0, ...photo }];

@@ -32,8 +32,6 @@ const TAB_TONES: Record<OrderTab, StatusTab<OrderTab>["tone"]> = {
   DELIVERED: "completed",
 };
 
-// Preparing and out-for-delivery orders are still accepted orders, so they share
-// the Accepted tab instead of disappearing from every tab.
 const acceptedStatuses = new Set(["CONFIRMED"]);
 
 function tabForStatus(status: string): OrderTab | null {
@@ -56,7 +54,7 @@ function formatQatarDateTime(value: string, arabic: boolean): string {
 }
 
 function paymentMethodLabel(paymentMethod: AdminOrder["paymentMethod"]): string {
-  return paymentMethod === "FAWRAN" ? "Fawran" : paymentMethod === "COD" ? "Cash on delivery" : "Payment link";
+  return paymentMethod === "FAWRAN" ? "Fawran" : "Cash on delivery";
 }
 
 function lineUnitPrice(

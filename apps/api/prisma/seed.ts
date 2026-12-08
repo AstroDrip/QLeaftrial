@@ -16,7 +16,6 @@ const products = [
     lightAr: "إضاءة ساطعة غير مباشرة",
     priceQar: 180,
     costPrice: 90,
-    quantity: 12,
     media: { url: "/media/plants/schefflera-640.webp", altText: "House plant in a ceramic pot" },
   },
   {
@@ -32,7 +31,6 @@ const products = [
     lightAr: "إضاءة ساطعة غير مباشرة",
     priceQar: 260,
     costPrice: 130,
-    quantity: 8,
     media: { url: "/media/plants/schefflera-640.webp", altText: "Fiddle leaf fig by a window" },
   },
   {
@@ -48,7 +46,6 @@ const products = [
     lightAr: "إضاءة منخفضة إلى ساطعة غير مباشرة",
     priceQar: 120,
     costPrice: 55,
-    quantity: 16,
     media: { url: "/media/plants/sansevieria-snake-plant-big-size-640.webp", altText: "Snake plant in a woven basket" },
   },
   {
@@ -64,7 +61,6 @@ const products = [
     lightAr: "إضاءة متوسطة غير مباشرة",
     priceQar: 220,
     costPrice: 105,
-    quantity: 10,
     media: { url: "/media/plants/monstera-deliciosa-big-size-120-cm-640.webp", altText: "Monstera deliciosa in a terracotta pot" },
   },
   {
@@ -80,7 +76,6 @@ const products = [
     lightAr: "شمس مباشرة",
     priceQar: 75,
     costPrice: 30,
-    quantity: 20,
     media: { url: "/media/plants/aloe-vera-640.webp", altText: "Aloe vera plant on a sunny shelf" },
   },
   {
@@ -96,7 +91,6 @@ const products = [
     lightAr: "إضاءة منخفضة إلى متوسطة غير مباشرة",
     priceQar: 145,
     costPrice: 65,
-    quantity: 14,
     media: { url: "/media/plants/peace-lily-big-size-640.webp", altText: "Peace lily with white blooms" },
   },
 ] as const;
@@ -111,12 +105,12 @@ export async function seedDatabase(): Promise<void> {
   const password = adminPasswordForSeed();
 
   for (const product of products) {
-    const { media, quantity, ...productData } = product;
+    const { media, ...productData } = product;
 
-    // Check if product already exists to preserve custom modifications, inventory, and images
+    // Check if product already exists to preserve custom modifications and images
     const existing = await prisma.product.findUnique({
       where: { slug: product.slug },
-      include: { inventory: true, media: true },
+      include: { media: true },
     });
 
     if (!existing) {
@@ -128,18 +122,10 @@ export async function seedDatabase(): Promise<void> {
           ...productData,
           published: true,
           categories: { create: { categoryId: categories.get(categorySlug)!, sortOrder: 10000 } },
-          inventory: { create: { quantity } },
           media: { create: { ...media, sortOrder: 0 } },
         },
       });
     } else {
-      // Preserve existing inventory quantity if inventory record already exists
-      if (!existing.inventory) {
-        await prisma.inventory.create({
-          data: { productId: existing.id, quantity },
-        });
-      }
-
       // Preserve existing media if photos have already been attached
       if (!existing.media || existing.media.length === 0) {
         await prisma.productMedia.create({

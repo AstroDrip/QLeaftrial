@@ -10,7 +10,7 @@ import { compareCategories } from "./shop-categories";
  * the static one. Whichever valid copy was generated most recently is shown, and an older copy never replaces a
  * newer one. The freshest copy is saved in this browser for the next visit.
  *
- * This is for showing products only. Checkout always re-reads prices, publication and stock on the server.
+ * This is for showing products only. Checkout always re-reads prices and publication on the server.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { idbGet, idbSet } from "../../lib/idb";

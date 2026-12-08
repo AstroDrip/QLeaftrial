@@ -75,7 +75,7 @@ export interface CreateAdminProductFields {
   lightAr?: string;
   priceQar: number;
   costPrice: number;
-  imageAltText: string;
+  imageAltText?: string;
 }
 
 export type AdminProductPatch = Partial<{
@@ -178,7 +178,7 @@ export interface AdminOrder {
   addressLine1: string;
   area: string;
   deliveryNotes?: string | null;
-  paymentMethod: "COD" | "PAYMENT_LINK" | "FAWRAN";
+  paymentMethod: "COD" | "FAWRAN";
   transactionReference?: string | null;
   paymentVerifiedAt?: string | null;
   paymentVerifiedBy?: string | null;
@@ -236,7 +236,7 @@ export interface AdminSalesReport {
   totalQar?: number;
   paidTotalQar?: number;
   unpaidTotalQar?: number;
-  topItems: Array<{ name: string; quantity: number }>;
+  topItems: Array<{ productId: string; name: string; quantity: number }>;
   byDay: Array<{ date: string; orders: number; revenueQar: number; deliveryQar?: number; totalQar?: number }>;
 }
 
@@ -524,6 +524,7 @@ export const adminApi = {
     directUpload = import.meta.env.PROD,
     onProgress?: (progress: PhotoProgress) => void,
   ): Promise<AdminProduct> => {
+    if (!input.imageAltText?.trim()) throw new Error("Image alt text is required when a photograph is selected");
     const { imageAltText: _alt, ...photo } = await photoPayload(file, input.imageAltText, directUpload, onProgress);
     return request<AdminProduct>("/admin/products", {
       method: "POST",

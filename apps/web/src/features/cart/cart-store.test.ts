@@ -6,7 +6,6 @@ const plant = {
   slug: "house-plant",
   name: "House Plant",
   priceQar: 180,
-  stock: 3,
   image: { url: "/house.jpg", altText: "House plant" },
 };
 
@@ -16,7 +15,7 @@ describe("cart store", () => {
     useCartStore.setState({ items: [] });
   });
 
-  it("adds products, merges duplicates, and allows quantities above stock", () => {
+  it("adds products and merges duplicates", () => {
     useCartStore.getState().addItem(plant);
     useCartStore.getState().addItem(plant);
     useCartStore.getState().addItem(plant);
@@ -35,11 +34,10 @@ describe("cart store", () => {
     expect(useCartStore.getState().items[0]?.quantity).toBe(100);
   });
 
-  it("rejects both zero-stock and unpriced plants", () => {
-    useCartStore.getState().addItem({ ...plant, priceQar: 0, stock: 0 });
+  it("rejects unpriced plants", () => {
+    useCartStore.getState().addItem({ ...plant, priceQar: 0 });
     expect(useCartStore.getState().items).toEqual([]);
 
-    useCartStore.getState().addItem({ ...plant, stock: 0 });
     useCartStore.getState().setQuantity(plant.id, 2);
     expect(useCartStore.getState().items).toEqual([]);
 

@@ -74,10 +74,10 @@ function requireOneImageSource(
   value: { imageDataUrl?: string; stagedImages?: Array<{ purpose: "catalog" | "detail" }> },
   context: z.RefinementCtx,
 ): void {
-  if (Boolean(value.imageDataUrl) === Boolean(value.stagedImages)) {
+  if (value.imageDataUrl && value.stagedImages) {
     context.addIssue({
       code: "custom",
-      message: "Provide either a development image or staged image variants",
+      message: "Provide either a development image or staged image variants, not both",
       path: ["imageDataUrl"],
     });
   }
@@ -111,10 +111,19 @@ export const createAdminProductSchema = z.object({
   costPrice: z.number().int().nonnegative(),
   imageDataUrl: imageDataUrl.optional(),
   stagedImages: z.array(stagedProductImageSchema).length(2).optional(),
-  imageAltText: z.string().trim().min(2).max(200),
+  imageAltText: z.string().trim().min(2).max(200).optional(),
   contentHash,
   ...productDetails,
-}).strict().superRefine(requireOneImageSource);
+}).strict().superRefine((value, context) => {
+  requireOneImageSource(value, context);
+  if ((value.imageDataUrl || value.stagedImages) && !value.imageAltText) {
+    context.addIssue({
+      code: "custom",
+      message: "Image alt text is required when a photograph is supplied",
+      path: ["imageAltText"],
+    });
+  }
+});
 
 export const replaceProductImagesSchema = z.object({
   imageDataUrl: imageDataUrl.optional(),

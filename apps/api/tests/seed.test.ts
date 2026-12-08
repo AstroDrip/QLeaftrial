@@ -173,26 +173,18 @@ describe("seedDatabase", () => {
     }
   });
 
-  it("preserves operational inventory quantity when re-seeded", async () => {
+  it("preserves product media and records when re-seeded", async () => {
     await seedDatabase();
-
-    // Simulate real business operation: stock sold down from 12 to 3
     const housePlant = await prisma.product.findUniqueOrThrow({
       where: { slug: "house-plant" },
-      include: { inventory: true },
+      include: { media: true },
     });
-    await prisma.inventory.update({
-      where: { productId: housePlant.id },
-      data: { quantity: 3 },
-    });
-
-    // Run seed again
     await seedDatabase();
-
-    const afterSeed = await prisma.inventory.findUniqueOrThrow({
-      where: { productId: housePlant.id },
+    const afterSeed = await prisma.product.findUniqueOrThrow({
+      where: { id: housePlant.id },
+      include: { media: true },
     });
-    expect(afterSeed.quantity).toBe(3);
+    expect(afterSeed.media).toEqual(housePlant.media);
   });
 });
 

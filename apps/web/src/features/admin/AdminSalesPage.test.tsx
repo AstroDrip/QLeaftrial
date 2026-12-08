@@ -23,7 +23,7 @@ describe("AdminSalesPage", () => {
   });
 
   it("switches range with a pressed-state control and shows the covered dates", async () => {
-    vi.mocked(adminApi.sales).mockResolvedValue({ orders: 1, revenueQar: 120, paidRevenueQar: 120, unpaidRevenueQar: 0, topItems: [{ name: "Orchid", quantity: 1 }], byDay: [{ date: "2026-10-27", orders: 1, revenueQar: 120 }] });
+    vi.mocked(adminApi.sales).mockResolvedValue({ orders: 1, revenueQar: 120, paidRevenueQar: 120, unpaidRevenueQar: 0, topItems: [{ productId: "orchid", name: "Orchid", quantity: 1 }], byDay: [{ date: "2026-10-27", orders: 1, revenueQar: 120 }] });
     renderPage();
 
     expect(await screen.findByText("All time")).toBeInTheDocument();

@@ -48,8 +48,8 @@ describe("AdminReviewsPage", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(adminApi.products).mockResolvedValue([
-      { id: "p1", slug: "monstera", name: "Monstera", description: "A lovely plant.", category: "Indoor", light: null, priceQar: 100, stock: 3, published: true },
-      { id: "p2", slug: "draft-plant", name: "Draft Plant", description: "A lovely plant.", category: "Indoor", light: null, priceQar: 0, stock: 0, published: false },
+      { id: "p1", slug: "monstera", name: "Monstera", description: "A lovely plant.", category: "Indoor", light: null, priceQar: 100, published: true },
+      { id: "p2", slug: "draft-plant", name: "Draft Plant", description: "A lovely plant.", category: "Indoor", light: null, priceQar: 0, published: false },
     ]);
   });
   afterEach(cleanup);

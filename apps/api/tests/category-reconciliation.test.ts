@@ -30,10 +30,9 @@ describe("owner category reconciliation", () => {
     expect(await prisma.category.count()).toBe(count);
   });
 
-  it("imports idempotently without changing product, media, inventory, draft or price fields", async () => {
+  it("imports idempotently without changing product, media, draft or price fields", async () => {
     await prisma.product.createMany({ data: rows.map((row, index) => ({ id: row.productId, sku: row.sku, slug: row.slug, name: `Fixture ${index}`, nameAr: "نبات للاختبار", description: "Preserve fixture description", descriptionAr: "وصف محفوظ", category: "Historical category", categoryAr: "تصنيف سابق", priceQar: index < 90 ? 0 : 120, costPrice: 17, published: row.published === "True", featured: index % 2 === 0 })) });
     await prisma.productMedia.createMany({ data: Array.from({ length: 280 }, (_, index) => ({ id: `fixture-media-${index}`, productId: rows[index % 124].productId, url: `/fixture/${index}.webp`, altText: "Preserve fixture photo", sortOrder: index })) });
-    await prisma.inventory.createMany({ data: rows.map(row => ({ productId: row.productId, quantity: 3 })) });
     const before = await prisma.product.findMany({ orderBy: { id: "asc" } });
     const media = await prisma.productMedia.findMany({ orderBy: { id: "asc" } });
     const result = await prisma.$transaction(tx => applyCategoryPlan(tx, rows), { timeout: 30000 });
@@ -43,7 +42,6 @@ describe("owner category reconciliation", () => {
     expect(await prisma.productMedia.findMany({ orderBy: { id: "asc" } })).toEqual(media);
     expect(await prisma.product.count({ where: { published: false } })).toBe(7);
     expect(await prisma.product.count({ where: { priceQar: 0 } })).toBe(90);
-    expect(await prisma.inventory.count({ where: { quantity: 3 } })).toBe(124);
     const published = await buildPublicCatalogue();
     expect(published.products).toHaveLength(117);
     expect(published.products.every(product => Boolean(product.category))).toBe(true);

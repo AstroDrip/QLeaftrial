@@ -34,7 +34,7 @@ describe("HeaderSearch", () => {
 
   it("suggests matching plants while typing", async () => {
     vi.mocked(productApi.list).mockResolvedValue({
-      items: [{ id: "1", slug: "orchid", name: "Orchid", category: "Gift Plants", light: "Bright indirect", priceQar: 120, stock: 3, inStock: true, image: null }],
+      items: [{ id: "1", slug: "orchid", name: "Orchid", category: "Gift Plants", light: "Bright indirect", priceQar: 120, image: null }],
       page: 1, pageSize: 24, totalItems: 1, totalPages: 1,
     });
     renderSearch();

@@ -262,13 +262,13 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
       });
     }
 
-    // Checkout records the request. Physical stock is allocated only when staff accept it.
+    // Checkout records the database-backed product snapshots.
     const items = products.map((product) => ({
-        productId: product.id,
-        productName: edit.productId === original.productId ? original.productName : product.name,
-        sku: edit.productId === original.productId ? original.sku : product.sku,
-        unitPriceQar: product.priceQar,
-        quantity: quantities.get(product.id)!,
+      productId: product.id,
+      productName: product.name,
+      sku: product.sku,
+      unitPriceQar: product.priceQar,
+      quantity: quantities.get(product.id)!,
     }));
 
     const order = await tx.order.create({

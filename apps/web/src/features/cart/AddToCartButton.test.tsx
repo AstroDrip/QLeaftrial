@@ -11,8 +11,6 @@ const plant = {
   category: "Indoor",
   light: "Bright indirect",
   priceQar: 180,
-  stock: 2,
-  inStock: true,
   image: { url: "/house.jpg", altText: "House plant" },
 };
 
@@ -76,9 +74,9 @@ describe("AddToCartButton", () => {
     expect(screen.queryByRole("button", { name: /decrease house plant quantity/i })).not.toBeInTheDocument();
   });
 
-  it("blocks zero-stock plants pending availability confirmation", () => {
-    render(<AddToCartButton product={{ ...plant, stock: 0, inStock: false }} />);
-    const button = screen.getByRole("button", { name: /availability unconfirmed for house plant/i });
+  it("blocks unpriced plants", () => {
+    render(<AddToCartButton product={{ ...plant, priceQar: 0 }} />);
+    const button = screen.getByRole("button", { name: /price coming soon for house plant/i });
     expect(button).toBeDisabled();
   });
 
