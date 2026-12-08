@@ -18,7 +18,6 @@ export interface AdminProduct {
   lightAr?: string | null;
   priceQar: number;
   costPrice?: number;
-  stock: number;
   image?: { url: string; altText: string } | null;
   published?: boolean;
   compareAtPriceQar?: number | null;
@@ -76,14 +75,12 @@ export interface CreateAdminProductFields {
   lightAr?: string;
   priceQar: number;
   costPrice: number;
-  stock: number;
   imageAltText: string;
 }
 
 export type AdminProductPatch = Partial<{
   priceQar: number;
   costPrice: number;
-  stock: number;
   published: boolean;
   name: string;
   description: string;
@@ -132,10 +129,6 @@ export type CreateAdminProductInput = CreateAdminProductFields & {
 };
 
 export interface AdminOrderItem {
-  availableQuantity?: number;
-  reservedQuantity?: number;
-  shortageQuantity?: number;
-  fulfilledQuantity?: number;
   id: string;
   productId: string;
   productName: string;
@@ -222,8 +215,8 @@ export interface EditedOrderLine {
 
 export interface AdminDashboard {
   ordersToday: number;
-  liveInventory: number;
-  lowStock: number;
+  pendingOrders: number;
+  confirmedOrders: number;
   // Goods plus confirmed delivery charges still to be collected; the two parts are also given separately.
   pendingPayoutsQar: number;
   pendingMerchandiseQar?: number;
@@ -387,7 +380,7 @@ async function photoPayload(file: File, imageAltText: string, directUpload: bool
 }
 
 export type ProductView = "all" | "drafts" | "review" | "featured" | "unpriced";
-export type ProductPageParams = { page: number; pageSize: number; q?: string; view?: ProductView; sort?: "name" | "newest" | "price-asc" | "price-desc" | "stock-asc" };
+export type ProductPageParams = { page: number; pageSize: number; q?: string; view?: ProductView; sort?: "name" | "newest" | "price-asc" | "price-desc" };
 export type OrderTab = "PENDING" | "CONFIRMED" | "CANCELLED" | "DELIVERED";
 export type OrderPageParams = { page: number; pageSize: number; q?: string; tab: OrderTab; sort?: "newest" | "oldest" | "total-desc" };
 export type InvoicePageParams = { page: number; pageSize: number; q?: string; from?: string; to?: string; payment?: "all" | "paid" | "unpaid" };
@@ -456,8 +449,6 @@ export const adminApi = {
   clearOrderTab: (tab: "CANCELLED" | "DELIVERED", expectedCount?: number): Promise<{ deleted: number }> =>
     request(`/admin/orders/clear-tab`, { method: "POST", body: JSON.stringify({ tab, expectedCount }) }),
   restoreOrder: (id: string) => request<AdminOrder>(`/admin/orders/${encodeURIComponent(id)}/restore`, { method: "POST" }),
-  allocateOrderStock: (id: string, input: { itemId: string; receivedQuantity: number; receiptId: string; reason?: string }) =>
-    request<AdminOrder>(`/admin/orders/${encodeURIComponent(id)}/allocate-stock`, { method: "POST", body: JSON.stringify(input) }),
   invoicesPage: (params: InvoicePageParams): Promise<AdminPage<AdminOrder> & { totals: InvoiceTotals; dayTotals: Record<string, number> }> =>
     request(`/admin/invoices?${listQuery(params)}`),
   updateOrderStatus: (id: string, status: string) =>

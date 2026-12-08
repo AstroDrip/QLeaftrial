@@ -9,7 +9,7 @@ import { buildHomeBootstrap, isHomeBootstrap } from "./home-bootstrap.js";
 //    (so the storefront keeps its products through a cold start or a short database outage), and
 //  - a snapshot written at build time to the web app's public folder, the last fallback if the API has
 //    never answered. The snapshot is a build output and is never committed.
-// Nothing here authorises a purchase: checkout re-reads prices, publication and stock on the server.
+// Nothing here authorises a purchase: checkout re-reads prices and publication on the server.
 
 export interface PublicCatalogueMedia {
   url: string;
@@ -59,8 +59,6 @@ export interface PublicCatalogueProduct {
   soilAr: string | null;
   temperature: string | null;
   temperatureAr: string | null;
-  stock: number;
-  inStock: boolean;
   createdAt: string;
   image: PublicCatalogueMedia | null;
   media: PublicCatalogueMedia[];
@@ -123,7 +121,6 @@ const publicProductSelection = {
     select: publicMediaSelection,
     orderBy: { sortOrder: "asc" as const },
   },
-  inventory: { select: { quantity: true, updatedAt: true } },
 } as const;
 
 // Public fields only. Supplier cost, internal notes, and admin-only data are
@@ -172,7 +169,6 @@ function mapProduct(record: {
     sortOrder: number;
     photoKey: string | null;
   }>;
-  inventory: { quantity: number } | null;
 }): PublicCatalogueProduct {
   const media: PublicCatalogueProduct["media"] = record.media.map((medium) => ({
     url: medium.url,
@@ -183,7 +179,6 @@ function mapProduct(record: {
     sortOrder: medium.sortOrder,
     photoKey: medium.photoKey,
   }));
-  const stock = record.inventory?.quantity ?? 0;
   return {
     id: record.id,
     slug: record.slug,
@@ -217,24 +212,21 @@ function mapProduct(record: {
     soilAr: record.soilAr,
     temperature: record.temperature,
     temperatureAr: record.temperatureAr,
-    stock,
-    inStock: stock > 0,
     createdAt: record.createdAt.toISOString(),
     image: media[0] ?? null,
     media,
   };
 }
 
-// The newest change across published products, their photos and stock, so every meaningful catalogue
+// The newest change across published products, their photos, so every meaningful catalogue
 // change produces a new version string. Three single-row aggregates, not a scan of every row.
 async function latestCatalogueUpdate(): Promise<Date> {
-  const [categories, products, media, inventory] = await Promise.all([
+  const [categories, products, media] = await Promise.all([
     prisma.category.aggregate({ _max: { updatedAt: true } }).then(result => result),
     prisma.product.aggregate({ where: { published: true }, _max: { updatedAt: true } }),
     prisma.productMedia.aggregate({ where: { product: { published: true } }, _max: { updatedAt: true } }),
-    prisma.inventory.aggregate({ where: { product: { published: true } }, _max: { updatedAt: true } }),
   ]);
-  const times = [products._max.updatedAt, media._max.updatedAt, inventory._max.updatedAt, categories._max.updatedAt]
+  const times = [products._max.updatedAt, media._max.updatedAt, categories._max.updatedAt]
     .filter((value): value is Date => value instanceof Date)
     .map((value) => value.getTime());
   return times.length ? new Date(Math.max(...times)) : new Date(0);

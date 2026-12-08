@@ -23,8 +23,6 @@ enum PaymentStatus {
 enum OrderStatus {
   PENDING
   CONFIRMED
-  PREPARING
-  OUT_FOR_DELIVERY
   DELIVERED
   CANCELLED
 }
@@ -112,7 +110,6 @@ model Product {
   // Extra words customers may search with (other spellings, local names), comma or line separated.
   searchAliases String?
   media       ProductMedia[]
-  inventory   Inventory?
   orderItems  OrderItem[]
   reviews     Review[]
   createdAt   DateTime       @default(now())
@@ -211,13 +208,6 @@ model ProductMedia {
   @@index([productId, photoKey])
 }
 
-model Inventory {
-  productId String   @id
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  quantity  Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
 
 model Order {
   id              String        @id @default(cuid())
@@ -343,22 +333,6 @@ model OrderDeliveryLocation {
   createdAt        DateTime @default(now())
 }
 
-model InventoryMovement {
-  id          String   @id @default(cuid())
-  productId   String
-  orderId     String?
-  kind        String
-  before      Int
-  after       Int
-  quantity    Int
-  reason      String
-  adminUserId String?
-  adminName   String
-  createdAt   DateTime @default(now())
-
-  @@index([productId, createdAt])
-  @@index([orderId])
-}
 
 model OrderItem {
   id           String   @id @default(cuid())
@@ -370,8 +344,6 @@ model OrderItem {
   sku          String
   unitPriceQar Int
   quantity     Int
-  reservedQuantity Int @default(0)
-  fulfilledQuantity Int @default(0)
   createdAt    DateTime @default(now())
 
   @@index([orderId])

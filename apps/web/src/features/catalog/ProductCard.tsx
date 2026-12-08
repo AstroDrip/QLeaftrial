@@ -75,8 +75,7 @@ export function ProductCard({
         ) : (
           <ProductImage media={photos[0] ?? product.image} alt={alt} loading={eager ? "eager" : "lazy"} sizes={CARD_SIZES} />
         )}
-        {orderingEnabled && !product.inStock && forSale(product) ? <span className="product-card__badge">{isArabic ? "بانتظار تأكيد التوفر" : "Availability unconfirmed"}</span> : null}
-        {orderingEnabled && product.inStock && forSale(product) && product.compareAtPriceQar && product.compareAtPriceQar > product.priceQar ? (
+        {orderingEnabled && forSale(product) && product.compareAtPriceQar && product.compareAtPriceQar > product.priceQar ? (
           <span className="product-card__badge product-card__badge--offer">{isArabic ? "عرض" : "Offer"}</span>
         ) : null}
       </div>

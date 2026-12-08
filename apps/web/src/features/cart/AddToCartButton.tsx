@@ -65,9 +65,8 @@ export function AddToCartButton({
   const reducedMotion = usePrefersReducedMotion();
 
   const unpriced = product.priceQar <= 0;
-  const unavailable = product.stock <= 0;
   const maxInCart = quantity >= MAX_CART_QUANTITY;
-  const disabled = unpriced || unavailable || maxInCart;
+  const disabled = unpriced || maxInCart;
 
   useEffect(
     () => () => {
@@ -103,13 +102,13 @@ export function AddToCartButton({
     ? (isArabic ? "تمت الإضافة ✓" : "Added ✓")
     : unpriced
       ? (isArabic ? "السعر قريبًا" : "Price coming soon")
-      : unavailable ? (isArabic ? "بانتظار تأكيد التوفر" : "Availability unconfirmed") : maxInCart
+      : maxInCart
         ? (isArabic ? "الحد الأقصى في السلة" : "Max in cart")
         : content.product.addToCart;
 
   const accessibleName = unpriced
     ? (isArabic ? `سعر ${localizedProduct.name} قريبًا` : `Price coming soon for ${product.name}`)
-    : unavailable ? (isArabic ? `بانتظار تأكيد توفر ${localizedProduct.name}` : `Availability unconfirmed for ${product.name}`) : maxInCart
+    : maxInCart
       ? (isArabic ? `الحد الأقصى من ${localizedProduct.name} موجود في السلة` : `Maximum quantity of ${product.name} is already in cart`)
       : (isArabic ? `أضف ${localizedProduct.name} إلى السلة` : `Add ${product.name} to cart`);
 

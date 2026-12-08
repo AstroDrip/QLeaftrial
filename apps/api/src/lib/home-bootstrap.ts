@@ -5,7 +5,7 @@ import { productExcerpt } from "./product-excerpt.js";
 // The homepage bootstrap: a small, customer-safe cut of the public catalogue that ships inside the storefront's
 // own HTML, so a first-time visitor sees categories and products without waiting for any request. It is built by
 // the same pure function at build time (from the database) and for the committed fallback (from the public
-// catalogue), and read by the homepage in the browser. Display only: checkout always re-reads prices and stock.
+// catalogue), and read by the homepage in the browser. Display only: checkout always re-reads prices and publication.
 export type BootstrapMedia = { url: string; altText: string; width: number | null; height: number | null; purpose: string | null; sortOrder: number; photoKey?: string | null };
 
 export type BootstrapSourceProduct = {
@@ -13,7 +13,7 @@ export type BootstrapSourceProduct = {
   id: string; slug: string; name: string; nameAr: string | null; category: string; categoryAr: string | null;
   categoryParent?: string | null; categoryPriority?: boolean; categorySortOrder?: number;
   light: string | null; lightAr: string | null; priceQar: number; compareAtPriceQar?: number | null;
-  featured?: boolean; careLevel?: string | null; heightCm?: number | null; stock: number; inStock: boolean; createdAt?: string;
+  featured?: boolean; careLevel?: string | null; heightCm?: number | null; createdAt?: string;
   image: BootstrapMedia | null;
   /** All of the product's media rows; the bootstrap keeps only the card size of up to three distinct photographs. */
   media?: BootstrapMedia[];
@@ -58,7 +58,7 @@ export function buildHomeBootstrap(catalogue: { version: string; generatedAt: st
       categoryParent: product.categoryParent, categoryPriority: product.categoryPriority, categorySortOrder: product.categorySortOrder,
       priceQar: product.priceQar, compareAtPriceQar: product.compareAtPriceQar ?? null,
       featured: Boolean(product.featured), careLevel: product.careLevel ?? null, heightCm: product.heightCm ?? null,
-      stock: product.stock, inStock: product.inStock, createdAt: product.createdAt,
+      createdAt: product.createdAt,
       image: product.image,
       // Cards change photographs before the API answers too: the card-size file of each distinct photograph.
       description: productExcerpt(product.description), descriptionAr: product.descriptionAr ? productExcerpt(product.descriptionAr) : null,

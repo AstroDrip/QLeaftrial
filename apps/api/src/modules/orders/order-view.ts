@@ -20,19 +20,11 @@ function fieldSources(location: StoredLocation) {
   };
 }
 
-type AdminItem = { product?: { inventory: { quantity: number } | null }; quantity: number; reservedQuantity?: number; fulfilledQuantity?: number };
-
-export function toAdminOrder<T extends { id: string; status?: string; items?: AdminItem[]; editSummary?: string | null; deliveryLocation?: StoredLocation | null }>(order: T) {
+export function toAdminOrder<T extends { id: string; status?: string; items?: Array<{ quantity: number }>; editSummary?: string | null; deliveryLocation?: StoredLocation | null }>(order: T) {
   const { editSummary, ...rest } = order;
   const location = order.deliveryLocation;
   return {
     ...rest,
-    ...(order.items ? { items: order.items.map(({ product, ...item }) => {
-      const availableQuantity = product?.inventory?.quantity ?? 0;
-      const unallocated = Math.max(0, item.quantity - (item.reservedQuantity ?? 0) - (item.fulfilledQuantity ?? 0));
-      return { ...item, availableQuantity, shortageQuantity: order.status === "CANCELLED" ? 0 :
-        order.status === "PENDING" ? Math.max(0, unallocated - availableQuantity) : unallocated };
-    }) } : {}),
     editChanges: parseOrderChanges(editSummary),
     invoiceToken: invoiceToken(order.id),
     // Which municipality the pin is in, and whether QLeaves delivers there (for the admin's location card).

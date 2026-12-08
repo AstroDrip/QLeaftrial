@@ -8,7 +8,7 @@ import { canonicalCategory } from "./shop-categories.js";
 //   Featured   the shop's own selection (newest 16 featured); which 8 and their order vary.
 //   New        the 16 newest plants (never Garden Accessories); 8 of them, shown newest first.
 //   Offers     genuine reductions (newest 12); order varies.
-//   Easy care / lower light   in-stock plants (newest 16 each); 4 shown, order varies.
+//   Easy care / lower light   published plants (newest 16 each); 4 shown, order varies.
 // A product appears on one shelf only, in the order above.
 export const SHELF_SIZE = 8;
 export const DISCOVERY_SIZE = 4;
@@ -21,7 +21,7 @@ const SHOW: Record<ShelfId, number> = { featured: SHELF_SIZE, new: SHELF_SIZE, o
 
 export type ShelfProduct = {
   id: string; category: string; priceQar: number; compareAtPriceQar?: number | null; featured?: boolean | null;
-  careLevel?: string | null; light?: string | null; inStock: boolean;
+  careLevel?: string | null; light?: string | null;
 };
 
 const isOffer = (product: ShelfProduct) => product.priceQar > 0 && product.compareAtPriceQar != null && product.compareAtPriceQar > product.priceQar;
@@ -33,7 +33,7 @@ export function shelfPools<T extends ShelfProduct>(newestFirst: T[], newest: T[]
   const fresh = newest.filter(isPlant).slice(0, POOL.new);
   // Discovery shelves skip anything Featured or New might show, so they stay full whatever those shelves pick.
   const taken = new Set([...featured, ...fresh].map((product) => product.id));
-  const discovery = (test: (product: T) => boolean) => newestFirst.filter((product) => !taken.has(product.id) && product.inStock && test(product));
+  const discovery = (test: (product: T) => boolean) => newestFirst.filter((product) => !taken.has(product.id) && test(product));
   return {
     featured,
     new: fresh,

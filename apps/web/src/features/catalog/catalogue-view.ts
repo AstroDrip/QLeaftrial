@@ -63,8 +63,6 @@ export function catalogueProductToSummary(product: CatalogueProduct, language: S
     handlingNoteAr: product.handlingNoteAr ?? null,
     placement: product.placement ?? null,
     createdAt: product.createdAt,
-    stock: product.stock,
-    inStock: product.inStock,
     image: mediaToSummary(product.image),
     media: product.media.map(mediaToSummary).filter((value): value is ProductMedia => Boolean(value)),
   };
@@ -84,7 +82,6 @@ export function filterCatalogue(products: CatalogueProduct[], params: ProductLis
     if (params.light && product.light !== params.light) return false;
     if (params.placement && !(product.placement && placementValues(params.placement).includes(product.placement))) return false;
     if (params.size && !(product.heightCm != null && inSize(product.heightCm, params.size))) return false;
-    if (params.inStock && !product.inStock) return false;
     if (params.featured && !product.featured) return false;
     if (params.minPrice !== undefined && product.priceQar < params.minPrice) return false;
     if (params.maxPrice !== undefined && product.priceQar > params.maxPrice) return false;

@@ -7,7 +7,6 @@ const db = prisma as unknown as {
   notificationOutbox: { findFirst(args: unknown): Promise<unknown> };
   adminAuditLog: { findFirst(args: unknown): Promise<unknown> };
   orderItem: { findFirst(args: unknown): Promise<unknown> };
-  inventoryMovement: { findFirst(args: unknown): Promise<unknown> };
   blogArticle: { findFirst(args: unknown): Promise<unknown> };
   blogImage: { findFirst(args: unknown): Promise<unknown> };
   productSpace: { findFirst(args: unknown): Promise<unknown> };
@@ -31,8 +30,7 @@ export async function requiredSchemaState(): Promise<SchemaState> {
       db.order.findFirst({ select: { id: true, idempotencyKey: true, requestFingerprint: true, transactionReference: true, paymentVerifiedAt: true, paymentVerifiedBy: true, refundRequiredAt: true } }),
       db.notificationOutbox.findFirst({ select: { id: true, dedupeKey: true, leaseExpiresAt: true } }),
       db.adminAuditLog.findFirst({ select: { id: true } }),
-      db.orderItem.findFirst({ select: { reservedQuantity: true, fulfilledQuantity: true } }),
-      db.inventoryMovement.findFirst({ select: { id: true } }),
+      db.orderItem.findFirst({ select: { id: true, productId: true, quantity: true } }),
       db.blogArticle.findFirst({ select: { id: true, published: true } }),
       db.blogImage.findFirst({ select: { id: true, source: true } }),
       db.productSpace.findFirst({ select: { productId: true, space: true } }),

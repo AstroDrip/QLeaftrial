@@ -85,7 +85,6 @@ export function CatalogPage() {
   const light = searchParams.get("light") || undefined;
   const placement = PLACEMENT_FILTERS.find((value) => value === searchParams.get("placement"));
   const size = SIZE_FILTERS.find((value) => value === searchParams.get("size"));
-  const inStock = searchParams.get("inStock") === "1";
   const page = Number(searchParams.get("page") ?? 1) || 1;
 
   const params: ProductListParams = {
@@ -97,7 +96,6 @@ export function CatalogPage() {
     size,
     minPrice: orderingEnabled ? priceRange?.min : undefined,
     maxPrice: orderingEnabled ? priceRange?.max : undefined,
-    inStock: inStock ? "1" : undefined,
     page,
     sort,
     lang: language,
@@ -186,7 +184,6 @@ export function CatalogPage() {
     placement ? { key: "placement", text: sizeCopy.placements[placement] } : null,
     size ? { key: "size", text: `${sizeCopy.size}: ${sizeCopy.sizes[size]}` } : null,
     priceRange && orderingEnabled ? { key: "price", text: `${priceRange.min}${priceRange.max ? `–${priceRange.max}` : "+"} QAR` } : null,
-    params.inStock ? { key: "inStock", text: t.inStockOnly } : null,
   ].filter((filter): filter is { key: string; text: string } => Boolean(filter));
 
   const heading = category ? label(category, categoryLabels) : t.title;
@@ -285,10 +282,7 @@ export function CatalogPage() {
               ))}
             </select>
           </label>
-          <label className="catalog__check">
-            <input type="checkbox" checked={Boolean(params.inStock)} onChange={(event) => update({ inStock: event.target.checked ? "1" : undefined })} data-testid="in-stock-filter" />
-            <span>{t.inStockOnly}</span>
-          </label>
+
         </div>
 
         <div className="catalog__status">

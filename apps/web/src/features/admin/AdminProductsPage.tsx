@@ -14,7 +14,7 @@ import { AdminPager, updateCachedLists, useDebounced, type PageSize } from "./ad
 
 const emptyForm: CreateAdminProductFields = {
   name: "", nameAr: "", slug: "", sku: "", description: "", descriptionAr: "", category: "indoor-premium", categoryAr: "نباتات داخلية مميزة", light: "", lightAr: "",
-  priceQar: 0, costPrice: 0, stock: 0, imageAltText: "",
+  priceQar: 0, costPrice: 0, imageAltText: "",
 };
 
 function useProductCacheUpdate() {
@@ -213,25 +213,23 @@ function ProductRow({ product }: { product: AdminProduct }) {
   const queryClient = useQueryClient();
   const applyUpdate = useProductCacheUpdate();
   const [cardLanguage, setCardLanguage] = useState<SiteLanguage>(adminLanguage);
-  const [stock, setStock] = useState(String(product.stock));
   const [price, setPrice] = useState(String(product.priceQar));
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<"stock" | "priceQar", string>>>({});
-  const timers = useRef<Partial<Record<"stock" | "priceQar", ReturnType<typeof setTimeout>>>>({});
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<"priceQar", string>>>({});
+  const timers = useRef<Partial<Record<"priceQar", ReturnType<typeof setTimeout>>>>({});
 
   useEffect(() => { setCardLanguage(adminLanguage); }, [adminLanguage]);
 
   const save = useMutation({
-    mutationFn: (patch: { stock?: number; priceQar?: number; published?: boolean }) => adminApi.updateProduct(product.id, patch),
+    mutationFn: (patch: { priceQar?: number; published?: boolean }) => adminApi.updateProduct(product.id, patch),
     scope: { id: `admin-product-${product.id}` },
     onSuccess: (updated, patch) => {
-      if (patch.stock !== undefined) setStock(String(updated.stock));
       if (patch.priceQar !== undefined) setPrice(String(updated.priceQar));
-      setFieldErrors((errors) => ({ ...errors, ...(patch.stock !== undefined ? { stock: undefined } : {}), ...(patch.priceQar !== undefined ? { priceQar: undefined } : {}) }));
+      setFieldErrors((errors) => ({ ...errors, ...(patch.priceQar !== undefined ? { priceQar: undefined } : {}) }));
       applyUpdate(updated);
       // Publishing or a price change can move the product between views: recount them.
       if (patch.published !== undefined || patch.priceQar !== undefined) void queryClient.invalidateQueries({ queryKey: ["admin", "products", "page"] });
     },
-    onError: (_error, patch) => setFieldErrors((errors) => ({ ...errors, ...(patch.stock !== undefined ? { stock: t.stockFail } : {}), ...(patch.priceQar !== undefined ? { priceQar: t.priceFail } : {}) })),
+    onError: (_error, patch) => setFieldErrors((errors) => ({ ...errors, ...(patch.priceQar !== undefined ? { priceQar: t.priceFail } : {}) })),
   });
 
   const remove = useMutation({
@@ -243,11 +241,11 @@ function ProductRow({ product }: { product: AdminProduct }) {
     },
   });
 
-  function persist(field: "stock" | "priceQar", rawValue: string) {
+  function persist(field: "priceQar", rawValue: string) {
     const activeTimer = timers.current[field];
     if (activeTimer) clearTimeout(activeTimer);
     delete timers.current[field];
-    const label = field === "stock" ? t.stock : t.price.replace(/\s*\(.*\)$/, "");
+    const label = t.price.replace(/\s*\(.*\)$/, "");
     const value = Number(rawValue);
     if (rawValue.trim() === "" || !Number.isInteger(value) || value < 0) {
       setFieldErrors((errors) => ({ ...errors, [field]: `${label} ${t.invalid}` }));
@@ -257,7 +255,7 @@ function ProductRow({ product }: { product: AdminProduct }) {
     save.mutate({ [field]: value });
   }
 
-  function schedule(field: "stock" | "priceQar", rawValue: string) {
+  function schedule(field: "priceQar", rawValue: string) {
     const activeTimer = timers.current[field];
     if (activeTimer) clearTimeout(activeTimer);
     timers.current[field] = setTimeout(() => persist(field, rawValue), 350);
@@ -272,7 +270,6 @@ function ProductRow({ product }: { product: AdminProduct }) {
 
   const isArabic = cardLanguage === "ar";
   const customerContent = localeContent[cardLanguage];
-  const inStock = product.stock > 0;
   const missingArabic = isArabic && !product.nameAr?.trim();
   const shownName = isArabic ? product.nameAr?.trim() || product.name : product.name;
   const shownCategory = product.assignedCategory ? categoryName(product.assignedCategory, isArabic ? "ar" : "en") : (isArabic ? "بانتظار التصنيف" : "Awaiting category");
@@ -283,7 +280,7 @@ function ProductRow({ product }: { product: AdminProduct }) {
   // 0 QAR means the price is not confirmed: such a product stays unpublished until it has a price.
   const unpriced = product.priceQar <= 0;
   const unpricedText = adminIsArabic ? "السعر غير محدد: يرى العملاء «السعر قريبًا» ولا يمكنهم طلبه" : "Price not set: customers see \"Price coming soon\" and cannot order it";
-  const errorMessage = [fieldErrors.stock, fieldErrors.priceQar].filter(Boolean).join(". ");
+  const errorMessage = [fieldErrors.priceQar].filter(Boolean).join(". ");
   const statusText = errorMessage
     ? <span role="alert">{errorMessage}</span>
     : save.isPending ? t.saving : save.isSuccess ? t.saved : "";
@@ -331,19 +328,14 @@ function ProductRow({ product }: { product: AdminProduct }) {
           <p className="admin-product-card__meta">
             <span>{shownCategory}</span>
             {shownLight ? <span>{shownLight}</span> : null}
-            <span className={`admin-product-card__stock admin-product-card__stock--${inStock ? "in" : "out"}`}>
-              {inStock ? customerContent.product.inStock : customerContent.product.outOfStock}
-            </span>
+
           </p>
           <p className="admin-product-card__desc">{shownDescription}</p>
           {missingArabic ? <p className="admin-product-card__hint">{t.noArabic}</p> : null}
         </div>
 
         <div className="admin-product-card__controls">
-          <label className="admin-product-card__field">
-            <span>{t.stock}</span>
-            <input type="number" min="0" step="1" aria-label={`${product.name} stock`} aria-invalid={Boolean(fieldErrors.stock)} value={stock} onChange={(event) => { const value = event.target.value; setStock(value); schedule("stock", value); }} onBlur={() => persist("stock", stock)} />
-          </label>
+
           <label className="admin-product-card__field">
             <span>{t.price}</span>
             <input type="number" min="0" step="1" aria-label={`${product.name} price`} aria-invalid={Boolean(fieldErrors.priceQar)} value={price} onChange={(event) => { const value = event.target.value; setPrice(value); schedule("priceQar", value); }} onBlur={() => persist("priceQar", price)} />
@@ -457,7 +449,6 @@ export function AdminProductsPage() {
         lightAr: form.lightAr?.trim() || undefined,
         priceQar: Number(form.priceQar),
         costPrice: Number(form.costPrice),
-        stock: Number(form.stock),
       },
     });
   }
@@ -466,8 +457,8 @@ export function AdminProductsPage() {
     ? { all: "الكل", drafts: "غير منشور", review: "يحتاج مراجعة", featured: "مميز", unpriced: "السعر غير مؤكد" }
     : { all: "All", drafts: "Unpublished", review: "Needs review", featured: "Featured", unpriced: "Price not confirmed" };
   const listCopy = isArabic
-    ? { search: "البحث في المنتجات", placeholder: "الاسم أو الرمز أو الاسم العلمي…", sort: "الترتيب", sorts: { name: "الاسم", newest: "الأحدث", "price-asc": "السعر: الأقل أولًا", "price-desc": "السعر: الأعلى أولًا", "stock-asc": "المخزون: الأقل أولًا" }, empty: "لا توجد منتجات مطابقة." }
-    : { search: "Search products", placeholder: "Name, SKU or botanical name…", sort: "Sort", sorts: { name: "Name", newest: "Newest", "price-asc": "Price: low to high", "price-desc": "Price: high to low", "stock-asc": "Stock: lowest first" }, empty: "No products match." };
+    ? { search: "البحث في المنتجات", placeholder: "الاسم أو الرمز أو الاسم العلمي…", sort: "الترتيب", sorts: { name: "الاسم", newest: "الأحدث", "price-asc": "السعر: الأقل أولًا", "price-desc": "السعر: الأعلى أولًا" }, empty: "لا توجد منتجات مطابقة." }
+    : { search: "Search products", placeholder: "Name, SKU or botanical name…", sort: "Sort", sorts: { name: "Name", newest: "Newest", "price-asc": "Price: low to high", "price-desc": "Price: high to low" }, empty: "No products match." };
   const filteredProducts = products.data?.items ?? [];
   const counts = products.data?.counts;
 
@@ -499,7 +490,6 @@ export function AdminProductsPage() {
             {Number(form.priceQar) <= 0 ? <span className="admin-product-form__hint">{t.unpricedHint}</span> : null}
           </label>
           <label>{t.cost}<input required type="number" min="0" step="1" value={form.costPrice} onChange={(event) => updateField("costPrice", Number(event.target.value))} /></label>
-          <label>{t.stock}<input required type="number" min="0" step="1" value={form.stock} onChange={(event) => updateField("stock", Number(event.target.value))} /></label>
           <label className="admin-product-form__full">{t.description}<textarea required minLength={10} value={form.description} onChange={(event) => updateField("description", event.target.value)} /></label>
           <label className="admin-product-form__full">{t.arabicDescription}<textarea dir="rtl" required minLength={10} value={form.descriptionAr} onChange={(event) => updateField("descriptionAr", event.target.value)} /></label>
           <label>{t.alt}<input required value={form.imageAltText} onChange={(event) => updateField("imageAltText", event.target.value)} /></label>

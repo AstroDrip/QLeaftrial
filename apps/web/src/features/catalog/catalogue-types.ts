@@ -28,8 +28,6 @@ export interface CatalogueProduct {
   light: string | null;
   lightAr: string | null;
   priceQar: number;
-  stock: number;
-  inStock: boolean;
   /** ISO date; used to order "newest" the same way the API does. Absent in older snapshots. */
   createdAt?: string;
   compareAtPriceQar?: number | null;

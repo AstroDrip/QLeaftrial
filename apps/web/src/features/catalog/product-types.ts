@@ -43,8 +43,6 @@ export interface ProductSummary {
   handlingNoteAr?: string | null;
   placement?: "indoor" | "outdoor" | "indoor-outdoor" | string | null;
   createdAt?: string;
-  stock: number;
-  inStock: boolean;
   image: ProductMedia | null;
   media?: ProductMedia[];
 }
@@ -80,7 +78,6 @@ export interface ProductListParams {
   size?: "small" | "medium" | "large";
   minPrice?: number;
   maxPrice?: number;
-  inStock?: "1";
   featured?: "1";
   page?: number;
   sort?: "owner" | "relevance" | "name-asc" | "price-asc" | "price-desc" | "newest" | "featured";

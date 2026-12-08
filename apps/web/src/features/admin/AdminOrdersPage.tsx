@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OrderStatusTabs, type StatusTab } from "./OrderStatusTabs";
 import { describeDraftChanges, invoiceUrl, whatsappPhone, whatsappText } from "./order-messages";
-import { OrderStock } from "./OrderStock";
 import { useSiteLanguage } from "../../app/providers";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { OrderDeliveryAndSheet } from "./OrderDeliveryAndSheet";
@@ -35,7 +34,7 @@ const TAB_TONES: Record<OrderTab, StatusTab<OrderTab>["tone"]> = {
 
 // Preparing and out-for-delivery orders are still accepted orders, so they share
 // the Accepted tab instead of disappearing from every tab.
-const acceptedStatuses = new Set(["CONFIRMED", "PREPARING", "OUT_FOR_DELIVERY"]);
+const acceptedStatuses = new Set(["CONFIRMED"]);
 
 function tabForStatus(status: string): OrderTab | null {
   if (acceptedStatuses.has(status)) return "CONFIRMED";
@@ -98,13 +97,11 @@ function OrderCard({
   acceptingEdited: boolean;
 }) {
   const { content, language, isArabic } = useSiteLanguage();
-  const stageLabels: Record<string, string> = { PREPARING: content.order.statusPreparing, OUT_FOR_DELIVERY: content.order.statusOutForDelivery };
   const t = isArabic ? { hello: "مرحبًا", regarding: "بخصوص الطلب", accept: "قبول", decline: "رفض", complete: "إكمال", delete: "حذف", payment: "حالة الدفع للطلب", notify: "إشعار عبر واتساب", invoice: "الفاتورة", paid: "مدفوع", notPaid: "غير مدفوع", markPaid: "اضغط لتحديده كمدفوع", markNotPaid: "اضغط لتحديده كغير مدفوع" } : { hello: "Hello", regarding: "regarding order", accept: "Accept", decline: "Decline", complete: "Complete", delete: "Delete", payment: "Payment status for", notify: "Notify on WhatsApp", invoice: "Invoice", paid: "Paid", notPaid: "Not paid", markPaid: "Click to mark as paid", markNotPaid: "Click to mark as not paid" };
   const isPaid = order.paymentStatus === "PAID";
   const isPending = order.status === "PENDING";
   const isAccepted = acceptedStatuses.has(order.status);
   const canDelete = !isPaid && !order.paymentVerifiedAt && !order.refundRequiredAt && !order.sheetSyncedAt;
-  const hasShortage = order.items.some((item) => (item.shortageQuantity ?? 0) > 0);
   const decline = () => {
     if (!isPaid || window.confirm(isArabic ? "رفض الطلب المدفوع يتطلب متابعة رد المبلغ. هل تريد المتابعة؟" :
       "Declining this paid order records a refund follow-up. Continue?")) onStatusChange(order.id, "CANCELLED");
@@ -160,7 +157,6 @@ function OrderCard({
           <p className="admin-order-card__ref">
             <span>{order.orderNumber}</span>
             <time dateTime={order.createdAt}>{formatQatarDateTime(order.createdAt, isArabic)}</time>
-            {stageLabels[order.status] ? <span className="status-pill">{stageLabels[order.status]}</span> : null}
           </p>
           <h2>{order.customerName}</h2>
           <p className="admin-order-card__contact">
@@ -182,7 +178,6 @@ function OrderCard({
           <li key={item.id}>
             <div>
               <span>{item.productName} × {item.quantity}</span>
-              <OrderStock orderId={order.id} item={item} isArabic={isArabic} canAllocate={order.status === "CONFIRMED" || order.status === "PREPARING"} />
             </div>
             <strong>{item.unitPriceQar * item.quantity} QAR</strong>
           </li>
@@ -270,7 +265,7 @@ function OrderCard({
                         >
                           {replacementOptions.map((product) => (
                             <option key={product.id} value={product.id}>
-                              {product.name} · {product.priceQar} QAR · {product.stock} available
+                              {product.name} · {product.priceQar} QAR
                             </option>
                           ))}
                         </select>
@@ -316,7 +311,7 @@ function OrderCard({
 
               <p className="admin-order-editor__hint">
                 {isArabic ? "يُحجز المخزون المتوفر عند القبول. تظهر الكميات المتبقية للتوفير." :
-                  "Acceptance reserves the stock on hand and records any units still to source."}
+                  "Check supplier availability before accepting this order."}
               </p>
 
               <button
@@ -353,27 +348,14 @@ function OrderCard({
         ) : null}
 
         {isAccepted ? (
-          <>
-            {order.status === "CONFIRMED" ? <button type="button" className="primary-button primary-button--secondary"
-              onClick={() => onStatusChange(order.id, "PREPARING")}>{isArabic ? "البدء بالتحضير" : "Start preparing"}</button> : null}
-            {order.status !== "OUT_FOR_DELIVERY" ? <button type="button" className="primary-button primary-button--secondary" disabled={hasShortage}
-              onClick={() => onStatusChange(order.id, "OUT_FOR_DELIVERY")}>{isArabic ? "خرج للتوصيل" : "Out for delivery"}</button> : null}
-            <button
-              type="button"
-              className="primary-button"
-              disabled={hasShortage}
-              onClick={() => onStatusChange(order.id, "DELIVERED")}
-            >
-              {t.complete}
-            </button>
-            <button
-              type="button"
-              className="primary-button primary-button--secondary"
-              onClick={decline}
-            >
-              {t.decline}
-            </button>
-          </>
+          <label>{isArabic ? "حالة الطلب" : "Order status"}
+            <select aria-label={isArabic ? "حالة الطلب" : "Order status"} value={order.status}
+              onChange={event => { if (event.target.value === "CANCELLED") decline(); else onStatusChange(order.id, event.target.value); }}>
+              <option value="CONFIRMED">{isArabic ? "مقبول" : "Accepted"}</option>
+              <option value="DELIVERED">{isArabic ? "مكتمل" : "Completed"}</option>
+              <option value="CANCELLED">{isArabic ? "مرفوض" : "Declined"}</option>
+            </select>
+          </label>
         ) : null}
 
         {order.status === "CANCELLED" && canDelete ? (

@@ -46,7 +46,6 @@ const publicProductSelection = {
     select: { url: true, altText: true, width: true, height: true, purpose: true, photoKey: true },
     orderBy: { sortOrder: "asc" as const },
   },
-  inventory: { select: { quantity: true } },
 } as const;
 
 type PublicProductRecord = {
@@ -91,7 +90,6 @@ type PublicProductRecord = {
     purpose: string | null;
     photoKey?: string | null;
   }>;
-  inventory: { quantity: number } | null;
 };
 
 type PublicProductWhere = {
@@ -103,7 +101,6 @@ type PublicProductWhere = {
   placement?: { in: string[] };
   heightCm?: { gte?: number; lt?: number };
   priceQar?: { gte?: number; lte?: number };
-  inventory?: { is: { quantity: { gt: number } } };
   featured?: boolean;
   id?: { in: string[] };
 };
@@ -152,7 +149,6 @@ function toSummary(
   language: ProductQuery["lang"] = "en",
 ): ProductSummary {
   const [image] = product.media;
-  const stock = product.inventory?.quantity ?? 0;
   const isArabic = language === "ar";
 
   return {
@@ -179,8 +175,6 @@ function toSummary(
     handlingNoteAr: product.handlingNoteAr,
     placement: product.placement,
     createdAt: product.createdAt.toISOString(),
-    stock,
-    inStock: stock > 0,
     image: image ?? null,
     media: product.media,
   };
@@ -224,7 +218,6 @@ export async function listProducts(query: ProductQuery): Promise<{
     ...(query.minPrice !== undefined || query.maxPrice !== undefined
       ? { priceQar: { ...(query.minPrice !== undefined ? { gte: query.minPrice } : {}), ...(query.maxPrice !== undefined ? { lte: query.maxPrice } : {}) } }
       : {}),
-    ...(query.inStock ? { inventory: { is: { quantity: { gt: 0 } } } } : {}),
     ...(query.featured ? { featured: true } : {}),
   };
 

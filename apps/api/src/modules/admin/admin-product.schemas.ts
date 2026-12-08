@@ -37,7 +37,6 @@ export const updateAdminProductSchema = z
   .object({
     priceQar: z.number().int().nonnegative().optional(),
     costPrice: z.number().int().nonnegative().optional(),
-    stock: z.number().int().nonnegative().optional(),
     published: z.boolean().optional(),
     name: englishText(2, 120).optional(),
     description: englishText(10, 2000).optional(),
@@ -110,7 +109,6 @@ export const createAdminProductSchema = z.object({
   lightAr: optionalArabicText(2, 80),
   priceQar: z.number().int().nonnegative(),
   costPrice: z.number().int().nonnegative(),
-  stock: z.number().int().nonnegative(),
   imageDataUrl: imageDataUrl.optional(),
   stagedImages: z.array(stagedProductImageSchema).length(2).optional(),
   imageAltText: z.string().trim().min(2).max(200),

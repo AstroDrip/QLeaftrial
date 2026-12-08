@@ -59,7 +59,7 @@ export const createOrderSchema = z.object({
 
 export const updateOrderStatusSchema = z.object({
   // Accept Semi's vocabulary while retaining QLeaves' persisted enum.
-  status: z.enum(["PENDING", "CONFIRMED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED", "pending", "accepted", "declined", "completed"]),
+  status: z.enum(["PENDING", "CONFIRMED", "DELIVERED", "CANCELLED", "pending", "accepted", "declined", "completed"]),
 }).strict();
 
 // The delivery charge agreed with the customer, in whole QAR like every other price (0 allowed).

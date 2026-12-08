@@ -3,7 +3,6 @@ import { ensureCategories } from "../../lib/category-reconciliation.js";
 import { prisma } from "../../lib/prisma.js";
 import type { Prisma } from "../../../generated/sqlite/index.js";
 import type { Actor } from "./audit.js";
-import { setAvailableStock } from "../orders/inventory.js";
 import { z } from "zod";
 import { containsText, pageOf, pageQuerySchema, skipFor } from "../../lib/paging.js";
 import { ApiError } from "../../middleware/error-handler.js";
@@ -57,7 +56,6 @@ const adminProductSelection = {
     orderBy: { sortOrder: "asc" },
     take: 12,
   },
-  inventory: { select: { quantity: true } },
 } as const;
 
 type AdminProductRecord = {
@@ -98,7 +96,6 @@ type AdminProductRecord = {
   reviewNote: string | null;
   searchAliases: string | null;
   media: MediaRecord[];
-  inventory: { quantity: number } | null;
 };
 
 export type AdminProduct = {
@@ -115,7 +112,6 @@ export type AdminProduct = {
   lightAr: string | null;
   priceQar: number;
   costPrice: number;
-  stock: number;
   image: { url: string; altText: string } | null;
   /** The product's photographs, main one first (at most three). */
   photos: AdminPhoto[];
@@ -191,7 +187,6 @@ type AdminProductCreateRepository = {
       needsReview?: boolean;
       reviewNote?: string | null;
       searchAliases?: string | null;
-      inventory: { create: { quantity: number } };
       media: { create: Array<{
         url: string;
         altText: string;
@@ -253,18 +248,7 @@ type TransactionClient = {
       select: typeof adminProductSelection;
     }): Promise<AdminProductRecord>;
   };
-  inventory: {
-    findUnique(args: {
-      where: { productId: string };
-      select: { quantity: true };
-    }): Promise<{ quantity: number } | null>;
-    upsert(args: {
-      where: { productId: string };
-      create: { productId: string; quantity: number };
-      update: { quantity: number };
-      select: { quantity: true };
-    }): Promise<{ quantity: number }>;
-  };
+
 };
 
 type TransactionDatabase = {
@@ -300,7 +284,6 @@ function toAdminProduct(product: AdminProductRecord): AdminProduct {
     lightAr: product.lightAr,
     priceQar: product.priceQar,
     costPrice: product.costPrice,
-    stock: product.inventory?.quantity ?? 0,
     image: product.media[0] ? { url: product.media[0].url, altText: product.media[0].altText } : null,
     photos,
     photosMissing: Math.max(0, MAX_PRODUCT_PHOTOS - photos.length),
@@ -348,7 +331,7 @@ export async function listAdminProducts(): Promise<AdminProduct[]> {
 
 export const adminProductPageSchema = pageQuerySchema.extend({
   view: z.enum(["all", "drafts", "review", "featured", "unpriced"]).default("all"),
-  sort: z.enum(["name", "newest", "price-asc", "price-desc", "stock-asc"]).default("name"),
+  sort: z.enum(["name", "newest", "price-asc", "price-desc"]).default("name"),
 });
 
 const VIEWS = {
@@ -366,7 +349,6 @@ export async function listAdminProductsPage(query: z.infer<typeof adminProductPa
   const where = { ...VIEWS[query.view], ...search };
   const orderBy = {
     name: [{ name: "asc" }], newest: [{ createdAt: "desc" }, { name: "asc" }], "price-asc": [{ priceQar: "asc" }, { name: "asc" }],
-    "price-desc": [{ priceQar: "desc" }, { name: "asc" }], "stock-asc": [{ inventory: { quantity: "asc" } }, { name: "asc" }],
   }[query.sort];
   const views = Object.keys(VIEWS) as Array<keyof typeof VIEWS>;
   const [items, totalItems, ...viewCounts] = await Promise.all([
@@ -398,7 +380,7 @@ export async function updateAdminProduct(
       throw new ApiError(404, "PRODUCT_NOT_FOUND", "Product not found");
     }
 
-    const { stock: _stock, ...requested } = input;
+    const requested = input;
     const productFields = Object.fromEntries(
       Object.entries(requested).filter(([, value]) => value !== undefined),
     ) as ProductUpdateData;
@@ -416,12 +398,7 @@ export async function updateAdminProduct(
           select: adminProductSelection,
         });
 
-    if (input.stock !== undefined) {
-      await setAvailableStock(transaction as unknown as Prisma.TransactionClient, id, input.stock, actor);
-    }
-    const inventory = await transaction.inventory.findUnique({ where: { productId: id }, select: { quantity: true } });
-
-    return toAdminProduct({ ...product, inventory });
+    return toAdminProduct(product);
   });
 }
 
@@ -501,7 +478,6 @@ export async function createAdminProduct(input: CreateAdminProductInput, actor: 
             .filter((key) => input[key] !== undefined)
             .map((key) => [key, input[key]]),
         ),
-        inventory: { create: { quantity: input.stock } },
         media: {
           create: mediaRows(finalizedImages, legacyImage, input.imageAltText, input.contentHash),
         },
@@ -512,8 +488,6 @@ export async function createAdminProduct(input: CreateAdminProductInput, actor: 
         const ids = await ensureCategories(tx);
         await tx.productCategory.create({ data: { productId: created.id, categoryId: ids.get(input.category)!, sortOrder: 10000 } });
       }
-      await tx.inventoryMovement.create({ data: { productId: created.id, kind: "INITIAL",
-        before: 0, after: input.stock, quantity: input.stock, reason: "Product created", adminUserId: actor.id, adminName: actor.name } });
       return created;
     });
 

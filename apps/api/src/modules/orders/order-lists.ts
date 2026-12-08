@@ -11,7 +11,7 @@ const db = prisma as any;
 
 export const ORDER_TABS = {
   PENDING: ["PENDING"],
-  CONFIRMED: ["CONFIRMED", "PREPARING", "OUT_FOR_DELIVERY"],
+  CONFIRMED: ["CONFIRMED"],
   CANCELLED: ["CANCELLED"],
   DELIVERED: ["DELIVERED"],
 } as const;

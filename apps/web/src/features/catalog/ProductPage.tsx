@@ -104,12 +104,12 @@ export function ProductPage() {
           name: localized.name,
           description: localized.description,
           image: product.media.map((media) => new URL(media.url, "https://qleaves.qa").toString()),
-          ...(orderingEnabled && !showingSaved && forSale(product) && product.inStock ? {
+          ...(orderingEnabled && !showingSaved && forSale(product) ? {
             offers: {
               "@type": "Offer",
               priceCurrency: "QAR",
               price: product.priceQar,
-              availability: product.inStock ? "https://schema.org/InStock" : "https://schema.org/BackOrder",
+              availability: "https://schema.org/BackOrder",
               url: `https://qleaves.qa/plants/${product.slug}`,
             },
           } : {}),
@@ -159,14 +159,7 @@ export function ProductPage() {
             <ProductPrice priceQar={product.priceQar} compareAtPriceQar={product.compareAtPriceQar} isArabic={isArabic} />
           </p>
         ) : null}
-        {orderingEnabled ? (
-          <p
-            className="product-detail__stock"
-            data-testid={product.inStock ? "in-stock" : "out-of-stock"}
-          >
-            {product.inStock ? content.product.inStock : forSale(product) ? (isArabic ? "بانتظار تأكيد التوفر" : "Availability unconfirmed") : content.product.outOfStock}
-          </p>
-        ) : null}
+        <p className="product-detail__availability">{isArabic ? "نؤكد توفر المنتج لدى المورد بعد استلام الطلب." : "Supplier availability is confirmed after you place your order."}</p>
         <p className="product-detail__description">
           {localized.description}
         </p>

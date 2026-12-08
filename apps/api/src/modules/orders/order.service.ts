@@ -3,7 +3,6 @@ import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { getStoreSettings } from "../admin/store-settings.service.js";
 import { fawranRecipient } from "./fawran.js";
-import { receiveStock, reconcileReservation, recordFulfilment } from "./inventory.js";
 import type { AcceptEditedOrderInput, CreateOrderInput } from "./order.schemas.js";
 import type { PrismaClient as SqlitePrismaClient } from "../../../generated/sqlite/index.js";
 import type { OrderChange } from "./order-changes.js";
@@ -17,7 +16,6 @@ const ORDER_INCLUDE = { items: true, deliveryLocation: true } as const;
 // Admin screens also see whether each order's notification emails were delivered.
 const ADMIN_ORDER_INCLUDE = {
   ...ORDER_INCLUDE,
-  items: { include: { product: { select: { inventory: { select: { quantity: true } } } } } },
   notifications: {
     orderBy: { createdAt: "asc" },
     select: { id: true, eventType: true, status: true, attempts: true, lastErrorCode: true, sentAt: true, nextAttemptAt: true },
@@ -68,8 +66,6 @@ const QATAR_UTC_OFFSET = "+03:00";
 type PersistedOrderStatus =
   | "PENDING"
   | "CONFIRMED"
-  | "PREPARING"
-  | "OUT_FOR_DELIVERY"
   | "DELIVERED"
   | "CANCELLED";
 
@@ -93,19 +89,15 @@ const semiStatusMap: Record<
 const activeOrderTransitions: PersistedOrderStatus[] = [
   "PENDING",
   "CONFIRMED",
-  "PREPARING",
-  "OUT_FOR_DELIVERY",
   "DELIVERED",
   "CANCELLED",
 ];
 
 const allowedTransitions: Record<PersistedOrderStatus, PersistedOrderStatus[]> = {
   // Preserve QLeaves' existing flexible status endpoint while preventing a
-  // terminal order from being reopened after stock has been released/finalized.
+  // completed order from being reopened after financial finalization.
   PENDING: activeOrderTransitions,
   CONFIRMED: activeOrderTransitions,
-  PREPARING: activeOrderTransitions,
-  OUT_FOR_DELIVERY: activeOrderTransitions,
   DELIVERED: [],
   CANCELLED: [],
 };
@@ -255,16 +247,12 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
     const products = await tx.product.findMany({
       // A published product without a real price can never be bought.
       where: { id: { in: [...quantities.keys()] }, published: true, priceQar: { gt: 0 } },
-      select: { id: true, name: true, sku: true, priceQar: true, inventory: { select: { quantity: true } } },
+      select: { id: true, name: true, sku: true, priceQar: true },
       orderBy: { id: "asc" },
     });
     if (products.length !== quantities.size) {
       throw new ApiError(400, "PRODUCT_NOT_FOUND", "One or more products are unavailable");
     }
-    if (products.some(product => (product.inventory?.quantity ?? 0) <= 0)) {
-      throw new ApiError(409, "STOCK_UNCONFIRMED", "Availability must be confirmed before these products can be ordered");
-    }
-
     // The customer agreed to a total. If a price changed since, nothing is charged at the new price without asking.
     const priced = products.reduce((total, product) => total + product.priceQar * quantities.get(product.id)!, 0);
     if (input.expectedSubtotalQar !== undefined && input.expectedSubtotalQar !== priced) {
@@ -277,8 +265,8 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
     // Checkout records the request. Physical stock is allocated only when staff accept it.
     const items = products.map((product) => ({
         productId: product.id,
-        productName: product.name,
-        sku: product.sku,
+        productName: edit.productId === original.productId ? original.productName : product.name,
+        sku: edit.productId === original.productId ? original.sku : product.sku,
         unitPriceQar: product.priceQar,
         quantity: quantities.get(product.id)!,
     }));
@@ -352,14 +340,13 @@ export async function updateOrderStatus(id: string, status: OrderStatusInput, ac
     }
 
     // The status is changed only if it is still what was just read. Two requests arriving together (a double tap,
-    // two admins) cannot both win, so stock is put back once and only once.
+    // two admins) cannot both win or produce duplicate state changes.
     const written = await tx.order.updateMany({
       where: { id, status: currentStatus },
       data: { status: persistedStatus, ...(restore ? { paymentStatus: "PENDING", transactionReference: null, paymentVerifiedAt: null, paymentVerifiedBy: null } : {}) },
     });
     if (written.count !== 1) throw new ApiError(409, "ORDER_CHANGED", "This order was just changed by someone else. Reload and try again");
 
-    const items = await tx.orderItem.findMany({ where: { orderId: id }, orderBy: [{ productId: "asc" }, { id: "asc" }] });
     let refundRequired = false;
     if (persistedStatus === "CANCELLED") {
       // The status write holds the row lock. Read payment again in case a confirmation won just before it.
@@ -367,24 +354,6 @@ export async function updateOrderStatus(id: string, status: OrderStatusInput, ac
       refundRequired = latest.paymentStatus === "PAID";
       if (refundRequired) await tx.order.update({ where: { id }, data: { refundRequiredAt: new Date() } });
     }
-    const releasing = persistedStatus === "CANCELLED" || persistedStatus === "PENDING";
-    const dispatching = persistedStatus === "OUT_FOR_DELIVERY" || persistedStatus === "DELIVERED";
-    for (const item of items) {
-      let reservedQuantity = item.reservedQuantity;
-      if ((releasing && reservedQuantity > 0) || (currentStatus === "PENDING" && !releasing && reservedQuantity < item.quantity)) {
-        reservedQuantity = await reconcileReservation(tx, id, item.productId, reservedQuantity, releasing ? 0 : item.quantity, actor);
-      }
-      if (dispatching && reservedQuantity !== item.quantity) {
-        throw new ApiError(409, "FULFILMENT_SHORTAGE", "Allocate the remaining stock before dispatch or delivery");
-      }
-      if (persistedStatus === "DELIVERED") {
-        await recordFulfilment(tx, id, item.productId, reservedQuantity, actor);
-        await tx.orderItem.update({ where: { id: item.id }, data: { reservedQuantity: 0, fulfilledQuantity: reservedQuantity } });
-      } else if (reservedQuantity !== item.reservedQuantity) {
-        await tx.orderItem.update({ where: { id: item.id }, data: { reservedQuantity } });
-      }
-    }
-
     await tx.adminAuditLog.create({ data: auditRow(actor, "order.status", order, { from: currentStatus, to: persistedStatus, ...(restore ? { restored: true } : {}), ...(refundRequired ? { refundFollowUp: "REQUIRED" } : {}) }) });
     await requestSheetSync(tx, id);
     return tx.order.findUniqueOrThrow({ where: { id }, include: ADMIN_ORDER_INCLUDE });
@@ -400,7 +369,7 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
     }
 
     // Claim the order first: if another request has just accepted, declined or edited it, this one stops here
-    // before any stock is moved. (If a later check fails, the whole transaction, this claim included, is undone.)
+    // before any order lines are changed. (If a later check fails, the whole transaction, this claim included, is undone.)
     if (order.paymentStatus === "PAID") {
       throw new ApiError(409, "ORDER_PAYMENT_FINAL", "Use Accept without edits for a paid order");
     }
@@ -445,46 +414,18 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
       }
     }
 
-    const currentReservations = new Map<string, number>();
-    for (const item of order.items) {
-      currentReservations.set(
-        item.productId,
-        (currentReservations.get(item.productId) ?? 0) + item.reservedQuantity,
-      );
-    }
-
-    const desiredReservations = new Map<string, number>();
-    for (const edit of included) {
-      desiredReservations.set(
-        edit.productId,
-        (desiredReservations.get(edit.productId) ?? 0) + edit.quantity,
-      );
-    }
-
-    // Reserve or release the net amount once per product, in the same order as normal acceptance.
-    const allocations = new Map<string, number>();
-    const allProductIds = [...new Set([...currentReservations.keys(), ...desiredReservations.keys()])].sort();
-    for (const productId of allProductIds) {
-      const current = currentReservations.get(productId) ?? 0;
-      const desired = desiredReservations.get(productId) ?? 0;
-      allocations.set(productId, await reconcileReservation(tx, id, productId, current, desired, actor));
-    }
-
     const replacementLines = included.map((edit) => {
       const original = originalById.get(edit.orderItemId)!;
       const product = productById.get(edit.productId)!;
       const unitPriceQar = edit.productId === original.productId
         ? original.unitPriceQar
         : product.priceQar;
-      const reservedQuantity = Math.min(edit.quantity, allocations.get(product.id) ?? 0);
-      allocations.set(product.id, (allocations.get(product.id) ?? 0) - reservedQuantity);
       return {
         productId: product.id,
-        productName: product.name,
-        sku: product.sku,
+        productName: edit.productId === original.productId ? original.productName : product.name,
+        sku: edit.productId === original.productId ? original.sku : product.sku,
         unitPriceQar,
         quantity: edit.quantity,
-        reservedQuantity,
       };
     });
     const subtotalQar = replacementLines.reduce(
@@ -528,35 +469,6 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
       },
       include: ADMIN_ORDER_INCLUDE,
     });
-  });
-}
-
-export async function allocateOrderShortage(
-  id: string,
-  input: { itemId: string; receivedQuantity: number; receiptId: string; reason?: string },
-  actor: Actor,
-) {
-  return db.$transaction(async (tx) => {
-    const claimed = await tx.order.updateMany({
-      where: { id, status: { in: ["CONFIRMED", "PREPARING"] } },
-      data: { updatedAt: new Date() },
-    });
-    if (!claimed.count) throw new ApiError(409, "ORDER_NOT_ALLOCATABLE", "Only accepted orders awaiting dispatch can receive an allocation");
-    const item = await tx.orderItem.findFirst({ where: { id: input.itemId, orderId: id } });
-    if (!item) throw new ApiError(404, "ORDER_ITEM_NOT_FOUND", "Order item not found");
-    if (input.receivedQuantity > 0) {
-      const prior = await tx.inventoryMovement.findUnique({ where: { id: input.receiptId } });
-      if (prior) {
-        if (prior.kind !== "RECEIPT" || prior.orderId !== id || prior.productId !== item.productId || prior.quantity !== input.receivedQuantity) {
-          throw new ApiError(409, "RECEIPT_ALREADY_USED", "This stock receipt belongs to a different action");
-        }
-        return tx.order.findUniqueOrThrow({ where: { id }, include: ADMIN_ORDER_INCLUDE });
-      }
-      await receiveStock(tx, item.productId, input.receivedQuantity, actor, input.reason || "Supplier stock received", id, input.receiptId);
-    }
-    const reservedQuantity = await reconcileReservation(tx, id, item.productId, item.reservedQuantity, item.quantity, actor);
-    await tx.orderItem.update({ where: { id: item.id }, data: { reservedQuantity } });
-    return tx.order.findUniqueOrThrow({ where: { id }, include: ADMIN_ORDER_INCLUDE });
   });
 }
 
@@ -671,10 +583,10 @@ export async function deleteOrders(ids: string[], actor: Actor, tab?: "CANCELLED
 
 export async function dashboardStats() {
   const { start, end } = qatarDayRange();
-  const [ordersToday, inventory, lowStock, pending] = await Promise.all([
+  const [ordersToday, pendingOrders, confirmedOrders, pending] = await Promise.all([
     db.order.count({ where: { createdAt: { gte: start, lt: end } } }),
-    db.inventory.aggregate({ _sum: { quantity: true } }),
-    db.inventory.count({ where: { quantity: { lte: 5 } } }),
+    db.order.count({ where: { status: "PENDING" } }),
+    db.order.count({ where: { status: "CONFIRMED" } }),
     db.order.aggregate({
       _sum: { subtotalQar: true, deliveryFeeQar: true },
       where: { paymentStatus: "PENDING", status: { not: "CANCELLED" } },
@@ -682,8 +594,8 @@ export async function dashboardStats() {
   ]);
   return {
     ordersToday,
-    liveInventory: inventory._sum.quantity ?? 0,
-    lowStock,
+    pendingOrders,
+    confirmedOrders,
     // What is still to be collected: goods plus the delivery charges confirmed so far.
     pendingPayoutsQar: (pending._sum.subtotalQar ?? 0) + (pending._sum.deliveryFeeQar ?? 0),
     pendingMerchandiseQar: pending._sum.subtotalQar ?? 0,
@@ -705,14 +617,14 @@ export async function salesReport(from?: Date, to?: Date) {
       deliveryFeeQar: true,
       createdAt: true,
       paymentStatus: true,
-      items: { select: { productName: true, quantity: true } },
+      items: { select: { productId: true, productName: true, quantity: true } },
     },
   });
 
   // "revenue" figures are merchandise only, as they always were. Delivery charges and the totals customers actually
   // pay are reported beside them, never mixed in.
   const byDay = new Map<string, { orders: number; revenueQar: number; deliveryQar: number; totalQar: number }>();
-  const sold = new Map<string, number>();
+  const sold = new Map<string, { name: string; quantity: number }>();
   let merchandiseQar = 0;
   let deliveryQar = 0;
   let paidRevenueQar = 0;
@@ -735,7 +647,8 @@ export async function salesReport(from?: Date, to?: Date) {
       paidTotalQar += total;
     }
     for (const item of order.items) {
-      sold.set(item.productName, (sold.get(item.productName) ?? 0) + item.quantity);
+      const previous = sold.get(item.productId);
+      sold.set(item.productId, { name: previous?.name ?? item.productName, quantity: (previous?.quantity ?? 0) + item.quantity });
     }
   }
 
@@ -752,9 +665,9 @@ export async function salesReport(from?: Date, to?: Date) {
     paidTotalQar,
     unpaidTotalQar: totalQar - paidTotalQar,
     topItems: [...sold.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .sort((a, b) => b[1].quantity - a[1].quantity || a[0].localeCompare(b[0]))
       .slice(0, 10)
-      .map(([name, quantity]) => ({ name, quantity })),
+      .map(([productId, item]) => ({ productId, ...item })),
     byDay: [...byDay.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([date, values]) => ({ date, ...values })),

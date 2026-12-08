@@ -8,7 +8,6 @@ export type CartProduct = {
   name: string;
   nameAr?: string | null;
   priceQar: number;
-  stock: number;
   image: ProductMedia | null;
 };
 
@@ -35,7 +34,7 @@ export const useCartStore = create<CartState>()(
     (set, get) => ({
       items: [],
       addItem: (product) => {
-        if (product.priceQar <= 0 || product.stock <= 0) return false;
+        if (product.priceQar <= 0) return false;
         const existing = get().items.find((item) => item.id === product.id);
         if (existing && existing.quantity >= MAX_CART_QUANTITY) return false;
 

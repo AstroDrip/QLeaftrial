@@ -16,7 +16,6 @@ export const productQuerySchema = z.object({
   lang: z.enum(["en", "ar"]).default("en"),
   minPrice: z.coerce.number().int().nonnegative().optional(),
   maxPrice: z.coerce.number().int().nonnegative().optional(),
-  inStock: z.enum(["1"]).optional(),
   featured: z.enum(["1"]).optional(),
   page: z.coerce.number().int().positive().default(1),
   // No sort given: best match first when searching, otherwise newest first.
@@ -62,8 +61,6 @@ export type ProductSummary = {
   handlingNoteAr: string | null;
   placement: string | null;
   createdAt: string;
-  stock: number;
-  inStock: boolean;
   image: ProductMedia | null;
   media: ProductMedia[];
 };

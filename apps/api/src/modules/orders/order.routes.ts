@@ -12,7 +12,6 @@ import {
 } from "./order.schemas.js";
 import {
   acceptEditedOrder,
-  allocateOrderShortage,
   createOrder,
   dashboardStats,
   deleteOrder,
@@ -150,21 +149,6 @@ orderRouter.patch("/admin/orders/:id/status", async (req, res) => {
 
 orderRouter.post("/admin/orders/:id/restore", async (req, res) => {
   const order = await updateOrderStatus(req.params.id, "PENDING", actorFrom(res.locals), true);
-  res.setHeader("Cache-Control", "no-store");
-  res.json(toAdminOrder(order));
-});
-
-const allocationInput = z.object({
-  itemId: z.string().min(1).max(100),
-  receivedQuantity: z.number().int().min(0).max(10_000),
-  receiptId: z.uuid(),
-  reason: z.string().trim().max(160).optional(),
-}).strict();
-
-orderRouter.post("/admin/orders/:id/allocate-stock", async (req, res) => {
-  const input = allocationInput.safeParse(req.body);
-  if (!input.success) throw new ApiError(400, "VALIDATION_ERROR", "Invalid stock allocation");
-  const order = await allocateOrderShortage(req.params.id, input.data, actorFrom(res.locals));
   res.setHeader("Cache-Control", "no-store");
   res.json(toAdminOrder(order));
 });
