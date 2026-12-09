@@ -43,7 +43,7 @@ for (let index = 0; index < count; index += 1) {
       watering: "When the top soil is dry", wateringAr: "عندما تجف الطبقة العليا من التربة", humidity: "Average", soil: "Free-draining mix",
       temperature: "18 to 30 °C", careLevel: "easy", placement: "indoor", heightCm: 60, sizeNote: "Medium floor plant",
       scientificName: "Plantus measuredus", searchAliases: "measure, test", priceQar: 50 + index, costPrice: 20, published: true, featured: index % 25 === 0,
-      inventory: { create: { quantity: 10 } }, media: { create: media },
+      media: { create: media },
     },
   });
 }

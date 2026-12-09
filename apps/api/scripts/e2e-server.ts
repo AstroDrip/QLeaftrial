@@ -71,7 +71,7 @@ await seedDatabase();
 const db = prisma as any;
 for (const product of e2eProducts()) {
   const { media, stock, ...data } = product;
-  await db.product.create({ data: { ...data, inventory: { create: { quantity: stock } }, media: { create: media } } });
+  await db.product.create({ data: { ...data, media: { create: media } } });
 }
 const products = await db.product.findMany({ where: { published: true, priceQar: { gt: 0 } }, select: { id: true, name: true, sku: true, priceQar: true }, orderBy: { slug: "asc" }, take: 5 });
 for (const order of e2eOrders(products)) await db.order.create({ data: order });
