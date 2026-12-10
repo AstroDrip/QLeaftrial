@@ -507,7 +507,14 @@ export const adminApi = {
   updateBusinessSettings: (settings: Omit<StoreSettings, "orderingEnabled" | "fawran">): Promise<StoreSettings> =>
     request<StoreSettings>("/admin/storefront-settings", {
       method: "PUT",
-      body: JSON.stringify(settings),
+      // Only editable fields belong in the strict settings write contract.
+      body: JSON.stringify({
+        commercialRegistration: settings.commercialRegistration,
+        ecommerceLicense: settings.ecommerceLicense,
+        businessAddress: settings.businessAddress,
+        supportEmail: settings.supportEmail,
+        supportPhone: settings.supportPhone,
+      }),
     }),
   sales: (from?: string, to?: string): Promise<AdminSalesReport> =>
     request<AdminSalesReport>(

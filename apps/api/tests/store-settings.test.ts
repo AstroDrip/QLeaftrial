@@ -1,5 +1,5 @@
 import request from "supertest";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
 import { prisma } from "../src/lib/prisma";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
@@ -51,6 +51,29 @@ describe("storefront ordering settings", () => {
     expect(audit.detail).not.toContain("+974");
     const reloaded = await request(createApp()).get("/api/v1/storefront/settings");
     expect(reloaded.body).toEqual(expect.objectContaining({ orderingEnabled: false }));
+  });
+
+  it("retains configured transfer details in successful business and ordering writes but rejects those details as input", async () => {
+    vi.stubEnv("FAWRAN_RECIPIENT_NAME", "Fixture merchant");
+    vi.stubEnv("FAWRAN_RECIPIENT_IDENTIFIER", "fixture-only");
+    try {
+      const admin = await loggedInAgent();
+      const recipient = { name: "Fixture merchant", identifier: "fixture-only" };
+      const initial = await admin.get("/api/v1/admin/storefront-settings");
+      expect(initial.body.fawran).toEqual(recipient);
+      const rejected = await admin.put("/api/v1/admin/storefront-settings").send({ commercialRegistration: "CR-123", fawran: recipient });
+      expect(rejected.status).toBe(400);
+      const saved = await admin.put("/api/v1/admin/storefront-settings").send({ commercialRegistration: "CR-123" });
+      expect(saved.status).toBe(200);
+      expect(saved.body).toMatchObject({ commercialRegistration: "CR-123", fawran: recipient });
+      const toggled = await admin.put("/api/v1/admin/storefront-settings").send({ orderingEnabled: false });
+      expect(toggled.status).toBe(200);
+      expect(toggled.body).toMatchObject({ orderingEnabled: false, fawran: recipient });
+      const reloaded = await admin.get("/api/v1/admin/storefront-settings");
+      expect(reloaded.body).toMatchObject({ commercialRegistration: "CR-123", orderingEnabled: false, fawran: recipient });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("requires owner confirmation of the delivery charge even when older pages send a fee", async () => {

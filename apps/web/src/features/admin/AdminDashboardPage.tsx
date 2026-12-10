@@ -24,7 +24,7 @@ export function AdminDashboardPage() {
     mutationFn: adminApi.updateBusinessSettings,
     onSuccess: (updated) => queryClient.setQueryData(["storefront-settings"], updated),
   });
-  const [business, setBusiness] = useState<Omit<StoreSettings, "orderingEnabled">>({
+  const [business, setBusiness] = useState<Omit<StoreSettings, "orderingEnabled" | "fawran">>({
     commercialRegistration: null,
     ecommerceLicense: null,
     businessAddress: null,
@@ -33,8 +33,8 @@ export function AdminDashboardPage() {
   });
   useEffect(() => {
     if (!settings.data) return;
-    const { orderingEnabled: _orderingEnabled, ...details } = settings.data;
-    setBusiness(details);
+    const { commercialRegistration, ecommerceLicense, businessAddress, supportEmail, supportPhone } = settings.data;
+    setBusiness({ commercialRegistration, ecommerceLicense, businessAddress, supportEmail, supportPhone });
   }, [settings.data]);
   const stats = dashboard.data ? [
     { label: t.ordersToday, value: String(dashboard.data.ordersToday) },

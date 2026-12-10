@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,7 @@ vi.mock("./admin-api", () => ({
 
 function renderDashboard() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData(["storefront-settings"], { orderingEnabled: true, commercialRegistration: null, ecommerceLicense: null, businessAddress: null, supportEmail: null, supportPhone: null, deliveryFeeQar: 25 });
+  client.setQueryData(["storefront-settings"], { orderingEnabled: true, commercialRegistration: null, ecommerceLicense: null, businessAddress: null, supportEmail: null, supportPhone: null, fawran: { name: "Fixture merchant", identifier: "fixture-only" }, deliveryFeeQar: 25 });
   render(<QueryClientProvider client={client}><MemoryRouter><AdminDashboardPage /></MemoryRouter></QueryClientProvider>);
 }
 
@@ -45,6 +45,17 @@ describe("Google Sheet card on the dashboard", () => {
     renderDashboard();
     fireEvent.click(await screen.findByRole("button", { name: "Sync all orders now" }));
     expect(await screen.findByText('No delivered, paid orders yet. An order is added to the "Orders" tab once it is marked Delivered and Paid.')).toBeInTheDocument();
+  });
+
+  it("saves only editable business fields even when the settings response includes transfer details and legacy fields", async () => {
+    vi.mocked(adminApi.sheetsStatus).mockResolvedValue({ configured: false });
+    vi.mocked(adminApi.updateBusinessSettings).mockResolvedValue({ orderingEnabled: true, commercialRegistration: "CR-123", ecommerceLicense: null, businessAddress: null, supportEmail: null, supportPhone: null, fawran: { name: "Fixture merchant", identifier: "fixture-only" } });
+    renderDashboard();
+    fireEvent.change(screen.getByLabelText("Commercial Registration (CR) number"), { target: { value: "CR-123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save business details" }));
+    await waitFor(() => expect(adminApi.updateBusinessSettings).toHaveBeenCalledWith({
+      commercialRegistration: "CR-123", ecommerceLicense: null, businessAddress: null, supportEmail: null, supportPhone: null,
+    }));
   });
 
   it("tells the admin when the sync fails", async () => {

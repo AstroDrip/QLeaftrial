@@ -35,5 +35,7 @@ storeSettingsRouter.put("/admin/storefront-settings", requireAdmin, async (reque
   }).strict().refine((value) => Object.keys(value).length > 0).safeParse(request.body);
   if (!parsed.success) throw new ApiError(400, "VALIDATION_ERROR", "Invalid storefront settings");
   response.setHeader("Cache-Control", "no-store");
-  response.json(await updateStoreSettings(parsed.data, actorFrom(response.locals)));
+  const updated = await updateStoreSettings(parsed.data, actorFrom(response.locals));
+  const recipient = fawranRecipient();
+  response.json({ ...updated, ...(recipient ? { fawran: recipient } : {}) });
 });
