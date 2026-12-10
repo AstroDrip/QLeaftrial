@@ -5,6 +5,7 @@ import { searchProducts } from "./search";
 import { canonicalCategory } from "./shop-categories";
 import { compareCategorizedProducts, categoryDescendantSlugs } from "../../../../api/src/lib/category-hierarchy";
 import { inSize, placementValues } from "./product-size";
+import { matchesLight } from "../../../../api/src/lib/light-filter";
 import { productExcerpt } from "../../../../api/src/lib/product-excerpt";
 
 // Answers a product-list query from the saved catalogue the same way the API would (same filters, search
@@ -79,7 +80,7 @@ export function filterCatalogue(products: CatalogueProduct[], params: ProductLis
   return searchCatalogue(products, params.q).filter((product) => {
     if (params.space && !product.spaces?.includes(params.space)) return false;
     if (params.category && (product.categorySortOrder === undefined || !categoryDescendantSlugs(canonicalCategory(params.category)).includes(product.category))) return false;
-    if (params.light && product.light !== params.light) return false;
+    if (params.light && !matchesLight(product.light, params.light)) return false;
     if (params.placement && !(product.placement && placementValues(params.placement).includes(product.placement))) return false;
     if (params.size && !(product.heightCm != null && inSize(product.heightCm, params.size))) return false;
     if (params.featured && !product.featured) return false;

@@ -10,7 +10,7 @@ const photo = (base: string, sortOrder: number) => [
 const product = (slug: string, name: string, media: ReturnType<typeof photo>) => ({
   id: slug, slug, name, nameAr: null, description: "A plant used in tests.", descriptionAr: null, category: "Indoor Plants", categoryAr: "نباتات داخلية",
   light: null, lightAr: null, priceQar: 99, compareAtPriceQar: null, featured: false, scientificName: null, searchAliases: null, careLevel: "easy",
-  placement: "indoor", watering: null, wateringAr: null, stock: 5, inStock: true, createdAt: "2026-11-10T00:00:00.000Z", image: media[0] ?? null, media,
+  placement: "indoor", watering: null, wateringAr: null, createdAt: "2026-11-10T00:00:00.000Z", image: media[0] ?? null, media,
 });
 const three = product("three-photos", "Three Photos", [...photo("corn-plant", 0), ...photo("corn-plant-2", 2), ...photo("corn-plant-3", 4)]);
 const two = product("two-photos", "Two Photos", [...photo("aloe-vera-v2", 0), ...photo("aloe-vera-v2-2", 2)].map((item) => ({ ...item, url: item.url.replace("-1024", item.purpose === "detail" ? "-1024" : "-640") })));

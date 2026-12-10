@@ -33,7 +33,7 @@ for (const width of widths) {
     await call('Page.navigate', { url: base + route });
     await delay(1500);
     if (route === '/cart' || route === '/checkout') {
-      await evaluate(`(async () => { const data = await (await fetch('/api/v1/products')).json(); const p = data.items.find(p => p.priceQar > 0); localStorage.setItem('qleaves-cart', JSON.stringify({ state: { items: [{ id:p.id,slug:p.slug,name:p.name,priceQar:p.priceQar,stock:p.stock,image:p.image,quantity:1 }] }, version:0 })); })()`);
+      await evaluate(`(async () => { const data = await (await fetch('/api/v1/products')).json(); const p = data.items.find(p => p.priceQar > 0); localStorage.setItem('qleaves-cart', JSON.stringify({ state: { items: [{ id:p.id,slug:p.slug,name:p.name,priceQar:p.priceQar,image:p.image,quantity:1 }] }, version:0 })); })()`);
       await call('Page.reload'); await delay(1500);
     }
     await evaluate('document.fonts.ready');

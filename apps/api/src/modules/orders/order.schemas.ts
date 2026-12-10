@@ -54,7 +54,7 @@ export const createOrderSchema = z.object({
 }).strict().refine((order) => !(order.deliveryLocation && order.deliveryLocationManual), {
   message: "Send either a confirmed location or a manual address, not both",
 }).refine((order) => !order.transactionReference || order.paymentMethod === "FAWRAN", {
-  message: "A transfer reference can only be supplied for Fawran",
+  message: "A transfer reference can only be supplied for Account Transfer",
 });
 
 export const updateOrderStatusSchema = z.object({

@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
+import { auditClientBundle } from "./build/client-bundle-audit";
 import { isHomeBootstrap } from "../api/src/lib/home-bootstrap";
 
 // Puts the homepage bootstrap inside index.html as a JSON data block (data, not script: it is never executed), so
@@ -51,8 +52,23 @@ function preloadFonts(): Plugin {
   };
 }
 
+// Check the emitted graph instead of hiding MapLibre's chunk-size warning. The map is an
+// intentional lazy feature; a static import from the entry would regress all storefront routes.
+function clientBundleAudit(): Plugin {
+  return {
+    name: "qleaves-client-bundle-audit",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle).filter(chunk => chunk.type === "chunk");
+      const report = auditClientBundle(chunks);
+      if (report.eagerMap.length) this.error(`Map modules in initial client graph: ${report.eagerMap.join(", ")}`);
+      this.info(`Client startup: ${report.eagerFiles.length} static JS chunks, ${report.eagerBytes} bytes before compression; ${report.mapFiles.length} map chunk(s) deferred.`);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), homeBootstrap(), preloadFonts()],
+  plugins: [react(), homeBootstrap(), preloadFonts(), clientBundleAudit()],
   server: {
     port: 5173,
     proxy: {

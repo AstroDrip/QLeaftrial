@@ -58,5 +58,6 @@ export interface CatalogueSnapshot {
   version: string;
   generatedAt: string;
   productCount: number;
+  categoryOrder?: string[];
   products: CatalogueProduct[];
 }

@@ -12,8 +12,6 @@ function product(overrides: Partial<CatalogueProduct> & Pick<CatalogueProduct, "
     light: null,
     lightAr: null,
     priceQar: 99,
-    stock: 10,
-    inStock: true,
     createdAt: "2026-11-01T00:00:00.000Z",
     image: null,
     media: [],
@@ -49,4 +47,13 @@ describe("searching the saved catalogue", () => {
     // Equal priority and sort order use stable product IDs, as in the API.
     expect(slugs({})).toEqual(["peace-lily", "snake-plant", "aloe-vera"]);
   });
+});
+
+
+it("matches enriched light descriptions without changing the displayed care text", () => {
+  const light = "Bright indirect light with gentle morning sun; acclimatise gradually to stronger direct sun.";
+  const rows = [product({ id: "4", slug: "enriched", name: "Enriched", light }), product({ id: "5", slug: "sun", name: "Sun", light: "Full sun" })];
+  const result = catalogueListResponse(rows, { light: "Bright indirect" });
+  expect(result.items.map(item => item.slug)).toEqual(["enriched"]);
+  expect(result.items[0].light).toBe(light);
 });

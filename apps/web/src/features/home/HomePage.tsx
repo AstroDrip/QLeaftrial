@@ -91,11 +91,11 @@ export function HomePage() {
   const useBootstrap = Boolean(bootstrap) && (!catalogue.data || catalogueFreshness(catalogue.data) < catalogueFreshness(bootstrap));
   const shownProducts: CatalogueProduct[] | undefined = useBootstrap ? bootstrap!.products : catalogue.data?.products;
   const savedFeatured = shownProducts
-    ? catalogueListResponse(shownProducts, { page: 1, sort: "newest", lang: language }).items
+    ? catalogueListResponse(shownProducts, { page: 1, sort: "owner", lang: language }).items
     : undefined;
   const products = useQuery({
     queryKey: ["products", "home", language],
-    queryFn: () => productApi.list({ page: 1, sort: "newest", lang: language }),
+    queryFn: () => productApi.list({ page: 1, sort: "owner", lang: language }),
     staleTime: 60_000,
   });
   const filters = useQuery({ queryKey: ["catalog-filters"], queryFn: () => productApi.filters(), staleTime: 300_000 });
@@ -106,19 +106,19 @@ export function HomePage() {
   // Every category in the shop's order (lib/shop-categories.ts), empty ones included, once real counts are known.
   const counts: Record<string, number> | null = filters.data?.categoryCounts
     ?? (savedCategories.length ? Object.fromEntries(savedCategories.map((entry) => [entry.category, entry.count])) : null);
-  const categories: Array<[string, number]> = counts ? orderedCategoryCounts(counts).filter(entry => !findShopCategory(entry.category)?.parent).map((entry) => [entry.category, entry.count]) : [];
+  const categories: Array<[string, number]> = counts ? orderedCategoryCounts(counts, filters.data?.categoryOrder ?? (useBootstrap ? bootstrap?.categoryOrder : catalogue.data?.categoryOrder)).filter(entry => !findShopCategory(entry.category)?.parent).map((entry) => [entry.category, entry.count]) : [];
   const categoryLabel = (category: string) =>
     categoryName(category, isArabic ? "ar" : "en", filters.data?.categoryLabels?.[category] || savedCategories.find((entry) => entry.category === category)?.categoryAr);
 
-  // Shelves vary per visitor (lib/home-shelves.ts): a seed for this browsing session, renewed daily, picks from
-  // the same pools the built-in data holds. Featured, offers and discovery come from the published catalogue; New
-  // Arrivals from the live newest list once it arrives (garden accessories never among them). No product twice.
+  // Product selection follows owner ordering; the seed is used only for opening photographs.
   const seed = useMemo(() => sessionSeed(), []);
-  const entries: Candidate[] = (shownProducts ? sortCatalogue(shownProducts, "newest") : []).map((product) => ({ ...product, summary: catalogueProductToSummary(product, language) }));
+  const entries: Candidate[] = (shownProducts ? sortCatalogue(shownProducts, "owner") : []).map((product) => ({ ...product, summary: catalogueProductToSummary(product, language) }));
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
-  // A live product the saved catalogue knows keeps its English fields for the rules; its card shows the live data.
-  const newest: Candidate[] = products.data?.items.map((item) => ({ ...(byId.get(item.id) ?? item), summary: item })) ?? entries;
-  const picked = pickShelves(shelfPools(entries, newest), seed, { offers: orderingEnabled });
+  // Use the live owner-sorted first page for the main shelf while only a bootstrap is available.
+  const live: Candidate[] = products.data?.items.map((item) => ({ ...byId.get(item.id), ...item, light: byId.get(item.id)?.light ?? item.light, summary: item })) ?? entries;
+  const candidates = shownProducts ? entries : live;
+  const selection = useBootstrap && products.data ? live : candidates;
+  const picked = pickShelves(shelfPools(candidates, selection), seed, { offers: orderingEnabled });
   const summaries = (items: Candidate[]) => items.map((item) => item.summary);
   const featuredShelf: Shelf = { id: "featured", title: isArabic ? "منتجات مميزة" : "Featured plants", link: "/shop?sort=featured", items: summaries(picked.featured) };
   const newShelf: Shelf = { id: "new", title: t.featuredTitle, link: "/shop", items: summaries(picked.new) };
@@ -165,7 +165,7 @@ export function HomePage() {
 
       <ProductShelf shelf={featuredShelf} orderingEnabled={orderingEnabled} viewAll={t.viewAll} start={start} />
 
-      {/* New arrivals keep their own loading and error states: they are the shelf that must never be empty. */}
+      {/* Owner selection keeps its own loading and error states: they are the shelf that must never be empty. */}
       {products.isError && !showingSaved ? (
         <section className="home-section container" aria-labelledby="home-new">
           <div className="section-head"><h2 id="home-new">{t.featuredTitle}</h2><Link to="/shop">{t.viewAll}</Link></div>
@@ -190,7 +190,7 @@ export function HomePage() {
           ))}
           <li>
             <strong>{isArabic ? "ادفع بالطريقة التي تناسبك" : "Pay the way that suits you"}</strong>
-            <span>{isArabic ? "الدفع نقدًا عند الاستلام أو عبر فوراً." : "Cash on delivery or Fawran bank transfer."}</span>
+            <span>{isArabic ? "الدفع نقدًا عند الاستلام أو بالتحويل البنكي." : "Cash on delivery or account transfer."}</span>
           </li>
         </ul>
       </section>

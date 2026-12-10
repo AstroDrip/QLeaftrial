@@ -17,8 +17,8 @@ describe("AdminSalesPage", () => {
     vi.mocked(adminApi.sales).mockResolvedValue({ orders: 0, revenueQar: 0, paidRevenueQar: 0, unpaidRevenueQar: 0, topItems: [], byDay: [] });
     renderPage();
 
-    expect(await screen.findByText("No completed orders in this range.")).toBeInTheDocument();
-    expect(screen.getByText("No completed plant sales in this range.")).toBeInTheDocument();
+    expect(await screen.findByText("No delivered orders in this range.")).toBeInTheDocument();
+    expect(screen.getByText("No sales of delivered plants in this range.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 

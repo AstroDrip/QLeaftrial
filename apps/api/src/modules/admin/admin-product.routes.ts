@@ -124,6 +124,6 @@ adminProductRouter.delete("/admin/products/:id/photos/:key", async (request, res
 });
 
 adminProductRouter.delete("/admin/products/:id", async (request, response) => {
-  await deleteAdminProduct(request.params.id);
+  await deleteAdminProduct(request.params.id, actorFrom(response.locals));
   response.status(204).end();
 });

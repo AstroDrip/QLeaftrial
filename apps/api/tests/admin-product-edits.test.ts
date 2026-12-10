@@ -78,19 +78,22 @@ describe("catalogue filters for large catalogues", () => {
   beforeEach(resetDatabase);
   afterAll(() => prisma.$disconnect());
 
-  it("filters by price range and stock, and counts products per category", async () => {
+  it("filters by price range and counts published products per category", async () => {
     const product = await seededProduct("house-plant");
-    await prisma.inventory.update({ where: { productId: product.id }, data: { quantity: 0 } });
+    await prisma.product.update({ where: { id: product.id }, data: { priceQar: 0 } });
 
     const priced = await request(createApp()).get("/api/v1/products?minPrice=100&maxPrice=200");
     expect(priced.status).toBe(200);
+    expect(priced.body.items.length).toBeGreaterThan(0);
     for (const item of priced.body.items) {
       expect(item.priceQar).toBeGreaterThanOrEqual(100);
       expect(item.priceQar).toBeLessThanOrEqual(200);
     }
 
-    const inStock = await request(createApp()).get("/api/v1/products?inStock=1");
-    expect(inStock.body.items.map((item: { slug: string }) => item.slug)).not.toContain("house-plant");
+    expect(priced.body.items.map((item: { slug: string }) => item.slug)).not.toContain("house-plant");
+    const unpriced = await request(createApp()).get("/api/v1/products/house-plant").expect(200);
+    expect(unpriced.body).toMatchObject({ slug: "house-plant", priceQar: 0 });
+    expect(unpriced.body).not.toHaveProperty("inStock");
 
     const filters = await request(createApp()).get("/api/v1/products/filters");
     const total = filters.body.totalProducts;

@@ -3,7 +3,7 @@ import { catalogueListResponse } from "./catalogue-view";
 import { categoryCounts } from "./catalogue-client";
 import type { CatalogueProduct } from "./catalogue-types";
 
-const product = (id: string, extra: Partial<CatalogueProduct> = {}): CatalogueProduct => ({ id, slug: id, name: id, nameAr: null, description: "", descriptionAr: null, category: "office-plants", categoryAr: "نباتات المكاتب", categoryParent: "indoor", categoryPriority: false, categorySortOrder: 10000, light: null, lightAr: null, priceQar: 0, stock: 0, inStock: false, image: null, media: [], ...extra });
+const product = (id: string, extra: Partial<CatalogueProduct> = {}): CatalogueProduct => ({ id, slug: id, name: id, nameAr: null, description: "", descriptionAr: null, category: "office-plants", categoryAr: "نباتات المكاتب", categoryParent: "indoor", categoryPriority: false, categorySortOrder: 10000, light: null, lightAr: null, priceQar: 0, image: null, media: [], ...extra });
 describe("relation-backed saved catalogue", () => {
   it("counts parent and leaf membership once and keeps every tail product", () => {
     const products = [product("tail"), product("first", { categoryPriority: true, categorySortOrder: 1 }), product("second", { categoryPriority: true, categorySortOrder: 2 })];

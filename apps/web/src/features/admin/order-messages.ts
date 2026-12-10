@@ -94,7 +94,7 @@ export function whatsappText({ order, language, origin, pending }: MessageInput)
   const bullets = (changes: OrderChange[]) => changes.map((change) => `• ${changeLine(change, language)}`);
   const ar = language === "ar";
   const paid = order.paymentStatus === "PAID";
-  const method = order.paymentMethod === "FAWRAN" ? (ar ? "فوراً" : "Fawran") :
+  const method = order.paymentMethod === "FAWRAN" ? (ar ? "تحويل بنكي" : "Account Transfer") :
     order.paymentMethod === "COD" ? (ar ? "الدفع عند الاستلام" : "Cash on delivery") : (ar ? "رابط دفع" : "Payment link");
   const payment = paid ? (ar ? "تم تأكيد الدفع." : "Payment confirmed.") : order.paymentStatus === "FAILED"
     ? (ar ? "تعذر تأكيد الدفع. يرجى التواصل معنا." : "Payment was not received. Please contact us for the next step.")
@@ -108,7 +108,7 @@ export function whatsappText({ order, language, origin, pending }: MessageInput)
   const paymentLine = `${method} · ${payment}`;
   const total = order.subtotalQar + order.deliveryFeeQar;
   const amount = order.deliveryChargePending
-    ? (ar ? `قيمة المنتجات ${order.subtotalQar} ر.ق، ورسوم التوصيل بانتظار التأكيد.` : `Merchandise: ${order.subtotalQar} QAR. Delivery charge to be confirmed.`)
+    ? (ar ? `قيمة المنتجات ${order.subtotalQar} ر.ق. التوصيل متاح.` : `Product subtotal: ${order.subtotalQar} QAR. Delivery available.`)
     : (ar ? `إجمالي الطلب: ${total} ر.ق` : `Order total: ${total} QAR`);
 
   if (order.status === "CANCELLED") {

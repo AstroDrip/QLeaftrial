@@ -204,7 +204,7 @@ export async function createOrder(
   const existing = await findOrderForKey(idempotencyKey, fingerprint);
   if (existing) return { order: existing, replayed: true };
   if (input.paymentMethod === "FAWRAN" && !fawranRecipient()) {
-    throw new ApiError(409, "FAWRAN_UNAVAILABLE", "Fawran is currently unavailable");
+    throw new ApiError(409, "FAWRAN_UNAVAILABLE", "Account Transfer is currently unavailable");
   }
 
   // Checked before anything is written: a bad location never leaves a half-made order behind.

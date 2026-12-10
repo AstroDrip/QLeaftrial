@@ -29,7 +29,7 @@ describe("the visitor's homepage seed", () => {
 });
 
 const media = (url: string) => ({ url, altText: "", width: 640, height: 640, purpose: "catalog" as const, photoKey: url });
-const product = (id: string, urls: string[]): ProductSummary => ({ id, slug: id, name: id, category: "Indoor Plants", priceQar: 1, stock: 1, inStock: true, image: media(urls[0]), media: urls.map(media) } as unknown as ProductSummary);
+const product = (id: string, urls: string[]): ProductSummary => ({ id, slug: id, name: id, category: "Indoor Plants", priceQar: 1, image: media(urls[0]), media: urls.map(media) } as unknown as ProductSummary);
 
 describe("which photograph each card opens on", () => {
   it("never opens two cards on the same picture", () => {

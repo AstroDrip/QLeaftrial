@@ -1,5 +1,4 @@
-// One number per browsing session, renewed each day, that decides which products the homepage shelves show and
-// which photograph each card starts on. Kept in sessionStorage (this tab only, gone when it closes); when storage
+// One number per browsing session, renewed each day, that decides which photograph each homepage card starts on. Kept in sessionStorage (this tab only, gone when it closes); when storage
 // is blocked it lives in memory for the page's lifetime. Nothing personal is stored.
 const KEY = "qleaves-home-seed";
 let memory: { day: string; seed: number } | undefined;

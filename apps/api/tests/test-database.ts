@@ -6,7 +6,10 @@ import { TEST_DATABASE_FILE, TEST_DATABASE_URL } from "./test-database-path";
 const apiRoot = fileURLToPath(new URL("..", import.meta.url));
 
 function prisma(args: string[], input?: string): string {
-  return execFileSync(process.execPath, ["scripts/prisma.mjs", ...args], { cwd: apiRoot, input, encoding: "utf8" });
+  return execFileSync(process.execPath, ["scripts/prisma.mjs", ...args], {
+    cwd: apiRoot, input, encoding: "utf8",
+    env: { ...process.env, QLEAVES_DATABASE_PROVIDER: "sqlite", QLEAVES_SQLITE_URL: TEST_DATABASE_URL, DATABASE_URL: "", DIRECT_URL: "" },
+  });
 }
 
 // Rebuilds an empty test database from the current schema before every run.

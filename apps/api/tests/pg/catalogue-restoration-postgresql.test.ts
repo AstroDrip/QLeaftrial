@@ -3,11 +3,16 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import pg from "pg";
 import { PG_TEST_URL } from "./global-setup";
+import { assertLocalUpgrade, localCopyMigrations, backupMigrations, exportBackup, migrateRestoreSchema, repositoryMigrations, restoreInto } from "../../scripts/backup";
+import { inspectRelease } from "../../scripts/inspect-release";
 import { buildExecutionSql } from "../../../../scripts/qleaves-recovery/recovery-sql.mjs";
 
 const sql = readFileSync(new URL("../../../../scripts/qleaves-recovery/qleaves-production-restore.sql", import.meta.url), "utf8");
 const manifest = JSON.parse(readFileSync(new URL("../../../../scripts/qleaves-recovery/restore-manifest.json", import.meta.url), "utf8"));
-const db = new pg.Client({ connectionString: PG_TEST_URL });
+const historicalUrl = PG_TEST_URL.replace(/\/[^/]+$/, "/qleaves_recovery_test");
+const restoreUrl = PG_TEST_URL.replace(/\/[^/]+$/, "/qleaves_recovery_restore_test");
+const db = new pg.Client({ connectionString: historicalUrl });
+const removal = "9i_remove_reseller_inventory";
 // Prisma's timestamp-without-time-zone columns store UTC; pg otherwise interprets them
 // in the Windows process timezone and changes the instant during JSON comparison.
 pg.types.setTypeParser(1114, value => new Date(value.replace(' ', 'T') + 'Z'));
@@ -19,6 +24,15 @@ describe("catalogue recovery transaction", () => {
   beforeAll(async () => {
     const target = new URL(PG_TEST_URL);
     if (target.hostname !== "127.0.0.1" || target.pathname !== "/qleaves_test") throw new Error("Disposable test database required");
+    const admin = new pg.Client({ connectionString: PG_TEST_URL });
+    await admin.connect();
+    try {
+      await admin.query("create database qleaves_recovery_test");
+    } finally { await admin.end(); }
+    const migrations = repositoryMigrations();
+    const index = migrations.indexOf(removal);
+    if (index < 1) throw new Error("Historical migration boundary missing");
+    await migrateRestoreSchema(historicalUrl, migrations.slice(0, index));
     await db.connect();
     await db.query('TRUNCATE public."Product" CASCADE');
     await db.query('DELETE FROM public."Category"');
@@ -59,5 +73,59 @@ describe("catalogue recovery transaction", () => {
     await db.query('ROLLBACK');
     expect(Number((await db.query('SELECT count(*) FROM public."Product"')).rows[0].count)).toBe(manifest.counts.Product);
     expect(Number((await db.query('SELECT count(*) FROM public."ProductMedia"')).rows[0].count)).toBe(278);
+  });
+
+  it("restores a pre-removal backup exactly and then migrates without changing catalogue contents", async () => {
+    const inspection = await inspectRelease(db, "pre");
+    expect(inspection.pending).toEqual([removal]);
+    expect(inspection.counts.Product).toBe(manifest.counts.Product);
+    await expect(inspectRelease(db, "post")).rejects.toThrow(/Unexpected pending migration/);
+    const backup = await exportBackup(historicalUrl);
+    const prefix = backupMigrations(backup);
+    expect(prefix).not.toContain(removal);
+    expect(localCopyMigrations(backup)).toEqual([removal]);
+    expect(backup.tables.Inventory.rows).toBe(manifest.counts.Inventory);
+    const admin = new pg.Client({ connectionString: PG_TEST_URL });
+    await admin.connect();
+    try {
+      await admin.query("create database qleaves_recovery_restore_test");
+      try {
+        await migrateRestoreSchema(restoreUrl, prefix);
+        expect((await restoreInto(restoreUrl, backup)).ok).toBe(true);
+        const unknown = structuredClone(backup);
+        const migration = unknown.tables._prisma_migrations.data[0] as { checksum: string };
+        migration.checksum = "0".repeat(64);
+        expect(() => backupMigrations(unknown)).toThrow(/Migration checksum differs/);
+        // A corrupted backup must not commit even if every insert succeeded.
+        const corrupt = structuredClone(backup);
+        const first = corrupt.tables.Product.data[0] as { name: string };
+        first.name += " (corrupted restore test)";
+        const failed = await restoreInto(restoreUrl, corrupt);
+        expect(failed.ok).toBe(false);
+        expect(failed.problems).toContain("Product: contents differ from the backup");
+        expect((await exportBackup(restoreUrl)).tables.Product.fingerprint).toBe(backup.tables.Product.fingerprint);
+        await migrateRestoreSchema(restoreUrl, repositoryMigrations());
+        const postDb = new pg.Client({ connectionString: restoreUrl });
+        await postDb.connect();
+        try {
+          expect((await inspectRelease(postDb, "post")).pending).toEqual([]);
+          await expect(inspectRelease(postDb, "pre")).rejects.toThrow(/Unexpected pending migration/);
+        } finally { await postDb.end(); }
+        const migrated = await exportBackup(restoreUrl);
+        assertLocalUpgrade(backup, migrated);
+        expect(localCopyMigrations(migrated)).toEqual([]);
+        const changed = structuredClone(migrated);
+        (changed.tables.Product.data[0] as { name: string }).name += " changed";
+        expect(() => assertLocalUpgrade(backup, changed)).toThrow(/Product: unexpected changes/);
+        expect(migrated.tables.Inventory).toBeUndefined();
+        expect(migrated.tables.InventoryMovement).toBeUndefined();
+        for (const table of ["Product", "ProductMedia", "ProductCategory", "Category"]) {
+          expect(migrated.tables[table].rows, table).toBe(backup.tables[table].rows);
+          expect(migrated.tables[table].fingerprint, table).toBe(backup.tables[table].fingerprint);
+        }
+      } finally {
+        await admin.query("drop database qleaves_recovery_restore_test");
+      }
+    } finally { await admin.end(); }
   });
 });

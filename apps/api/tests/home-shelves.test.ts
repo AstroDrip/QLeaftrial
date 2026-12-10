@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { pickShelves, seededShuffle, shelfPools, type ShelfProduct } from "../src/lib/home-shelves";
 
 type P = ShelfProduct & { slug: string };
-const plant = (index: number, extra: Partial<P> = {}): P => ({ id: `p${index}`, slug: `plant-${index}`, category: "Indoor Plants", priceQar: 100, inStock: true, ...extra });
+const plant = (index: number, extra: Partial<P> = {}): P => ({ id: `p${index}`, slug: `plant-${index}`, category: "Indoor Plants", priceQar: 100, ...extra });
 
 // Newest first, as the homepage and the bootstrap pass them.
 const newestFirst: P[] = [
@@ -32,19 +32,18 @@ describe("homepage shelves", () => {
     }
   });
 
-  it("is stable for one seed and varies between seeds", () => {
-    expect(ids(pickShelves(pools, 42))).toEqual(ids(pickShelves(pools, 42)));
-    const picks = new Set([1, 2, 3, 4, 5, 6].map((seed) => ids(pickShelves(pools, seed)).join()));
-    expect(picks.size).toBeGreaterThan(3);
+  it("keeps the same owner selection across seeds and input order", () => {
+    const expected = ids(pickShelves(pools, 42));
+    expect(ids(pickShelves(shelfPools([...newestFirst].reverse()), 7))).toEqual(expected);
+    expect(ids(pickShelves(pools, 99))).toEqual(expected);
   });
 
-  it("keeps New Arrivals newest first and draws them only from the 16 newest plants", () => {
-    const newestPlants = newestFirst.filter((item) => item.category !== "Garden Accessories").slice(0, 16).map((item) => item.id);
-    for (const seed of [7, 8, 9]) {
-      const shown = pickShelves(pools, seed).new.map((item) => item.id);
-      expect(shown.every((id) => newestPlants.includes(id))).toBe(true);
-      expect(shown).toEqual(newestPlants.filter((id) => shown.includes(id)));
-    }
+  it("honours priority and sort order ahead of ID and excludes accessories", () => {
+    const old = plant(999, { categoryPriority: true, categorySortOrder: 1 });
+    const later = plant(998, { categoryPriority: true, categorySortOrder: 2 });
+    const accessories = plant(997, { category: "Garden Accessories", categoryPriority: true, categorySortOrder: 0 });
+    const picked = pickShelves(shelfPools([plant(1), later, accessories, old]), 7).new;
+    expect(picked.map(item => item.id)).toEqual([old.id, later.id, "p1"]);
   });
 
   it("drops offers when ordering is off, and leaves the featured choice to the shop", () => {

@@ -121,13 +121,14 @@ describe("product details, merchandising and pricing rules", () => {
   it("never sells a product whose price is 0, even if it is published by other means", async () => {
     const product = await seededProduct("snake-plant");
     await prisma.product.update({ where: { id: product.id }, data: { priceQar: 0 } });
-    const stockBefore = (await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } })).quantity;
+    const before = await prisma.product.findUniqueOrThrow({ where: { id: product.id } });
 
     const order = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }));
 
     expect(order.status).toBe(400);
     expect(await prisma.order.count()).toBe(0);
-    expect((await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } })).quantity).toBe(stockBefore);
+    expect(await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).toEqual(before);
+    expect(await prisma.orderItem.count()).toBe(0);
   });
 
   it("hides a 'was' price that is not a real reduction", async () => {

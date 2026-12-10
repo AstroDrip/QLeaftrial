@@ -44,7 +44,7 @@ describe("paged admin lists", () => {
     const { ids } = await placeOrders(4);
     const agent = await loggedInAgent();
     await prisma.order.update({ where: { id: ids[0] }, data: { status: "DELIVERED" } });
-    await prisma.order.update({ where: { id: ids[1] }, data: { status: "PREPARING", subtotalQar: 9_999 } });
+    await prisma.order.update({ where: { id: ids[1] }, data: { status: "CONFIRMED", subtotalQar: 9_999 } });
     await prisma.order.update({ where: { id: ids[2] }, data: { createdAt: new Date("2026-01-01T10:00:00Z") } });
 
     const pending = await agent.get("/api/v1/admin/orders?page=1&pageSize=25&tab=PENDING");

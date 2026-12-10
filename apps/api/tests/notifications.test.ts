@@ -99,7 +99,7 @@ describe("order email notifications", () => {
     expect(email.text).toContain("Flat / floor: Not provided");
     expect(email.text).toContain("Landmark: Not provided");
     expect(email.text).toContain("Email: Not provided");
-    expect(email.text).toContain("Delivery charge: Free");
+    expect(email.text).toContain("Delivery charge: QAR 0");
     expect(email.text).toContain("Order total: QAR 200");
     expect(email.text).toContain("Pin confirmed on the map (25.286700, 51.533300)");
   });

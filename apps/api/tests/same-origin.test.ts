@@ -17,7 +17,7 @@ describe("same-origin check on admin and sign-in changes", () => {
     const patch = (headers: Record<string, string>) => {
       let call = agent.patch(`/api/v1/admin/products/${product.id}`);
       for (const [key, value] of Object.entries(headers)) call = call.set(key, value);
-      return call.send({ stock: 3 });
+      return call.send({ priceQar: 215 });
     };
 
     const foreign = await patch({ Origin: "https://evil.example" });
@@ -26,10 +26,11 @@ describe("same-origin check on admin and sign-in changes", () => {
     expect((await patch({ Referer: "https://evil.example/page" })).status).toBe(403);
     expect((await patch({ Origin: "null" })).status).toBe(403);
 
+    expect((await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).priceQar).toBe(product.priceQar);
     expect((await patch({ Origin: "https://qleaves.qa" })).status).toBe(200);
     expect((await patch({ Origin: "http://localhost:5173" })).status).toBe(200);
     expect((await patch({})).status).toBe(200);
-    expect((await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } })).quantity).toBe(3);
+    expect((await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).priceQar).toBe(215);
   });
 
   it("does not trust localhost in production, but trusts the site's own host", async () => {

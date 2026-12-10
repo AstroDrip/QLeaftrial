@@ -19,6 +19,10 @@ const serverOnlyVariables = [
   "GOOGLE_SHEETS_ID",
   "RATE_LIMIT_SALT",
   "QLEAVES_ADMIN_SEED_PASSWORD",
+  "QLEAVES_ROTATION_PASSWORD",
+  "EMAIL_PROVIDER_API_KEY",
+  "CRON_SECRET",
+  "QLEAVES_DATABASE_CA",
 ];
 
 for (const variable of serverOnlyVariables) {
@@ -65,6 +69,25 @@ if (!supabaseUrl) {
   } catch {
     problems.push("SUPABASE_URL must be a valid https:// URL");
   }
+}
+
+// Verify build/admin and runtime connections identify the same Supabase project.
+function supabaseProjectRef(raw) {
+  const parsed = new URL(raw);
+  if (/^db\.[a-z0-9]+\.supabase\.co$/.test(parsed.hostname)) return parsed.hostname.split(".")[1];
+  if (parsed.hostname.endsWith(".pooler.supabase.com")) return decodeURIComponent(parsed.username).split(".").slice(1).join(".");
+  return null;
+}
+if (databaseUrl && supabaseUrl) {
+  try {
+    const ref = supabaseProjectRef(databaseUrl);
+    if (ref !== null) {
+      const direct = process.env.DIRECT_URL?.trim();
+      const supabaseHost = new URL(supabaseUrl).hostname;
+      if (!ref || supabaseHost !== `${ref}.supabase.co`) problems.push("DATABASE_URL and SUPABASE_URL must identify the same Supabase project");
+      if (!direct || supabaseProjectRef(direct) !== ref || !["", "5432"].includes(new URL(direct).port) || new URL(direct).searchParams.get("pgbouncer") === "true") problems.push("DIRECT_URL must identify that project using a direct/session connection on port 5432");
+    }
+  } catch { problems.push("Unable to validate matching Supabase database connection targets"); }
 }
 
 if (!process.env.SUPABASE_PRODUCT_IMAGE_BUCKET?.trim()) {

@@ -22,7 +22,7 @@ const HEADLINE: Record<NotificationEvent, string> = {
   PAYMENT_FAILED: "Payment failed",
   ORDER_CANCELLED: "Order declined",
 };
-const PAYMENT_METHOD: Record<string, string> = { COD: "Cash on delivery", FAWRAN: "Fawran" };
+const PAYMENT_METHOD: Record<string, string> = { COD: "Cash on delivery", FAWRAN: "Account Transfer" };
 const PAYMENT_STATUS: Record<string, string> = { PENDING: "Not paid yet", PAID: "Paid", FAILED: "Failed" };
 const MISSING = "Not provided";
 
@@ -63,7 +63,7 @@ export function renderOrderEmail(order: EmailOrder, event: NotificationEvent): {
   const total = order.subtotalQar + order.deliveryFeeQar;
   const delivery = order.deliveryChargePending
     ? "To be confirmed with the customer"
-    : order.deliveryFeeQar === 0 ? "Free" : `QAR ${order.deliveryFeeQar}`;
+    : `QAR ${order.deliveryFeeQar}`;
   const totalLabel = order.deliveryChargePending ? "Total so far (delivery charge not yet added)" : "Order total";
   const adminLink = `${siteUrl()}/admin/orders?order=${encodeURIComponent(order.orderNumber)}`;
   const location = order.deliveryLocation;

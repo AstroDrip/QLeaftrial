@@ -24,6 +24,20 @@ const product = {
   priceQar: 180, costPrice: 90, image: null,
 };
 
+function fillNewPlantForm(altText = "Fern in a pot") {
+  const form = screen.getByRole("button", { name: "Add plant" }).closest("form")!;
+  const fields = within(form);
+  for (const [label, value] of [
+    ["Name", "Fern"], ["Arabic name", "سرخس"], ["Slug", "fern"], ["SKU", "FERN-TEST"],
+    ["Description", "A green fern in a pot."], ["Arabic description", "نبات سرخس أخضر في أصيص."],
+    ["Image alt text", altText],
+  ]) {
+    fireEvent.change(fields.getByLabelText(label, { exact: true }), { target: { value } });
+  }
+  fireEvent.change(fields.getByLabelText("Cost (QAR)", { exact: true }), { target: { value: "50" } });
+  return form;
+}
+
 describe("AdminProductsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -43,40 +57,49 @@ describe("AdminProductsPage", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
 
-    const price = screen.getByRole("spinbutton", { name: /monstera price/i });
+    const price = await screen.findByRole("spinbutton", { name: /monstera price/i });
     await user.clear(price);
     await user.type(price, "205");
-    await act(async () => { vi.advanceTimersByTime(400); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
 
-    expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { priceQar: 205 });
-    expect(await screen.findByText(/saved/i)).toBeInTheDocument();
+    await waitFor(() => expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { priceQar: 205 }));
+    expect(await screen.findByText("Saved", { exact: true })).toBeInTheDocument();
   });
 
   it("does not turn a temporarily empty price into zero", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
-    const price = screen.getByRole("spinbutton", { name: /monstera price/i });
+    const price = await screen.findByRole("spinbutton", { name: /monstera price/i });
     vi.mocked(adminApi.updateProduct).mockClear();
     await user.clear(price);
     await user.tab();
-    await act(async () => { vi.advanceTimersByTime(400); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
     expect(adminApi.updateProduct).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(/must be a non-negative whole number/i);
   });
 
   it("keeps a failed field visible after a different field saves", async () => {
+    let saved = { ...product, published: true };
+    vi.mocked(adminApi.products).mockImplementation(async () => [saved]);
     vi.mocked(adminApi.updateProduct).mockImplementation(async (_id, patch) => {
       if (patch.priceQar !== undefined) throw new Error("offline");
-      return { ...product, ...patch };
+      if (patch.published !== undefined) saved = { ...saved, published: patch.published };
+      return saved;
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
-    const price = screen.getByRole("spinbutton", { name: /monstera price/i });
+    const price = await screen.findByRole("spinbutton", { name: /monstera price/i });
     await user.clear(price); await user.type(price, "210");
-    await act(async () => { vi.advanceTimersByTime(800); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
     expect(await screen.findByRole("alert")).toHaveTextContent(/price save failed/i);
+    expect(price).toHaveValue(210);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Published"})); });
+    await waitFor(() => expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { published: false }));
+    expect(await within(price.closest("li")!).findByRole("button", { name: "Unpublished" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/price save failed/i);
+    expect(price).toHaveValue(210);
   });
 
   it("shows name, category, light and description in the English view without switching language", async () => {
@@ -102,14 +125,32 @@ describe("AdminProductsPage", () => {
     });
     expect(await screen.findByAltText("Selected photo 1")).toBeInTheDocument();
 
-    const submit = screen.getByRole("button", { name: "Add plant" });
-    await act(async () => {
-      fireEvent.submit(submit.closest("form")!);
-    });
+    const form = fillNewPlantForm();
+    const submit = within(form).getByRole("button", { name: "Add plant" });
+    await act(async () => { fireEvent.click(submit); });
 
-    expect(adminApi.createProductWithImage).toHaveBeenCalledOnce();
+    await waitFor(() => expect(adminApi.createProductWithImage).toHaveBeenCalledOnce());
+    expect(vi.mocked(adminApi.createProductWithImage).mock.calls[0]?.[0]).toEqual(expect.objectContaining({ name: "Fern", imageAltText: "Fern in a pot" }));
     expect(vi.mocked(adminApi.createProductWithImage).mock.calls[0]?.[1]).toBe(file);
-    expect(await screen.findByRole("button", { name: "Adding…" })).toBeDisabled();
+    const adding = await screen.findByRole("button", { name: "Adding…" });
+    expect(adding).toBeDisabled();
+    fireEvent.click(adding);
+    expect(adminApi.createProductWithImage).toHaveBeenCalledOnce();
+  });
+
+  it("requires alternative text before uploading a new product photo", async () => {
+    renderPage();
+    await screen.findByText("Monstera");
+    fireEvent.click(screen.getByRole("button", { name: "+ New plant" }));
+    const file = new File(["image"], "fern.png", { type: "image/png" });
+    await act(async () => { fireEvent.change(screen.getByLabelText(/plant photos/i), { target: { files: [file] } }); });
+    expect(await screen.findByAltText("Selected photo 1")).toBeInTheDocument();
+    const form = fillNewPlantForm("");
+    expect(within(form).getByLabelText("Image alt text")).toBeRequired();
+    await act(async () => { fireEvent.submit(form); });
+    expect(within(form).getByRole("alert")).toHaveTextContent("Image alt text is required when selecting a photograph.");
+    expect(adminApi.createProductWithImage).not.toHaveBeenCalled();
+    expect(adminApi.createProduct).not.toHaveBeenCalled();
   });
 
   it("saves only the changed English details", async () => {
@@ -133,7 +174,34 @@ describe("AdminProductsPage", () => {
   const renderPage = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AdminProductsPage /></QueryClientProvider>);
   const withPhotos = (...keys: string[]) => vi.mocked(adminApi.products).mockResolvedValue([{ ...product, photos: keys.map((key) => photo(key)) }]);
 
-  it("adds a photo from an empty slot", async () => {
+  it.each([{ label: "missing photos field", photos: undefined }, { label: "empty photos array", photos: [] as AdminPhoto[] }])("adds the first photo to an existing product ($label)", async ({ photos }) => {
+    vi.mocked(adminApi.products).mockResolvedValue([{ ...product, photos, image: null }]);
+    vi.mocked(adminApi.addPhoto).mockResolvedValue({ ...product, photos: [photo("first")], image: { url: "/first.webp", altText: "Monstera first" } });
+    renderPage();
+    const card = (await screen.findByRole("heading", { name: "Monstera", level: 2 })).closest("li")!;
+    const editor = within(within(card).getByTestId("product-photos-editor"));
+    expect(editor.getByRole("img", { name: /photo coming soon/i })).toBeInTheDocument();
+    expect(within(card).getByText("0 of 3 photos")).toBeInTheDocument();
+    const slots = editor.getAllByRole("button", { name: "Add photo (Monstera)" });
+    expect(slots).toHaveLength(3);
+    for (const slot of slots) expect(slot).toBeEnabled();
+    const input = editor.getByLabelText("Monstera: Add photo") as HTMLInputElement;
+    const click = vi.spyOn(input, "click");
+    fireEvent.click(slots[0]);
+    expect(click).toHaveBeenCalledOnce();
+
+    const file = new File(["image"], "first.png", { type: "image/png" });
+    await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
+    await waitFor(() => expect(adminApi.addPhoto).toHaveBeenCalledWith("plant-1", file, "Monstera", expect.any(Function)));
+    expect(adminApi.addPhoto).toHaveBeenCalledOnce();
+    expect(await editor.findByRole("button", { name: "Photo 1 of 1 (Main)" })).toHaveAttribute("aria-pressed", "true");
+    expect(editor.getAllByRole("button", { name: "Add photo (Monstera)" })).toHaveLength(2);
+    expect(within(card).getByText("1 of 3 photos")).toBeInTheDocument();
+    expect(adminApi.createProduct).not.toHaveBeenCalled();
+    expect(adminApi.createProductWithImage).not.toHaveBeenCalled();
+  });
+
+  it("adds a second photo from an empty slot", async () => {
     withPhotos("a");
     vi.mocked(adminApi.addPhoto).mockResolvedValue({ ...product, photos: [photo("a"), photo("b")] });
     renderPage();
@@ -215,6 +283,25 @@ describe("AdminProductsPage", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Yes, remove" })); });
     expect(adminApi.removePhoto).toHaveBeenCalledWith("plant-1", "b");
     expect(await screen.findByRole("button", { name: "Remove" })).toBeDisabled();
+  });
+
+  it("locks the photo editor while fingerprinting and ignores a second file selection", async () => {
+    withPhotos("a", "b");
+    vi.mocked(adminApi.replacePhoto).mockResolvedValue({ ...product, photos: [photo("a"), photo("b")] });
+    renderPage();
+    await screen.findByRole("button", { name: "Replace" });
+    let finish!: (value: ArrayBuffer) => void;
+    const file = new File(["new"], "new.png", { type: "image/png" });
+    Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>(resolve => { finish = resolve; }) });
+    const input = screen.getByLabelText("Monstera: Replace");
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(screen.getByRole("button", { name: "Replace" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Photo 2 of 2" })).toBeDisabled();
+    fireEvent.change(input, { target: { files: [new File(["other"], "other.png", { type: "image/png" })] } });
+    expect(adminApi.replacePhoto).not.toHaveBeenCalled();
+    await act(async () => { finish(new Uint8Array([1, 2, 3]).buffer); });
+    await waitFor(() => expect(adminApi.replacePhoto).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Replace" })).toBeEnabled());
   });
 
   it("replaces the selected photo and saves its description", async () => {
@@ -354,10 +441,13 @@ describe("AdminProductsPage", () => {
     const files = [new File(["one"], "one.png", { type: "image/png" }), new File(["two"], "two.png", { type: "image/png" })];
     await act(async () => { fireEvent.change(screen.getByLabelText(/plant photos/i), { target: { files } }); });
     expect(await screen.findByAltText("Selected photo 2")).toBeInTheDocument();
-    await act(async () => { fireEvent.submit(screen.getByRole("button", { name: "Add plant" }).closest("form")!); });
+    const form = fillNewPlantForm();
+    await act(async () => { fireEvent.click(within(form).getByRole("button", { name: "Add plant" })); });
 
+    await waitFor(() => expect(adminApi.createProductWithImage).toHaveBeenCalledOnce());
     expect(vi.mocked(adminApi.createProductWithImage).mock.calls[0]?.[1]).toBe(files[0]);
-    await waitFor(() => expect(adminApi.addPhoto).toHaveBeenCalledWith("plant-9", files[1], "", expect.any(Function)));
+    await waitFor(() => expect(adminApi.addPhoto).toHaveBeenCalledWith("plant-9", files[1], "Fern in a pot", expect.any(Function)));
+    expect(adminApi.addPhoto).toHaveBeenCalledOnce();
   });
 
   it("refuses more than three photos or the same photo twice in the new-plant form", async () => {

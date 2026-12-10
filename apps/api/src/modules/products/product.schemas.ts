@@ -10,7 +10,7 @@ export const productQuerySchema = z.object({
   space: z.enum(SHOP_SPACES.map(space => space.key)).optional(),
   q: optionalFilter,
   category: optionalFilter,
-  light: optionalFilter,
+  light: z.preprocess(value => typeof value === "string" && !value.trim() ? undefined : value, z.string().trim().min(1).max(500).optional()),
   placement: z.enum(["indoor", "outdoor"]).optional().catch(undefined),
   size: z.enum(["small", "medium", "large"]).optional().catch(undefined),
   lang: z.enum(["en", "ar"]).default("en"),

@@ -12,7 +12,7 @@ vi.mock("../reviews/review-api", () => ({ reviewApi: { list: vi.fn().mockResolve
 
 const plant = (id: string, overrides: Partial<CatalogueProduct> = {}): CatalogueProduct => ({
   id, slug: id, name: `Plant ${id}`, nameAr: null, description: "", descriptionAr: null, category: "indoor-premium", categoryParent: "indoor", categorySortOrder: 10000, categoryAr: null,
-  light: "Bright indirect", lightAr: null, priceQar: 50, stock: 5, inStock: true, createdAt: `2026-11-${10 + Number(id.replace(/\D/g, "")) % 10}T00:00:00.000Z`,
+  light: "Bright indirect", lightAr: null, priceQar: 50, createdAt: `2026-11-${10 + Number(id.replace(/\D/g, "")) % 10}T00:00:00.000Z`,
   image: null, media: [], ...overrides,
 });
 
@@ -60,9 +60,9 @@ describe("home page shelves", () => {
   it("keeps garden accessories out of New Arrivals, in either language", async () => {
     vi.mocked(productApi.list).mockResolvedValue({
       items: [
-        { id: "a1", slug: "fertiliser", name: "Fertiliser", nameAr: null, category: "Garden Accessories", categoryAr: "مستلزمات الحديقة", light: null, lightAr: null, priceQar: 30, compareAtPriceQar: null, featured: false, scientificName: null, careLevel: null, placement: null, createdAt: "2026-11-20T00:00:00.000Z", stock: 5, inStock: true, image: null, media: [] },
-        { id: "a2", slug: "soil", name: "Soil", nameAr: null, category: "مستلزمات الحديقة", categoryAr: "مستلزمات الحديقة", light: null, lightAr: null, priceQar: 20, compareAtPriceQar: null, featured: false, scientificName: null, careLevel: null, placement: null, createdAt: "2026-11-19T00:00:00.000Z", stock: 5, inStock: true, image: null, media: [] },
-        { id: "p9", slug: "p9", name: "Plant p9", nameAr: null, category: "indoor-premium", categoryParent: "indoor", categorySortOrder: 10000, categoryAr: null, light: null, lightAr: null, priceQar: 50, compareAtPriceQar: null, featured: false, scientificName: null, careLevel: null, placement: null, createdAt: "2026-11-18T00:00:00.000Z", stock: 5, inStock: true, image: null, media: [] },
+        { id: "a1", slug: "fertiliser", name: "Fertiliser", nameAr: null, category: "Garden Accessories", categoryAr: "مستلزمات الحديقة", light: null, lightAr: null, priceQar: 30, compareAtPriceQar: null, featured: false, scientificName: null, careLevel: null, placement: null, createdAt: "2026-11-20T00:00:00.000Z", image: null, media: [] },
+        { id: "a2", slug: "soil", name: "Soil", nameAr: null, category: "مستلزمات الحديقة", categoryAr: "مستلزمات الحديقة", light: null, lightAr: null, priceQar: 20, compareAtPriceQar: null, featured: false, scientificName: null, careLevel: null, placement: null, createdAt: "2026-11-19T00:00:00.000Z", image: null, media: [] },
+        { id: "p9", slug: "p9", name: "Plant p9", nameAr: null, category: "indoor-premium", categoryParent: "indoor", categorySortOrder: 10000, categoryAr: null, light: null, lightAr: null, priceQar: 50, compareAtPriceQar: null, featured: false, scientificName: null, careLevel: null, placement: null, createdAt: "2026-11-18T00:00:00.000Z", image: null, media: [] },
       ],
       page: 1, pageSize: 24, totalItems: 3, totalPages: 1,
     });

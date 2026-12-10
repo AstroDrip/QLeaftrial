@@ -14,7 +14,7 @@ import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import express from "express";
 
-const PORT = Number(process.env.E2E_API_PORT ?? 3100);
+const PORT = 3100;
 const apiRoot = fileURLToPath(new URL("..", import.meta.url));
 const databaseFile = fileURLToPath(new URL("../prisma/e2e.db", import.meta.url));
 const databaseUrl = `file:${databaseFile.replaceAll("\\", "/")}`;
@@ -41,6 +41,7 @@ Object.assign(process.env, {
   FAWRAN_RECIPIENT_NAME: "E2E test merchant",
   FAWRAN_RECIPIENT_IDENTIFIER: "fixture-only",
   DATABASE_URL: "",
+  DIRECT_URL: "",
 });
 
 // Outgoing requests: storage to the stand-in below, email hangs (until the caller gives up), the rest refused.
@@ -69,9 +70,12 @@ const { seedDatabase } = await import("../prisma/seed.js");
 const { E2E_PHOTOS, e2eOrders, e2eProducts } = await import("./e2e-data.js");
 await seedDatabase();
 const db = prisma as any;
+const { ensureCategories } = await import("../src/lib/category-reconciliation.js");
+const categories = await ensureCategories(prisma);
 for (const product of e2eProducts()) {
-  const { media, stock, ...data } = product;
-  await db.product.create({ data: { ...data, media: { create: media } } });
+  const { media, ...data } = product;
+  const categorySlug = data.category === "Outdoor Plants" ? "trees" : data.category === "Table Top Plants" ? "office-plants" : "indoor-premium";
+  await db.product.create({ data: { ...data, categories: { create: { categoryId: categories.get(categorySlug)!, sortOrder: 10000 } }, media: { create: media } } });
 }
 const products = await db.product.findMany({ where: { published: true, priceQar: { gt: 0 } }, select: { id: true, name: true, sku: true, priceQar: true }, orderBy: { slug: "asc" }, take: 5 });
 for (const order of e2eOrders(products)) await db.order.create({ data: order });

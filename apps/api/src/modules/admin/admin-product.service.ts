@@ -2,7 +2,7 @@ import { isAssignableCategory } from "../../lib/category-hierarchy.js";
 import { ensureCategories } from "../../lib/category-reconciliation.js";
 import { prisma } from "../../lib/prisma.js";
 import type { Prisma } from "../../../generated/sqlite/index.js";
-import type { Actor } from "./audit.js";
+import { managementAuditRow, type Actor } from "./audit.js";
 import { z } from "zod";
 import { containsText, pageOf, pageQuerySchema, skipFor } from "../../lib/paging.js";
 import { ApiError } from "../../middleware/error-handler.js";
@@ -237,6 +237,7 @@ type ProductUpdateData = {
 };
 
 type TransactionClient = {
+  adminAuditLog: { create(args: { data: ReturnType<typeof managementAuditRow> }): Promise<unknown> };
   product: {
     findUnique(args: {
       where: { id: string };
@@ -257,16 +258,6 @@ type TransactionDatabase = {
 
 const productRepository = prisma.product as unknown as AdminProductRepository;
 const transactionDatabase = prisma as unknown as TransactionDatabase;
-
-type AdminProductDeleteRepository = {
-  findUnique(args: { where: { id: string }; select: { id: true } }): Promise<{ id: string } | null>;
-  delete(args: { where: { id: string } }): Promise<{ id: string }>;
-};
-
-const productDeleteRepository = prisma.product as unknown as AdminProductDeleteRepository;
-const orderItemRepository = prisma.orderItem as unknown as {
-  count(args: { where: { productId: string } }): Promise<number>;
-};
 
 function toAdminProduct(product: AdminProductRecord): AdminProduct {
   const photos = photosFromMedia(product.media);
@@ -401,6 +392,12 @@ export async function updateAdminProduct(
           select: adminProductSelection,
         });
 
+    const fields = Object.keys(productFields).filter(key => !Object.is(existing[key as keyof AdminProductRecord], product[key as keyof AdminProductRecord]));
+    if (fields.length) await transaction.adminAuditLog.create({ data: managementAuditRow(actor, "product.update", {
+      productId: id, slug: product.slug, fields,
+      ...(fields.includes("priceQar") ? { priceQar: { from: existing.priceQar, to: product.priceQar } } : {}),
+      ...(fields.includes("published") ? { published: { from: existing.published, to: product.published } } : {}),
+    }) });
     return toAdminProduct(product);
   });
 }
@@ -492,6 +489,7 @@ export async function createAdminProduct(input: CreateAdminProductInput, actor: 
         const ids = await ensureCategories(tx);
         await tx.productCategory.create({ data: { productId: created.id, categoryId: ids.get(input.category)!, sortOrder: 10000 } });
       }
+      await tx.adminAuditLog.create({ data: managementAuditRow(actor, "product.create", { productId: created.id, slug: created.slug, priceQar: created.priceQar, published: created.published }) });
       return created;
     });
 
@@ -534,22 +532,18 @@ function productHasOrders(): ApiError {
   );
 }
 
-export async function deleteAdminProduct(id: string): Promise<void> {
-  const existing = await productDeleteRepository.findUnique({ where: { id }, select: { id: true } });
-  if (!existing) {
-    throw new ApiError(404, "PRODUCT_NOT_FOUND", "Product not found");
-  }
-  // Order lines keep sales history, so products referenced by orders are only unpublished.
-  if (await orderItemRepository.count({ where: { productId: id } }) > 0) {
-    throw productHasOrders();
-  }
+export async function deleteAdminProduct(id: string, actor: Actor = { id: null, name: "Admin" }): Promise<void> {
   try {
-    await productDeleteRepository.delete({ where: { id } });
+    await prisma.$transaction(async tx => {
+      const existing = await tx.product.findUnique({ where: { id }, select: { id: true, slug: true, priceQar: true, published: true } });
+      if (!existing) throw new ApiError(404, "PRODUCT_NOT_FOUND", "Product not found");
+      // Order lines keep sales history; a concurrent order is also protected by the Restrict FK.
+      if (await tx.orderItem.count({ where: { productId: id } }) > 0) throw productHasOrders();
+      await tx.product.delete({ where: { id } });
+      await tx.adminAuditLog.create({ data: managementAuditRow(actor, "product.delete", { productId: id, slug: existing.slug, priceQar: existing.priceQar, published: existing.published }) });
+    });
   } catch (error) {
-    // An order placed between the check and the delete trips the Restrict foreign key.
-    if (error && typeof error === "object" && (error as { code?: unknown }).code === "P2003") {
-      throw productHasOrders();
-    }
+    if (error && typeof error === "object" && (error as { code?: unknown }).code === "P2003") throw productHasOrders();
     throw error;
   }
 }

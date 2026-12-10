@@ -2,28 +2,30 @@ import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { prisma } from "../src/lib/prisma";
-import { inventoryFor, loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
+import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
 
 describe("orders and admin operations", () => {
   beforeEach(resetDatabase);
   afterAll(() => prisma.$disconnect());
 
-  it("creates an order at server-side prices and leaves pending stock available", async () => {
+  it("creates a pending order at server-side prices", async () => {
     const product = await seededProduct("house-plant");
     const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({
       items: [{ productId: product.id, quantity: 2, unitPriceQar: 1 }],
     }));
     expect(response.status).toBe(201);
     expect(response.body).toEqual(expect.objectContaining({ orderNumber: expect.stringMatching(/^QL-/), subtotalQar: product.priceQar * 2 }));
-    expect(await inventoryFor(product.id)).toMatchObject({ quantity: 12 });
+    expect(response.body).toMatchObject({ status: "PENDING", deliveryChargePending: true });
+    expect(await prisma.orderItem.findMany({ where: { orderId: response.body.id } })).toMatchObject([{ productId: product.id, quantity: 2, unitPriceQar: product.priceQar }]);
   });
 
-  it("records requests above physical stock without deducting inventory", async () => {
+  it("records the full requested quantity within the order limit", async () => {
     const product = await seededProduct("house-plant");
     const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 99 }] }));
     expect(response.status).toBe(201);
     expect(await prisma.order.count()).toBe(1);
-    expect(await inventoryFor(product.id)).toMatchObject({ quantity: 12 });
+    expect(await prisma.orderItem.findMany({ where: { orderId: response.body.id } })).toMatchObject([{ productId: product.id, quantity: 99, unitPriceQar: product.priceQar }]);
+    expect(response.body.subtotalQar).toBe(product.priceQar * 99);
   });
 
   it("lists orders and updates status for an authenticated admin", async () => {
@@ -72,7 +74,7 @@ describe("orders and admin operations", () => {
     expect(deleted.status).toBe(204);
     expect(await prisma.order.count({ where: { id: { in: [first.body.id, second.body.id] } } })).toBe(0);
   });
-  it("accepts an edited pending order and reconciles reserved stock transactionally", async () => {
+  it("accepts an edited pending order and persists replacement lines transactionally", async () => {
     const housePlant = await seededProduct("house-plant");
     const snakePlant = await prisma.product.findUniqueOrThrow({ where: { slug: "snake-plant" } });
     const aloeVera = await prisma.product.findUniqueOrThrow({ where: { slug: "aloe-vera" } });
@@ -130,13 +132,16 @@ describe("orders and admin operations", () => {
     ]));
     expect(accepted.body.items).toHaveLength(2);
 
-    expect(await inventoryFor(housePlant.id)).toMatchObject({ quantity: 11 });
-    expect(await inventoryFor(snakePlant.id)).toMatchObject({ quantity: 16 });
-    expect(await inventoryFor(aloeVera.id)).toMatchObject({ quantity: 20 });
-    expect(await inventoryFor(fiddleLeaf.id)).toMatchObject({ quantity: 6 });
+    const stored = await prisma.order.findUniqueOrThrow({ where: { id: created.body.id }, include: { items: true } });
+    expect(stored).toMatchObject({ status: "CONFIRMED", subtotalQar: 700, deliveryChargePending: true });
+    expect(stored.items).toHaveLength(2);
+    expect(stored.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ productId: housePlant.id, quantity: 1, unitPriceQar: 180 }),
+      expect.objectContaining({ productId: fiddleLeaf.id, quantity: 2, unitPriceQar: 260 }),
+    ]));
   });
 
-  it("accepts a replacement with less stock than requested and reports the shortage", async () => {
+  it("accepts the full requested quantity of a published and priced replacement", async () => {
     const housePlant = await seededProduct("house-plant");
     const fiddleLeaf = await prisma.product.findUniqueOrThrow({ where: { slug: "fiddle-leaf-fig" } });
     const agent = await loggedInAgent();
@@ -147,7 +152,7 @@ describe("orders and admin operations", () => {
       .find((order: { id: string }) => order.id === created.body.id);
     const line = pending.items[0];
 
-    const rejected = await agent
+    const replacement = await agent
       .post(`/api/v1/admin/orders/${created.body.id}/accept-edited`)
       .send({
         items: [{
@@ -158,10 +163,9 @@ describe("orders and admin operations", () => {
         }],
       });
 
-    expect(rejected.status).toBe(200);
-    expect(rejected.body.items[0]).toMatchObject({ reservedQuantity: 8, shortageQuantity: 1 });
-    expect(await inventoryFor(housePlant.id)).toMatchObject({ quantity: 12 });
-    expect(await inventoryFor(fiddleLeaf.id)).toMatchObject({ quantity: 0 });
+    expect(replacement.status).toBe(200);
+    expect(replacement.body.items[0]).toMatchObject({ productId: fiddleLeaf.id, quantity: 9, unitPriceQar: fiddleLeaf.priceQar });
+    for (const field of ["reservedQuantity", "fulfilledQuantity", "shortageQuantity"]) expect(replacement.body.items[0]).not.toHaveProperty(field);
     expect(await prisma.order.findUnique({ where: { id: created.body.id }, include: { items: true } }))
       .toMatchObject({
         status: "CONFIRMED",
@@ -170,26 +174,30 @@ describe("orders and admin operations", () => {
       });
   });
 
-  it("returns reserved inventory exactly once when an order is declined", async () => {
+  it("declines an order idempotently without losing the order lines", async () => {
     const product = await seededProduct("house-plant");
     const agent = await loggedInAgent();
     const created = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({
       items: [{ productId: product.id, quantity: 2 }],
     }));
     await agent.patch(`/api/v1/admin/orders/${created.body.id}/status`).send({ status: "CONFIRMED" }).expect(200);
-    expect(await inventoryFor(product.id)).toMatchObject({ quantity: 10 });
+    const lines = await prisma.orderItem.findMany({ where: { orderId: created.body.id } });
+    expect(lines).toMatchObject([{ productId: product.id, quantity: 2, unitPriceQar: product.priceQar }]);
 
     const declined = await agent
       .patch(`/api/v1/admin/orders/${created.body.id}/status`)
       .send({ status: "declined" });
     expect(declined.status).toBe(200);
-    expect(await inventoryFor(product.id)).toMatchObject({ quantity: 12 });
+    expect(declined.body.status).toBe("CANCELLED");
+    expect(await prisma.orderItem.findMany({ where: { orderId: created.body.id } })).toEqual(lines);
 
     const repeated = await agent
       .patch(`/api/v1/admin/orders/${created.body.id}/status`)
       .send({ status: "declined" });
     expect(repeated.status).toBe(200);
-    expect(await inventoryFor(product.id)).toMatchObject({ quantity: 12 });
+    expect(repeated.body.status).toBe("CANCELLED");
+    expect(await prisma.orderItem.findMany({ where: { orderId: created.body.id } })).toEqual(lines);
+    expect(await prisma.adminAuditLog.count({ where: { orderId: created.body.id, action: "order.status" } })).toBe(2);
   });
 
   it("bulk deletes terminal orders atomically and rejects mixed non-terminal selections", async () => {

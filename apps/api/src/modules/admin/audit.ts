@@ -25,6 +25,11 @@ export function auditRow(actor: Actor, action: AuditAction, order: { id: string;
   };
 }
 
+/** Non-order changes share the existing audit table; never put contact details or secrets in detail. */
+export function managementAuditRow(actor: Actor, action: "product.create" | "product.update" | "product.delete" | "store.settings", detail: unknown) {
+  return { adminUserId: actor.id, adminName: actor.name, action, detail: JSON.stringify(detail) };
+}
+
 const MAX_ROWS = 200;
 
 export async function listAudit(filter: { orderNumber?: string; limit?: number }) {

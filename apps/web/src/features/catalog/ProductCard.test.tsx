@@ -6,7 +6,7 @@ import { CARD_HOLD_MS } from "./use-card-details";
 import { useCartStore } from "../cart/cart-store";
 import type { ProductSummary } from "./product-types";
 vi.mock("../../app/route-modules", () => ({ prefetchRoute: vi.fn() }));
-const product: ProductSummary = { id: "card", slug: "card", name: "Owner plant", description: "Owner-provided description.", category: "indoor-premium", light: null, priceQar: 100, stock: 3, inStock: true, image: null, placement: "indoor", spaces: ["desk"] };
+const product: ProductSummary = { id: "card", slug: "card", name: "Owner plant", description: "Owner-provided description.", category: "indoor-premium", light: null, priceQar: 100, image: null, placement: "indoor", spaces: ["desk"] };
 function setup(extra: Partial<ProductSummary> = {}) {
   const view = render(<MemoryRouter><Routes><Route path="/" element={<ul><ProductCard product={{ ...product, ...extra }} orderingEnabled /></ul>} /><Route path="/plants/card" element={<h1>Product page</h1>} /></Routes></MemoryRouter>);
   return { ...view, card: screen.getByRole("listitem"), link: screen.getByRole("link", { name: "Owner plant" }) };

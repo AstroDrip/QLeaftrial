@@ -53,8 +53,8 @@ function formatQatarDateTime(value: string, arabic: boolean): string {
   }).format(date);
 }
 
-function paymentMethodLabel(paymentMethod: AdminOrder["paymentMethod"]): string {
-  return paymentMethod === "FAWRAN" ? "Fawran" : "Cash on delivery";
+function paymentMethodLabel(paymentMethod: AdminOrder["paymentMethod"], isArabic: boolean): string {
+  return paymentMethod === "FAWRAN" ? (isArabic ? "تحويل بنكي" : "Account Transfer") : (isArabic ? "الدفع عند الاستلام" : "Cash on delivery");
 }
 
 function lineUnitPrice(
@@ -164,7 +164,7 @@ function OrderCard({
         </div>
         <div className="admin-order-card__total">
           <strong>{order.subtotalQar + order.deliveryFeeQar} QAR{order.deliveryChargePending ? (isArabic ? " + التوصيل" : " + delivery") : ""}</strong>
-          <span>{paymentMethodLabel(order.paymentMethod)}</span>
+          <span>{paymentMethodLabel(order.paymentMethod, isArabic)}</span>
           {order.transactionReference ? <span>{isArabic ? "مرجع التحويل" : "Transfer reference"}: <bdi>{order.transactionReference}</bdi></span> : null}
           {order.paymentVerifiedAt ? <span>{isArabic ? "تم التحقق بواسطة" : "Verified by"} {order.paymentVerifiedBy} · {new Date(order.paymentVerifiedAt).toLocaleString(language, { timeZone: "Asia/Qatar" })}</span> : null}
           {order.refundRequiredAt ? <strong>{isArabic ? "يتطلب متابعة رد المبلغ" : "Refund follow-up required"}</strong> : null}
@@ -308,8 +308,8 @@ function OrderCard({
               </div>
 
               <p className="admin-order-editor__hint">
-                {isArabic ? "يُحجز المخزون المتوفر عند القبول. تظهر الكميات المتبقية للتوفير." :
-                  "Check supplier availability before accepting this order."}
+                {isArabic ? "راجع تفاصيل الطلب قبل قبوله." :
+                  "Review the order details before accepting it."}
               </p>
 
               <button
@@ -349,8 +349,8 @@ function OrderCard({
           <label>{isArabic ? "حالة الطلب" : "Order status"}
             <select aria-label={isArabic ? "حالة الطلب" : "Order status"} value={order.status}
               onChange={event => { if (event.target.value === "CANCELLED") decline(); else onStatusChange(order.id, event.target.value); }}>
-              <option value="CONFIRMED">{isArabic ? "مقبول" : "Accepted"}</option>
-              <option value="DELIVERED">{isArabic ? "مكتمل" : "Completed"}</option>
+              <option value="CONFIRMED">{isArabic ? "مؤكد" : "Confirmed"}</option>
+              <option value="DELIVERED">{isArabic ? "تم التوصيل" : "Delivered"}</option>
               <option value="CANCELLED">{isArabic ? "مرفوض" : "Declined"}</option>
             </select>
           </label>
@@ -425,7 +425,7 @@ function OrderCard({
                   const link = invoiceUrl(current, window.location.origin);
                   message += isArabic
                     ? `\nتم تأكيد الإجمالي. يمكنك التحويل إلى ${recipient.name} (${recipient.identifier}) وإرسال المرجع عبر ${link}.`
-                    : `\nThe final total is confirmed. You can transfer to ${recipient.name} (${recipient.identifier}) via Fawran and submit the reference at ${link}.`;
+                    : `\nThe final total is confirmed. You can transfer to ${recipient.name} (${recipient.identifier}) by account transfer and submit the reference at ${link}.`;
                 }
               }
               const url = `https://wa.me/${currentPhone}?text=${encodeURIComponent(message)}`;
@@ -451,7 +451,7 @@ function OrderCard({
 
 export function AdminOrdersPage() {
   const { content, isArabic } = useSiteLanguage();
-  const t = isArabic ? { pending: "معلق", accepted: "مقبول", declined: "مرفوض", completed: "مكتمل", status: "حالة الطلب", loading: "جارٍ تحميل الطلبات…", loadError: "تعذر تحميل الطلبات.", deleteOrder: (number: string) => `هل تريد حذف الطلب ${number}؟ لا يمكن التراجع.` } : { pending: "Pending", accepted: "Accepted", declined: "Declined", completed: "Completed", status: "Order status", loading: "Loading orders…", loadError: "Could not load orders.", deleteOrder: (number: string) => `Delete order ${number}? This cannot be undone.` };
+  const t = isArabic ? { pending: "معلق", accepted: "مؤكد", declined: "مرفوض", completed: "تم التوصيل", status: "حالة الطلب", loading: "جارٍ تحميل الطلبات…", loadError: "تعذر تحميل الطلبات.", deleteOrder: (number: string) => `هل تريد حذف الطلب ${number}؟ لا يمكن التراجع.` } : { pending: "Pending", accepted: "Confirmed", declined: "Declined", completed: "Delivered", status: "Order status", loading: "Loading orders…", loadError: "Could not load orders.", deleteOrder: (number: string) => `Delete order ${number}? This cannot be undone.` };
   const listCopy = isArabic
     ? { search: "البحث", placeholder: "رقم الطلب أو الاسم أو الهاتف…", sort: "الترتيب", sorts: { newest: "الأحدث أولًا", oldest: "الأقدم أولًا", "total-desc": "الأعلى قيمة" }, empty: "لا توجد طلبات هنا." }
     : { search: "Search", placeholder: "Order number, name or phone…", sort: "Sort", sorts: { newest: "Newest first", oldest: "Oldest first", "total-desc": "Highest total" }, empty: "No orders here." };

@@ -47,9 +47,9 @@ export function OrderConfirmationPage() {
 
       <div className="confirmation-summary">
         <h2>{content.order.summary}</h2>
-        {summary.paymentMethod === "FAWRAN" ? <p>{summary.deliveryChargePending
-          ? (isArabic ? "انتظر رسالة المتجر لتأكيد رسوم التوصيل والإجمالي قبل التحويل." : "Wait for the shop to confirm delivery and the final amount before transferring.")
-          : (isArabic ? "سيتحقق المتجر من استلام تحويل فوراً." : "The shop will verify receipt of your Fawran transfer.")}</p> : null}
+        {summary.paymentMethod === "FAWRAN" ? <p>{summary.deliveryChargePending !== false
+          ? (isArabic ? "انتظر تأكيد إجمالي الطلب قبل التحويل." : "Wait until your final order amount is confirmed before transferring.")
+          : (isArabic ? "سيتحقق المتجر من استلام التحويل البنكي." : "The shop will verify receipt of your account transfer.")}</p> : null}
         <ul>
           {summary.items.map((item, index) => (
             <li key={`${item.name}-${index}`}>
@@ -58,11 +58,11 @@ export function OrderConfirmationPage() {
             </li>
           ))}
           <li>
-            <span>{content.order.subtotal}</span>
+            <span>{isArabic ? "المجموع الفرعي للمنتجات" : "Product subtotal"}</span>
             <strong>{summary.subtotalQar} QAR</strong>
           </li>
         </ul>
-        <DeliveryLines subtotalQar={summary.subtotalQar} pending={summary.deliveryChargePending ?? false} placed />
+        <DeliveryLines />
       </div>
 
       <Link to="/shop" className="primary-button">

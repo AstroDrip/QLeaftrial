@@ -58,7 +58,7 @@ export function categoryName(value: string, language: "en" | "ar", storedArabic?
  * Every listed category in order (with a count of 0 when it has no products yet), followed by any other category
  * passed in. Counts are keyed by stored category.
  */
-export function orderedCategoryCounts(counts: Record<string, number>): Array<{ category: string; count: number }> {
+export function orderedCategoryCounts(counts: Record<string, number>, ownerOrder?: readonly string[]): Array<{ category: string; count: number }> {
   const merged = new Map<string, number>();
   for (const [category, count] of Object.entries(counts)) {
     const known = findShopCategory(category);
@@ -67,7 +67,17 @@ export function orderedCategoryCounts(counts: Record<string, number>): Array<{ c
     merged.set(key, (merged.get(key) ?? 0) + count);
   }
   for (const category of SHOP_CATEGORIES) if (!merged.has(category.key)) merged.set(category.key, 0);
+  const order = Array.isArray(ownerOrder) ? ownerOrder : [];
+  const rank = (key: string) => { const index = order.indexOf(key); return index < 0 ? order.length : index; };
   return [...merged.entries()]
-    .sort(([a], [b]) => compareCategories(a, b))
+    .sort(([a], [b]) => rank(a) - rank(b) || compareCategories(a, b))
     .map(([category, count]) => ({ category, count }));
+}
+
+/** Owner-controlled sibling order from the Category table, with stable supplied-tree tie breaks. */
+export function ownerCategoryOrder(rows: readonly { slug: string; sortOrder: number }[]): string[] {
+  const ranks = new Map(rows.map(row => [row.slug, row.sortOrder]));
+  const compare = (a: ShopCategoryDefinition, b: ShopCategoryDefinition) =>
+    (ranks.get(a.key) ?? Number.MAX_SAFE_INTEGER) - (ranks.get(b.key) ?? Number.MAX_SAFE_INTEGER) || compareCategories(a.key, b.key);
+  return SHOP_CATEGORIES.filter(category => !category.parent).sort(compare).flatMap(root => [root.key, ...SHOP_CATEGORIES.filter(category => category.parent === root.key).sort(compare).map(category => category.key)]);
 }

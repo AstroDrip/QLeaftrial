@@ -23,10 +23,13 @@ describe("reseller order lifecycle", () => {
     expect(placed.body.items[0]).toMatchObject({
       productId: product.id,
       productName: product.name,
-      sku: product.sku,
       unitPriceQar: product.priceQar,
       quantity: 5,
     });
+
+    expect(placed.body.items[0]).not.toHaveProperty("sku");
+    expect(await prisma.orderItem.findFirstOrThrow({ where: { orderId: placed.body.id } })).toMatchObject({ sku: product.sku, quantity: 5, unitPriceQar: product.priceQar });
+    expect(placed.body.deliveryChargePending).toBe(true);
 
     const replay = await request(createApp())
       .post("/api/v1/orders")

@@ -16,9 +16,10 @@ describe("category PostgreSQL constraints", () => {
     const second = await prisma.category.create({ data: { name: "Indoor Premium", slug: "indoor-premium", parentId: root.id } });
     const product = await seededProduct("house-plant");
     await prisma.productCategory.deleteMany({ where: { productId: product.id } });
+    await prisma.productSpace.create({ data: { productId: product.id, space: "desk" } });
     const before = await prisma.product.findMany({ orderBy: { id: "asc" } });
     const mediaBefore = await prisma.productMedia.findMany({ orderBy: { id: "asc" } });
-    const inventoryBefore = await prisma.inventory.findMany({ orderBy: { productId: "asc" } });
+    const spacesBefore = await prisma.productSpace.findMany({ orderBy: [{ productId: "asc" }, { space: "asc" }] });
     const data = { productId: product.id, categoryId: first.id, ownerPriority: true, sortOrder: 12 };
     await prisma.productCategory.create({ data });
     await expect(prisma.productCategory.create({ data })).rejects.toMatchObject({ code: "P2002" });
@@ -30,6 +31,7 @@ describe("category PostgreSQL constraints", () => {
     expect(await prisma.productCategory.count({ where: { productId: product.id } })).toBe(1);
     expect(await prisma.product.findMany({ orderBy: { id: "asc" } })).toEqual(before);
     expect(await prisma.productMedia.findMany({ orderBy: { id: "asc" } })).toEqual(mediaBefore);
-    expect(await prisma.inventory.findMany({ orderBy: { productId: "asc" } })).toEqual(inventoryBefore);
+    expect(await prisma.productSpace.findMany({ orderBy: [{ productId: "asc" }, { space: "asc" }] })).toEqual(spacesBefore);
+    expect(await prisma.productCategory.findUniqueOrThrow({ where: { productId: product.id } })).toMatchObject({ categoryId: second.id, ownerPriority: true, sortOrder: 12 });
   });
 });

@@ -1,3 +1,4 @@
+import { lightOptions } from "../../../../api/src/lib/light-filter";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { PLACEMENT_FILTERS, SIZE_FILTERS, inSize, placementValues } from "./product-size";
 import { useQuery } from "@tanstack/react-query";
@@ -138,9 +139,12 @@ export function CatalogPage() {
   // Every category in the shop's order (lib/shop-categories.ts), including ones with no products yet.
   // (An older API without counts only sends names; those are listed too.)
   const listed = Object.keys(counts).length ? counts : Object.fromEntries((filters?.categories ?? []).map((name) => [name, 0]));
-  const categories = orderedCategoryCounts(listed).map((entry) => entry.category);
+  const categories = orderedCategoryCounts(listed, filters?.categoryOrder ?? catalogue.data?.categoryOrder).map((entry) => entry.category);
   const categoryLabels = filters?.categoryLabels ?? savedLabels;
   // Where and size choices: only those that would find something (from the live filters, else the saved catalogue).
+  const savedLights = lightOptions(catalogue.data?.products ?? []);
+  const lights = filters?.lights ?? savedLights.lights;
+  const lightLabels = filters?.lightLabels ?? savedLights.lightLabels;
   const placements = filters?.placements ?? PLACEMENT_FILTERS.filter((value) => catalogue.data?.products.some((product) => product.placement && placementValues(value).includes(product.placement)));
   const sizes = filters?.sizes ?? SIZE_FILTERS.filter((value) => catalogue.data?.products.some((product) => product.heightCm != null && inSize(product.heightCm, value)));
   const sizeCopy = isArabic
@@ -180,7 +184,7 @@ export function CatalogPage() {
   const activeFilters = [
     params.space ? { key: "space", text: SHOP_SPACES.find(space => space.key === params.space)?.[isArabic ? "ar" : "en"] ?? params.space } : null,
     params.q ? { key: "q", text: `“${params.q}”` } : null,
-    params.light ? { key: "light", text: label(params.light, filters?.lightLabels) } : null,
+    params.light ? { key: "light", text: label(params.light, lightLabels) } : null,
     placement ? { key: "placement", text: sizeCopy.placements[placement] } : null,
     size ? { key: "size", text: `${sizeCopy.size}: ${sizeCopy.sizes[size]}` } : null,
     priceRange && orderingEnabled ? { key: "price", text: `${priceRange.min}${priceRange.max ? `–${priceRange.max}` : "+"} QAR` } : null,
@@ -238,12 +242,13 @@ export function CatalogPage() {
 
         <div className="catalog__toolbar" data-testid="catalog-filters">
           <label><span>{isArabic ? "تسوق حسب المساحة" : "Shop by Space"}</span><select value={params.space ?? ""} onChange={event => update({ space: event.target.value || undefined })}><option value="">{isArabic ? "كل المساحات" : "All spaces"}</option>{SHOP_SPACES.map(space => <option key={space.key} value={space.key}>{isArabic ? space.ar : space.en}</option>)}</select></label>
-          {filtersPending || filters?.lights.length ? (
+          {filtersPending || lights.length || params.light ? (
             <label>
               <span>{t.filterLight}</span>
-              <select value={params.light ?? ""} onChange={(event) => update({ light: event.target.value || undefined })} data-testid="light-filter" disabled={filtersPending}>
+              <select value={params.light ?? ""} onChange={(event) => update({ light: event.target.value || undefined })} data-testid="light-filter" disabled={filtersPending && !catalogue.data}>
                 <option value="">{t.filterAllLights}</option>
-                {filters?.lights.map((light) => <option key={light} value={light}>{isArabic ? filters.lightLabels?.[light] || light : light}</option>)}
+                {params.light && !lights.includes(params.light) ? <option value={params.light}>{params.light}</option> : null}
+                {lights.map((light) => <option key={light} value={light}>{isArabic ? lightLabels[light] || light : light}</option>)}
               </select>
             </label>
           ) : null}

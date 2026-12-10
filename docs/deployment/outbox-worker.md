@@ -20,10 +20,9 @@ waits for the next admin visit or the daily job.
 
 ## Guarantees
 
-- **At least once, never a visible duplicate.** A worker claims a job with a 2-minute lease. If it stops (a crash, a
+- **At-least-once processing with deduplication safeguards.** A worker claims a job with a 2-minute lease. If it stops (a crash, a
   frozen function) the lease runs out and another worker takes the job. Emails carry the same provider idempotency key
-  on every attempt; sheet rows are keyed by order number. A job done twice therefore delivers one email and writes
-  one row.
+  on every attempt; sheet rows are keyed by order number. These mechanisms reduce duplicate deliveries and rows; provider idempotency windows and real delivery still need acceptance.
 - **Only the lease holder records a result.** A slow worker that lost its lease cannot overwrite the result of the
   worker that took over, or a newer change.
 - **Sheet rows follow the order as it is now.** One sheet job per order; every change sets it waiting again, and the
@@ -34,7 +33,9 @@ waits for the next admin visit or the daily job.
 - **The business rule is unchanged:** the sheet lists completed and paid orders only, without customer email
   addresses. "Sync all orders now" still reconciles the whole sheet.
 
-## Setting up the one-minute trigger in Supabase (not yet done)
+## Optional one-minute trigger in Supabase (not verified as configured)
+
+Do not add or enable another scheduler during C2; review existing jobs and approval first. See [the project record](../../PROJECT_RECORD.md).
 
 Needs: `CRON_SECRET` set in Vercel (at least 16 random characters), and the extensions `pg_cron` and `pg_net`
 enabled in the Supabase dashboard (Database, Extensions). I have not been able to confirm from here that both are

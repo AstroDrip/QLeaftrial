@@ -18,8 +18,10 @@ test("checkout validates required fields and invalid phones and preserves the ca
   test.setTimeout(60_000);
   const product = await (await page.request.get("/api/v1/products/e2e-plant-004")).json();
   await page.addInitScript((item) => localStorage.setItem("qleaves-cart", JSON.stringify({ state: { items: [item] }, version: 0 })),
-    { id: product.id, slug: product.slug, name: product.name, priceQar: product.priceQar, stock: product.stock, image: product.image, quantity: 1 });
+    { id: product.id, slug: product.slug, name: product.name, priceQar: product.priceQar, image: product.image, quantity: 1 });
   await page.route("**/maps/**", (route) => route.abort());
+  // A failed tile fetch alone need not report an unavailable map. Explicitly fail the address search too.
+  await page.route("**/api/v1/geo/search", (route) => route.fulfill({ status: 503, json: {} }));
   await page.goto("/checkout");
   const submit = page.locator('.checkout-form button[type="submit"]');
   await submit.click();
@@ -29,7 +31,12 @@ test("checkout validates required fields and invalid phones and preserves the ca
   await page.locator('input[name="email"]').fill("audit@example.test");
   await page.locator('input[name="address"]').fill("Test building and street");
   await page.locator('select[name="area"]').selectOption({ label: "Doha" });
-  await page.locator('.checkout-form__fallback input[type="checkbox"]').check();
+  const picker = page.getByTestId("location-picker");
+  await picker.scrollIntoViewIfNeeded();
+  await picker.getByRole("combobox").fill("Lusail");
+  const fallback = page.locator('.checkout-form__fallback input[type="checkbox"]');
+  await expect(fallback).toBeVisible({ timeout: 15_000 });
+  await fallback.check();
   const rejected = page.waitForResponse((response) => response.url().endsWith("/orders") && response.request().method() === "POST");
   await submit.click();
   expect((await rejected).status()).toBe(400);
@@ -85,6 +92,7 @@ test("isolated admin login, four tabs and permanent declined clearing", async ({
   expect((await page.request.patch(`/api/v1/admin/orders/${order.id}/status`, { data: { status: "CANCELLED" } })).ok()).toBe(true);
   await page.goto("/admin/orders");
   await expect(page.getByRole("tab")).toHaveCount(4);
+  for (const label of ["Pending", "Confirmed", "Declined", "Delivered"]) await expect(page.getByRole("tab", { name: new RegExp(`^${label} \\(`) })).toBeVisible();
   await expect(page.locator(".admin-order-card").first()).toBeVisible();
   await page.screenshot({ path: info.outputPath("admin-orders.png") });
   await page.locator("#admin-order-panel-tab-CANCELLED").click();

@@ -28,13 +28,6 @@ type AdminRepository = {
 const MAX_ADMIN_ACCOUNTS = 10;
 
 type SessionRepository = {
-  create(args: {
-    data: {
-      tokenHash: string;
-      adminUserId: string;
-      expiresAt: Date;
-    };
-  }): Promise<unknown>;
   findUnique(args: {
     where: { tokenHash: string };
     select: {
@@ -74,15 +67,25 @@ export async function authenticatePassword(password: string): Promise<{
     return null;
   }
 
-  await sessionRepository.deleteMany({ where: { expiresAt: { lte: new Date() } } });
+  // Password verification is expensive and happens outside the transaction. Recheck the
+  // verified hash under a row lock before issuing a session: a concurrent operator rotation
+  // must not allow a late login with the old password to survive session invalidation.
+  const verified = admin;
   const token = randomBytes(32).toString("base64url");
-  await sessionRepository.create({
-    data: {
+  const issued = await prisma.$transaction(async (tx) => {
+    const current = process.env.QLEAVES_DATABASE_PROVIDER === "postgresql"
+      ? (await tx.$queryRaw<Array<{ passwordHash: string }>>`SELECT "passwordHash" FROM public."AdminUser" WHERE id=${verified.id} FOR SHARE`)[0]
+      : await tx.adminUser.findUnique({ where: { id: verified.id }, select: { passwordHash: true } });
+    if (current?.passwordHash !== verified.passwordHash) return false;
+    await tx.session.deleteMany({ where: { expiresAt: { lte: new Date() } } });
+    await tx.session.create({ data: {
       tokenHash: hashToken(token),
-      adminUserId: admin.id,
+      adminUserId: verified.id,
       expiresAt: new Date(Date.now() + SESSION_DURATION_MS),
-    },
+    } });
+    return true;
   });
+  if (!issued) return null;
 
   return { token, admin: { name: admin.name } };
 }

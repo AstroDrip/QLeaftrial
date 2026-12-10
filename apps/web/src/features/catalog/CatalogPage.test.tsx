@@ -56,8 +56,6 @@ describe("CatalogPage", () => {
       category: "Indoor",
       light: "Bright indirect",
       priceQar: 180,
-      stock: 12,
-      inStock: true,
       image: null,
       media: [],
     });
@@ -69,7 +67,7 @@ describe("CatalogPage", () => {
 
   it("renders Arabic product and filter copy after switching languages", async () => {
     mockFilters.mockResolvedValue({ categories: ["Indoor"], lights: ["Bright indirect"], categoryLabels: { Indoor: "نباتات داخلية" }, lightLabels: { "Bright indirect": "إضاءة ساطعة غير مباشرة" } });
-    mockList.mockResolvedValue({ items: [{ id: "1", slug: "house-plant", name: "House Plant", nameAr: "نبات منزلي", category: "Indoor", categoryAr: "نباتات داخلية", light: "Bright indirect", lightAr: "إضاءة ساطعة غير مباشرة", priceQar: 180, stock: 12, inStock: true, image: null }], page: 1, pageSize: 24, totalItems: 1, totalPages: 1 });
+    mockList.mockResolvedValue({ items: [{ id: "1", slug: "house-plant", name: "House Plant", nameAr: "نبات منزلي", category: "Indoor", categoryAr: "نباتات داخلية", light: "Bright indirect", lightAr: "إضاءة ساطعة غير مباشرة", priceQar: 180, image: null }], page: 1, pageSize: 24, totalItems: 1, totalPages: 1 });
     render(<Providers><MemoryRouter><LanguageToggle /><CatalogPage /></MemoryRouter></Providers>);
 
     await userEvent.click(screen.getByTestId("language-toggle"));
@@ -104,8 +102,6 @@ describe("CatalogPage", () => {
           category: "Indoor",
           light: "Bright indirect",
           priceQar: 180,
-          stock: 12,
-          inStock: true,
           image: { url: "/house.jpg", altText: "House plant" },
         },
       ],
@@ -129,7 +125,7 @@ describe("CatalogPage", () => {
     const arabicProducts: ProductListResponse = {
       items: [{
         id: "1", slug: "house-plant", name: "نبات منزلي", category: "داخلي",
-        light: "إضاءة ساطعة غير مباشرة", priceQar: 180, stock: 12, inStock: true, image: null,
+        light: "إضاءة ساطعة غير مباشرة", priceQar: 180, image: null,
       }],
       page: 1, pageSize: 24, totalItems: 1, totalPages: 1,
     };
@@ -171,7 +167,7 @@ describe("CatalogPage", () => {
     completeEnglishRequest?.({
       items: [{
         id: "1", slug: "house-plant", name: "House Plant", category: "Indoor",
-        light: "Bright indirect", priceQar: 180, stock: 12, inStock: true, image: null,
+        light: "Bright indirect", priceQar: 180, image: null,
       }],
       page: 1, pageSize: 24, totalItems: 1, totalPages: 1,
     });
@@ -188,8 +184,6 @@ describe("CatalogPage", () => {
           category: "Indoor",
           light: "Bright indirect",
           priceQar: 180,
-          stock: 12,
-          inStock: true,
           image: { url: "/house.jpg", altText: "House plant" },
         },
       ],
@@ -214,7 +208,7 @@ describe("CatalogPage", () => {
     expect(screen.queryByTestId("price-filter")).not.toBeInTheDocument();
   });
 
-  it("adds the selected in-stock catalogue product to the cart", async () => {
+  it("adds the selected priced catalogue product to the cart", async () => {
     mockList.mockResolvedValue({
       items: [
         {
@@ -224,8 +218,6 @@ describe("CatalogPage", () => {
           category: "Indoor",
           light: "Bright indirect",
           priceQar: 180,
-          stock: 12,
-          inStock: true,
           image: { url: "/house.jpg", altText: "House plant" },
         },
       ],
@@ -241,7 +233,7 @@ describe("CatalogPage", () => {
     );
 
     expect(useCartStore.getState().items).toEqual([
-      expect.objectContaining({ id: "1", quantity: 1 }),
+      expect.objectContaining({ id: "1", quantity: 1, priceQar: 180 }),
     ]);
   });
 
@@ -322,8 +314,6 @@ describe("CatalogPage", () => {
         category: "Indoor",
         light: "Bright indirect",
         priceQar: 180,
-        stock: 12,
-        inStock: true,
         image: { url: "/media/plants/missing.jpg", altText: "House plant" },
       }],
       page: 1,
@@ -339,7 +329,7 @@ describe("CatalogPage", () => {
     expect(image).toHaveAttribute("src", "/images/hero/leaf-1.svg");
   });
 
-  it("lists categories with counts in the sidebar and filters by price and stock", async () => {
+  it("lists categories with counts in the sidebar and filters by category and price", async () => {
     mockFilters.mockResolvedValue({ categories: ["Indoor", "Outdoor"], lights: [], categoryCounts: { indoor: 8, outdoor: 4 } });
     mockList.mockResolvedValue({ items: [], page: 1, pageSize: 24, totalItems: 0, totalPages: 0 });
     renderWithClient(<CatalogPage />);
@@ -355,8 +345,8 @@ describe("CatalogPage", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "false");
 
     await userEvent.selectOptions(screen.getByTestId("price-filter"), "50-100");
-    await userEvent.click(screen.getByTestId("in-stock-filter"));
-    await waitFor(() => expect(mockList).toHaveBeenLastCalledWith(expect.objectContaining({ minPrice: 50, maxPrice: 100, inStock: "1" })));
+    expect(screen.queryByTestId("in-stock-filter")).not.toBeInTheDocument();
+    await waitFor(() => expect(mockList).toHaveBeenLastCalledWith(expect.objectContaining({ category: "indoor", minPrice: 50, maxPrice: 100 })));
   });
 
   it("displays an error state with a retry button and allows recovery without losing filters", async () => {
@@ -377,8 +367,6 @@ describe("CatalogPage", () => {
         category: "Indoor",
         light: "Bright indirect",
         priceQar: 180,
-        stock: 12,
-        inStock: true,
         image: null,
       }],
       page: 1,

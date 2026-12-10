@@ -159,7 +159,7 @@ export function ProductPage() {
             <ProductPrice priceQar={product.priceQar} compareAtPriceQar={product.compareAtPriceQar} isArabic={isArabic} />
           </p>
         ) : null}
-        <p className="product-detail__availability">{isArabic ? "نؤكد توفر المنتج لدى المورد بعد استلام الطلب." : "Supplier availability is confirmed after you place your order."}</p>
+        {orderingEnabled && product.priceQar > 0 ? <p className="product-detail__availability">{isArabic ? "متاح للطلب" : "Available to order"}</p> : null}
         <p className="product-detail__description">
           {localized.description}
         </p>

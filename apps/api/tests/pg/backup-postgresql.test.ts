@@ -40,12 +40,19 @@ describe("backup and restore drill", () => {
     await admin.connect();
     await admin.query("drop database if exists qleaves_restore_test");
     await admin.query("create database qleaves_restore_test");
+    // Reproduce a production UTC export restored on a machine using a different time zone.
+    await admin.query("alter database qleaves_restore_test set timezone to 'Asia/Kolkata'");
     await admin.end();
     const target = PG_TEST_URL.replace(/\/[^/]+$/, "/qleaves_restore_test");
     try {
       execFileSync(process.execPath, ["scripts/prisma.mjs", "migrate", "deploy", "--schema", "prisma/postgresql/schema.prisma"], {
         cwd: fileURLToPath(new URL("../..", import.meta.url)), env: { ...process.env, DATABASE_URL: target, DIRECT_URL: target }, stdio: "pipe",
       });
+      const zoneCheck = new pg.Client({ connectionString: target });
+      await zoneCheck.connect();
+      try {
+        expect((await zoneCheck.query("select current_setting('TimeZone') as zone")).rows[0].zone).toBe("Asia/Kolkata");
+      } finally { await zoneCheck.end(); }
       const result = await restoreInto(target, readBackup(file));
       expect(result.problems).toEqual([]);
       expect(result.ok).toBe(true);
@@ -57,6 +64,18 @@ describe("backup and restore drill", () => {
       await check.end();
       expect(restored.rows[0].customerName).toBe("مريم");
       expect(plant.rows[0]).toEqual({ nameAr: "نبتة الثعبان", heightCm: 90 });
+
+      // A genuine change to migration metadata must still fail and roll the entire restore back.
+      const altered = readBackup(file);
+      const firstMigration = altered.tables._prisma_migrations.data[0] as { logs: string | null };
+      firstMigration.logs = "tampered metadata for regression test";
+      const refused = await restoreInto(target, altered);
+      expect(refused).toEqual({ ok: false, problems: ["_prisma_migrations: contents differ from the backup"], rows: 0 });
+      const after = await exportBackup(target);
+      for (const [table, content] of Object.entries(backup.tables)) {
+        expect(after.tables[table].rows).toBe(content.rows);
+        expect(after.tables[table].fingerprint).toBe(content.fingerprint);
+      }
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

@@ -1,6 +1,7 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { categorySelection, publicCategoryFields, type CategoryRelation } from "./category-hierarchy.js";
+import { ownerCategoryOrder } from "./shop-categories.js";
 import { prisma } from "./prisma.js";
 import { buildHomeBootstrap, isHomeBootstrap } from "./home-bootstrap.js";
 
@@ -68,6 +69,7 @@ export interface PublicCatalogue {
   version: string;
   generatedAt: string;
   productCount: number;
+  categoryOrder?: string[];
   products: PublicCatalogueProduct[];
 }
 
@@ -234,19 +236,21 @@ async function latestCatalogueUpdate(): Promise<Date> {
 
 export async function buildPublicCatalogue(): Promise<PublicCatalogue> {
   const generatedAt = new Date();
-  const [latest, products] = await Promise.all([
+  const [latest, products, categories] = await Promise.all([
     latestCatalogueUpdate(),
     prisma.product.findMany({
       where: { published: true },
       select: publicProductSelection,
       orderBy: { name: "asc" },
     }),
+    prisma.category.findMany({ select: { slug: true, sortOrder: true } }),
   ]);
 
   return {
     version: latest.toISOString(),
     generatedAt: generatedAt.toISOString(),
     productCount: products.length,
+    categoryOrder: ownerCategoryOrder(categories),
     products: products.map(mapProduct),
   };
 }

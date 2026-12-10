@@ -20,9 +20,11 @@ describe("product catalogue", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.items[0]).toEqual(expect.objectContaining({
-      slug: "house-plant", priceQar: 180, stock: 12, inStock: true,
+      slug: "house-plant", priceQar: 180,
     }));
     expect(response.body.items[0]).not.toHaveProperty("costPrice");
+    expect(response.body.items[0]).not.toHaveProperty("stock");
+    expect(response.body.items[0]).not.toHaveProperty("inStock");
     expect(response.body).toEqual(expect.objectContaining({
       page: 1,
       pageSize: 24,
@@ -32,19 +34,19 @@ describe("product catalogue", () => {
   });
 
   it("returns a product detail without AR metadata", async () => {
-  const response = await request(createApp()).get("/api/v1/products/house-plant");
+    const response = await request(createApp()).get("/api/v1/products/house-plant");
 
-  expect(response.status).toBe(200);
-  expect(response.body).toEqual(
-    expect.objectContaining({
-      slug: "house-plant",
-      priceQar: 180,
-      stock: 12,
-      inStock: true,
-    }),
-  );
-  expect(response.body).not.toHaveProperty("arAsset");
-});
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(
+      expect.objectContaining({
+        slug: "house-plant",
+        priceQar: 180,
+      }),
+    );
+    expect(response.body).not.toHaveProperty("arAsset");
+    expect(response.body).not.toHaveProperty("stock");
+    expect(response.body).not.toHaveProperty("inStock");
+  });
   it("carries existing bilingual card descriptions through product listings", async () => {
     await prisma.product.update({ where: { slug: "house-plant" }, data: { description: "Owner description.", descriptionAr: "وصف النبات من المالك", placement: "indoor" } });
     const en = await request(createApp()).get("/api/v1/products?q=house").expect(200);
@@ -54,6 +56,7 @@ describe("product catalogue", () => {
   });
 
   it("filters by category and light while excluding unpublished products", async () => {
+    const category = await prisma.category.findUniqueOrThrow({ where: { slug: "indoor-premium" } });
     await prisma.product.create({
       data: {
         slug: "unpublished-house-plant",
@@ -65,11 +68,12 @@ describe("product catalogue", () => {
         priceQar: 1,
         costPrice: 1,
         published: false,
+        categories: { create: { categoryId: category.id, sortOrder: 10000 } },
       },
     });
 
     const response = await request(createApp())
-      .get("/api/v1/products?category=Indoor&light=Bright%20indirect&page=1");
+      .get("/api/v1/products?category=indoor&light=Bright%20indirect&page=1");
 
     expect(response.status).toBe(200);
     expect(response.body.items).toHaveLength(2);
@@ -193,7 +197,7 @@ describe("product catalogue", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.categories).toContain("Outdoor Plants");
-    expect(response.body.lights).toContain("Full sun");
+    expect(response.body.lights).toContain("Direct sun");
     expect(response.body.categoryLabels.indoor).toBe("نباتات داخلية");
     expect(response.body.lightLabels["Bright indirect"]).toBe("إضاءة ساطعة غير مباشرة");
   });
@@ -220,8 +224,18 @@ describe("product catalogue", () => {
     const filters = await request(createApp()).get("/api/v1/products/filters?lang=ar");
     expect(filters.status).toBe(200);
     expect(filters.body.categories).toContain("نباتات داخلية");
-    expect(filters.body.lights).toContain("إضاءة ساطعة غير مباشرة");
+    expect(filters.body.lights).toContain("Bright indirect");
+    expect(filters.body.lightLabels["Bright indirect"]).toBe("إضاءة ساطعة غير مباشرة");
   });
 
+
+  it("finds enriched light descriptions using the same stable filter key in both languages", async () => {
+    await prisma.product.update({ where: { slug: "house-plant" }, data: { light: "Bright indirect light with gentle morning sun; acclimatise gradually to stronger direct sun." } });
+    for (const lang of ["en", "ar"]) {
+      const response = await request(createApp()).get(`/api/v1/products?lang=${lang}&light=Bright%20indirect`);
+      expect(response.status).toBe(200);
+      expect(response.body.items).toEqual(expect.arrayContaining([expect.objectContaining({ slug: "house-plant" })]));
+    }
+  });
 
 });

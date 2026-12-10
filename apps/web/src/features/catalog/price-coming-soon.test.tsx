@@ -8,7 +8,7 @@ import type { ProductSummary } from "./product-types";
 
 // 0 QAR means the price is not set yet (owner's decision, 2026-11-18): shown as "Price coming soon", never for sale.
 const plant = (priceQar: number, compareAtPriceQar: number | null = null): ProductSummary => ({
-  id: "p1", slug: "plant", name: "Plant", category: "Indoor Plants", light: null, priceQar, compareAtPriceQar, stock: 4, inStock: true, image: null, media: [],
+  id: "p1", slug: "plant", name: "Plant", category: "Indoor Plants", light: null, priceQar, compareAtPriceQar, image: null, media: [],
 } as ProductSummary);
 const card = (product: ProductSummary) => render(
   <QueryClientProvider client={new QueryClient()}><MemoryRouter><ul><ProductCard product={product} orderingEnabled /></ul></MemoryRouter></QueryClientProvider>,

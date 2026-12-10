@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { prisma } from "../src/lib/prisma";
 import { clearOrderRateLimit } from "../src/modules/orders/order-rate-limit";
-import { inventoryFor, resetDatabase, seededProduct, validOrder } from "./helpers";
+import { resetDatabase, seededProduct, validOrder } from "./helpers";
 
 // The server half of "an order is never lost, duplicated or falsely confirmed": every order has a key, the same key
 // always means the same order, and nothing is charged at a price the customer did not see.
@@ -14,7 +14,6 @@ describe("order keys, fingerprints and prices", () => {
   async function setup(priceQar = 120) {
     const product = await seededProduct("house-plant");
     await prisma.product.update({ where: { id: product.id }, data: { priceQar } });
-    await prisma.inventory.update({ where: { productId: product.id }, data: { quantity: 50 } });
     return { product, body: validOrder({ items: [{ productId: product.id, quantity: 2 }] }) };
   }
   const post = (body: unknown, key?: string) => {
@@ -24,14 +23,14 @@ describe("order keys, fingerprints and prices", () => {
   };
 
   it("refuses an order without a valid key, before anything is written", async () => {
-    const { product, body } = await setup();
+    const { body } = await setup();
     for (const key of [undefined, "", "short", "has spaces in it 0000", "x".repeat(81)]) {
       const response = await post(body, key);
       expect(response.status, String(key)).toBe(400);
       expect(response.body.error.code).toBe("IDEMPOTENCY_KEY_REQUIRED");
     }
     expect(await prisma.order.count()).toBe(0);
-    expect((await inventoryFor(product.id)).quantity).toBe(50);
+    expect(await prisma.orderItem.count()).toBe(0);
   });
 
   it("returns the same order for the same key and request, and refuses the key with a different request", async () => {
@@ -54,7 +53,7 @@ describe("order keys, fingerprints and prices", () => {
       expect(JSON.stringify(conflict.body)).not.toContain(first.body.orderNumber);
     }
     expect(await prisma.order.count()).toBe(1);
-    expect((await inventoryFor(product.id)).quantity).toBe(50);
+    expect(await prisma.orderItem.findMany()).toMatchObject([{ productId: product.id, quantity: 2, unitPriceQar: 120 }]);
   });
 
   it("answers an order saved before fingerprints were recorded, for its key", async () => {
@@ -85,7 +84,7 @@ describe("order keys, fingerprints and prices", () => {
     expect(changed.status).toBe(409);
     expect(changed.body.error).toMatchObject({ code: "PRICE_CHANGED", details: { subtotalQar: 240, items: [{ productId: product.id, priceQar: 120 }] } });
     expect(await prisma.order.count()).toBe(0);
-    expect((await inventoryFor(product.id)).quantity).toBe(50);
+    expect(await prisma.orderItem.count()).toBe(0);
 
     const agreed = await post({ ...body, expectedSubtotalQar: 240 }, "checkout-new-price-0001");
     expect(agreed.status).toBe(201);
@@ -97,7 +96,7 @@ describe("order keys, fingerprints and prices", () => {
   });
 
   it("fails loudly, and places nothing, when the database is missing the key column", async () => {
-    const { product, body } = await setup();
+    const { body } = await setup();
     const missing = Object.assign(new Error("The column `Order.idempotencyKey` does not exist in the current database."), { code: "P2022", meta: { column: "Order.idempotencyKey" } });
     // Replaced by hand and put back: undoing a spy on Prisma's client deletes the method instead of restoring it.
     const orders = prisma.order as unknown as { findUnique: (...args: unknown[]) => Promise<unknown> };
@@ -111,7 +110,7 @@ describe("order keys, fingerprints and prices", () => {
       orders.findUnique = real;
     }
     expect(await prisma.order.count()).toBe(0);
-    expect((await inventoryFor(product.id)).quantity).toBe(50);
+    expect(await prisma.orderItem.count()).toBe(0);
   });
 
   it("runs the order again after a PostgreSQL clash, and still creates exactly one", async () => {
@@ -135,6 +134,6 @@ describe("order keys, fingerprints and prices", () => {
     }
     expect(calls).toBe(2);
     expect(await prisma.order.count()).toBe(1);
-    expect((await inventoryFor(product.id)).quantity).toBe(50);
+    expect(await prisma.orderItem.findMany()).toMatchObject([{ productId: product.id, quantity: 2, unitPriceQar: 120 }]);
   });
 });

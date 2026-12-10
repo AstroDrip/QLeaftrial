@@ -18,7 +18,7 @@ const page = <T,>(items: T[], params: { page: number; pageSize: number }) => ({
 const VIEWS: Record<ProductView, (product: AdminProduct) => boolean> = {
   all: () => true, drafts: (p) => p.published === false, review: (p) => Boolean(p.needsReview), featured: (p) => Boolean(p.featured), unpriced: (p) => p.priceQar <= 0,
 };
-const TABS: Record<OrderPageParams["tab"], string[]> = { PENDING: ["PENDING"], CONFIRMED: ["CONFIRMED", "PREPARING", "OUT_FOR_DELIVERY"], CANCELLED: ["CANCELLED"], DELIVERED: ["DELIVERED"] };
+const TABS: Record<OrderPageParams["tab"], string[]> = { PENDING: ["PENDING"], CONFIRMED: ["CONFIRMED"], CANCELLED: ["CANCELLED"], DELIVERED: ["DELIVERED"] };
 
 export function installPagedFakes(api: Api): void {
   vi.mocked(api.productsPage as (params: ProductPageParams) => Promise<unknown>)?.mockImplementation?.(async (params) => {

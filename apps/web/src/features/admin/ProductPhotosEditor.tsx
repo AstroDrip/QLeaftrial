@@ -42,6 +42,8 @@ export function ProductPhotosEditor({ product, onSaved, onStale }: { product: Ad
   const t = copy[isArabic ? "ar" : "en"];
   const photos: AdminPhoto[] = product.photos?.length ? product.photos : product.image ? [{ key: "", url: product.image.url, detailUrl: null, altText: product.image.altText, width: null, height: null, contentHash: null }] : [];
   const [selected, setSelected] = useState(0);
+  const choosingRef = useRef(false);
+  const [choosing, setChoosing] = useState(false);
   const [progress, setProgress] = useState<PhotoProgress | null>(null);
   const [problem, setProblem] = useState("");
   const [asking, setAsking] = useState(false);
@@ -83,22 +85,29 @@ export function ProductPhotosEditor({ product, onSaved, onStale }: { product: Ad
     },
     onSettled: () => setProgress(null),
   });
-  const busy = run.isPending;
+  const busy = choosing || run.isPending;
 
   async function choose(file: File | undefined, kind: "add" | "replace") {
     if (addInput.current) addInput.current.value = "";
     if (replaceInput.current) replaceInput.current.value = "";
-    if (!file) return;
+    if (!file || choosingRef.current || run.isPending) return;
     const issue = imageProblem(file, isArabic);
     if (issue) return setProblem(issue);
-    // The same picture as one already on the product is caught before anything is uploaded (the server checks too).
-    const fingerprint = await photoFingerprint(file);
-    if (fingerprint && photos.some((photo, index) => photo.contentHash === fingerprint && !(kind === "replace" && index === selected))) return setProblem(t.duplicate);
-    run.mutate(kind === "add" ? { kind: "add", file } : { kind: "replace", key: current.key, file });
+    if (kind === "replace" && !current?.key) return;
+    // Lock the editor before asynchronous hashing, not only once the upload starts.
+    choosingRef.current = true;
+    setChoosing(true);
+    setProblem("");
+    try {
+      const fingerprint = await photoFingerprint(file);
+      if (fingerprint && photos.some((photo, index) => photo.contentHash === fingerprint && !(kind === "replace" && index === selected))) return setProblem(t.duplicate);
+      await run.mutateAsync(kind === "add" ? { kind: "add", file } : { kind: "replace", key: current.key, file });
+    } catch { /* mutation onError owns the user-visible message */ }
+    finally { choosingRef.current = false; setChoosing(false); }
   }
 
   const move = (from: number, to: number) => {
-    if (to < 0 || to >= photos.length || from === to) return;
+    if (choosingRef.current || run.isPending || to < 0 || to >= photos.length || from === to) return;
     const keys = photos.map((photo) => photo.key);
     const [key] = keys.splice(from, 1);
     keys.splice(to, 0, key);
@@ -111,7 +120,7 @@ export function ProductPhotosEditor({ product, onSaved, onStale }: { product: Ad
     setDragging(null);
   };
 
-  const status = progress?.step === "preparing" ? t.preparing : progress?.step === "uploading" ? t.uploading(progress.done, progress.total) : progress?.step === "saving" || busy ? t.saving : "";
+  const status = (choosing && !run.isPending) || progress?.step === "preparing" ? t.preparing : progress?.step === "uploading" ? t.uploading(progress.done, progress.total) : progress?.step === "saving" || busy ? t.saving : "";
   const editable = photos.length > 0 && Boolean(current?.key);
 
   return (
@@ -139,6 +148,7 @@ export function ProductPhotosEditor({ product, onSaved, onStale }: { product: Ad
             <button
               type="button"
               className="admin-photos__thumb"
+              disabled={busy}
               aria-pressed={index === selected}
               aria-label={`${t.photo(index + 1, photos.length)}${index === 0 ? ` (${t.main})` : ""}`}
               onClick={() => setSelected(index)}
@@ -173,13 +183,14 @@ export function ProductPhotosEditor({ product, onSaved, onStale }: { product: Ad
             <div className="admin-photos__confirm" role="group" aria-label={t.removeAsk}>
               <span>{t.removeAsk}</span>
               <button type="button" onClick={() => setAsking(false)}>{t.no}</button>
-              <button type="button" className="admin-photos__remove" onClick={() => { setAsking(false); run.mutate({ kind: "remove", key: current.key }); }}>{t.yes}</button>
+              <button type="button" className="admin-photos__remove" disabled={busy} onClick={() => { setAsking(false); run.mutate({ kind: "remove", key: current.key }); }}>{t.yes}</button>
             </div>
           ) : null}
           <form
             className="admin-photos__describe"
             onSubmit={(event) => {
               event.preventDefault();
+              if (choosingRef.current || run.isPending) return;
               const value = altText.trim();
               if (value.length < 2 || value.length > 200) return setProblem(t.describeShort);
               run.mutate({ kind: "describe", key: current.key, altText: value });

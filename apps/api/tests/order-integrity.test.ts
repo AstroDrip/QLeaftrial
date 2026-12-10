@@ -9,14 +9,15 @@ describe("order money and state integrity", () => {
   beforeEach(resetDatabase);
   afterAll(() => prisma.$disconnect());
 
-  it("rejects a stale cart when inventory is zero without creating an order", async () => {
+  it.each([{ published: false }, { priceQar: 0 }])("rejects a stale cart when the product becomes unavailable (%j)", async (data) => {
     const product = await seededProduct("house-plant");
-    await prisma.inventory.update({ where: { productId: product.id }, data: { quantity: 0 } });
+    await prisma.product.update({ where: { id: product.id }, data });
     const before = await prisma.order.count();
     const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }));
-    expect(response.status).toBe(409);
-    expect(response.body.error.code).toBe("STOCK_UNCONFIRMED");
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("PRODUCT_NOT_FOUND");
     expect(await prisma.order.count()).toBe(before);
+    expect(await prisma.orderItem.count()).toBe(0);
   });
 
   async function placed(priceQar = 120, quantity = 1) {
@@ -191,9 +192,10 @@ describe("order money and state integrity", () => {
 
   it("reports merchandise, delivery charges and totals separately", async () => {
     const admin = await loggedInAgent();
-    const first = await placed(120); // below the threshold: charge 15
+    const first = await placed(120); // owner agrees a 15 QAR fee
     await admin.patch(`/api/v1/admin/orders/${first.id}/delivery-fee`).send({ deliveryFeeQar: 15 }).expect(200);
-    const second = await placed(200); // free delivery
+    const second = await placed(200); // owner explicitly agrees a zero fee
+    await admin.patch(`/api/v1/admin/orders/${second.id}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
     for (const order of [first, second]) {
       await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "accepted" }).expect(200);
       await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "completed" }).expect(200);

@@ -34,19 +34,19 @@ describe("OrderConfirmationPage", () => {
     expect(screen.getByText("Peace Lily × 2")).toBeInTheDocument();
     expect(screen.getByText("290 QAR")).toBeInTheDocument();
     expect(screen.getByText("Golden Pothos")).toBeInTheDocument();
-    // 150 QAR or more: delivery is free, so the subtotal and the total are the same.
-    expect(screen.getAllByText("370 QAR")).toHaveLength(2);
-    expect(screen.getByTestId("delivery-line")).toHaveTextContent("DeliveryConfirmed");
+    // A product subtotal is not a finalized order total.
+    expect(screen.getAllByText("370 QAR")).toHaveLength(1);
+    expect(screen.getByTestId("delivery-line")).toHaveTextContent("Delivery available");
     expect(screen.queryByTestId("delivery-charge-notice")).not.toBeInTheDocument();
     expect(screen.queryByText(/Monstera/)).not.toBeInTheDocument();
   });
 
-  it("says the team will confirm the delivery charge for an order below 150 QAR", () => {
+  it("shows delivery availability without a final total", () => {
     const small = { ...summary, orderNumber: "QL-20261113-SMALL1", items: [{ name: "Golden Pothos", nameAr: null, quantity: 1, unitPriceQar: 80 }], subtotalQar: 80, deliveryChargePending: true };
     renderAt(`/order/${small.orderNumber}`, { order: small });
-    expect(screen.getByTestId("delivery-line")).toHaveTextContent("DeliveryTo be confirmed");
-    expect(screen.getByText("Total before delivery")).toBeInTheDocument();
-    expect(screen.getByTestId("delivery-charge-notice")).toHaveTextContent("Our team will contact you to confirm the delivery charge");
+    expect(screen.getByTestId("delivery-line")).toHaveTextContent("Delivery available");
+    expect(screen.getByText("Product subtotal")).toBeInTheDocument();
+    expect(screen.queryByTestId("delivery-charge-notice")).not.toBeInTheDocument();
   });
 
   it("recovers the summary after a refresh", () => {

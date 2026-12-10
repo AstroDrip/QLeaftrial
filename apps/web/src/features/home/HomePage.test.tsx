@@ -35,8 +35,6 @@ describe("HomePage", () => {
         category: "Indoor Plants",
         light: "Bright indirect",
         priceQar: 215,
-        stock: 7,
-        inStock: true,
         image: { url: "/house.jpg", altText: "House plant" },
       }],
       page: 1,
@@ -69,7 +67,7 @@ describe("HomePage", () => {
     expect(screen.getByRole("link", { name: /shop plants/i })).toHaveAttribute("href", "/shop");
     expect(await screen.findByRole("link", { name: /^indoor plants$/i })).toHaveAttribute("href", "/shop?category=indoor");
     expect(await screen.findByText("215 QAR")).toBeInTheDocument();
-    expect(productApi.list).toHaveBeenCalledWith(expect.objectContaining({ sort: "newest" }));
+    expect(productApi.list).toHaveBeenCalledWith(expect.objectContaining({ sort: "owner" }));
   });
 
   it("adds an API-backed home card to the cart", async () => {
@@ -77,7 +75,7 @@ describe("HomePage", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: /add house plant to cart/i }));
 
-    expect(useCartStore.getState().items[0]).toEqual(expect.objectContaining({ id: "plant-1", priceQar: 215, stock: 7 }));
+    expect(useCartStore.getState().items[0]).toEqual(expect.objectContaining({ id: "plant-1", priceQar: 215, quantity: 1 }));
   });
 
   it("reports an API outage without inventing products", async () => {
@@ -95,7 +93,7 @@ describe("HomePage", () => {
   describe("with the bootstrap that ships inside the page", () => {
     const product = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
       id, slug: id, name, nameAr: `${name} عربي`, category: "indoor-premium", categoryParent: "indoor", categorySortOrder: 10000, categoryAr: "نباتات داخلية", light: null, lightAr: null,
-      priceQar: 120, compareAtPriceQar: null, featured: false, careLevel: null, stock: 3, inStock: true, createdAt: "2026-11-10T00:00:00.000Z",
+      priceQar: 120, compareAtPriceQar: null, featured: false, careLevel: null, createdAt: "2026-11-10T00:00:00.000Z",
       image: { url: `/media/${id}.webp`, altText: name, width: 640, height: 800, purpose: "catalogue", sortOrder: 0 },
       description: "", descriptionAr: null, media: [], ...extra,
     });

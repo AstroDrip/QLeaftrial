@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { pickShelves, shelfPools } from "../src/lib/home-shelves";
 import { buildHomeBootstrap, isHomeBootstrap, type BootstrapSourceProduct } from "../src/lib/home-bootstrap";
 
 const product = (index: number, extra: Partial<BootstrapSourceProduct> = {}): BootstrapSourceProduct & { description: string } => ({
   id: `p${index}`, slug: `plant-${index}`, name: `Plant ${String(index).padStart(3, "0")}`, nameAr: null, category: "Indoor Plants", categoryAr: "نباتات داخلية",
-  light: null, lightAr: null, priceQar: 100 + index, stock: 5, inStock: true, createdAt: new Date(Date.UTC(2026, 0, 1) + index * 86_400_000).toISOString(),
+  light: null, lightAr: null, priceQar: 100 + index, createdAt: new Date(Date.UTC(2026, 0, 1) + index * 86_400_000).toISOString(),
   image: { url: `/media/${index}-640.webp`, altText: `Plant ${index}`, width: 640, height: 800, purpose: "catalogue", sortOrder: 0 },
   description: "A long description that the homepage never shows. ".repeat(20),
   ...extra,
@@ -31,13 +32,20 @@ describe("homepage bootstrap", () => {
     expect(value.products[0]).toMatchObject({ descriptionAr: "وصف من المالك", placement: "indoor", spaces: ["desk"] });
   });
 
-  it("holds the featured products, the newest plants (no garden accessories among them) and the offers", () => {
+  it("holds the featured products, owner-selected plants and the offers", () => {
     const ids = bootstrap.products.map((item) => item.id);
     expect(bootstrap.products.filter((item) => item.featured).length).toBeGreaterThanOrEqual(8);
     expect(ids).toContain("p600");
     // The 30 newest products are garden accessories; they must not crowd out the plants.
     expect(bootstrap.products.filter((item) => item.category === "Garden Accessories")).toHaveLength(0);
-    expect(ids).toContain("p409");
+    expect(ids).toContain("p400");
+  });
+
+  it("reproduces full-catalogue owner selection from the bootstrap", () => {
+    for (const offers of [true, false]) {
+      const selected = (items: BootstrapSourceProduct[]) => Object.values(pickShelves(shelfPools(items), 0, { offers })).map(shelf => shelf.map(item => item.id));
+      expect(selected(bootstrap.products)).toEqual(selected(products));
+    }
   });
 
   it("counts every published product per category", () => {

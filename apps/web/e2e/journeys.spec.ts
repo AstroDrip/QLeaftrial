@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { matchesLight } from "../../api/src/lib/light-filter";
 
 // Customer and admin journeys from the brief, against the test API (apps/api/scripts/e2e-server.ts): its own
 // throwaway database, test-only admin password, fake email that hangs like a slow provider, in-memory photo storage.
@@ -31,7 +32,7 @@ async function readyCheckout(page: Page, request: APIRequestContext, phone: stri
     if (sessionStorage.getItem("cart-seeded")) return;
     localStorage.setItem("qleaves-cart", JSON.stringify({ state: { items: [item] }, version: 0 }));
     sessionStorage.setItem("cart-seeded", "1");
-  }, { id: plant.id, slug: plant.slug, name: plant.name, priceQar: plant.priceQar, stock: plant.stock, image: plant.image, quantity: 1 });
+  }, { id: plant.id, slug: plant.slug, name: plant.name, priceQar: plant.priceQar, image: plant.image, quantity: 1 });
   await page.goto("/checkout");
   await page.locator("[data-testid=location-picker]").scrollIntoViewIfNeeded();
   await page.waitForSelector(".qatar-map[data-state=ready]", { timeout: 45_000 });
@@ -41,8 +42,12 @@ async function readyCheckout(page: Page, request: APIRequestContext, phone: stri
   await page.waitForSelector(".location-picker__results li");
   await page.keyboard.press("Enter");
   await page.waitForSelector(".location-picker__selected", { timeout: 15_000 });
-  await page.waitForTimeout(1500);
+ await page.waitForTimeout(1500);
+
+  await page.locator(".location-picker__optional-details summary").click();
+
   const fields = page.locator(".location-picker__field input");
+  await expect(fields.nth(1)).toBeVisible();
   await fields.nth(1).fill("69");
   await fields.nth(3).fill("21");
   await page.click(".location-picker__confirm-button");
@@ -102,10 +107,10 @@ test.describe("catalogue", () => {
 
   test("11. outdoor and large plants: filters, heights on cards, size and delivery facts", async ({ page }) => {
     const answer = listAnswer(page);
-    await page.goto("/shop?category=Outdoor%20Plants&size=large");
+    await page.goto("/shop?category=outdoor&size=large");
     const items = (await (await answer).json()).items as Array<{ slug: string; heightCm: number; category: string }>;
     expect(items.length).toBeGreaterThan(0);
-    expect(items.every((item) => item.heightCm >= 120 && item.category === "Outdoor Plants")).toBe(true);
+    expect(items.every((item) => item.heightCm >= 120 && item.category === "trees")).toBe(true);
     await expect(page.getByTestId("size-filter")).toHaveValue("large");
     await expect(page.locator(".product-card__size").first()).toContainText(/About \d+ cm tall/);
     expect(items.map((item) => item.slug)).toContain("e2e-outdoor-palm");
@@ -134,12 +139,14 @@ test.describe("catalogue", () => {
     // Clearing shows the full list again (already loaded, so answered from memory).
     await page.getByTestId("clear-filters").click();
     await expect(page.getByTestId("search-input")).toHaveValue("");
-    answer = listAnswer(page, "light=Full");
-    await page.getByTestId("light-filter").selectOption("Full sun");
+    answer = listAnswer(page, "light=Direct");
+    await page.getByTestId("light-filter").selectOption("Direct sun");
     const sunny = (await (await answer).json()).items as Array<{ light: string }>;
     expect(sunny.length).toBeGreaterThan(0);
-    expect(sunny.every((item) => item.light === "Full sun")).toBe(true);
-    await expect(page).toHaveURL(/light=Full\+sun|light=Full%20sun/);
+    expect(sunny.every((item) => matchesLight(item.light, "Direct sun"))).toBe(true);
+    // Existing catalogue descriptions remain unchanged, including the older Full sun wording.
+    expect(sunny.some((item) => item.light === "Full sun")).toBe(true);
+    await expect(page).toHaveURL(/light=Direct\+sun|light=Direct%20sun/);
   });
 
   test("13. customers can go to pages 2, 3 and 4", async ({ page }) => {
@@ -163,20 +170,20 @@ test.describe("catalogue", () => {
 
   test("14. pagination keeps the filter", async ({ page }) => {
     let answer = listAnswer(page);
-    await page.goto("/shop?category=Indoor%20Plants");
+    await page.goto("/shop?category=indoor");
     const first = await (await answer).json();
     expect(first.totalPages).toBeGreaterThan(1);
     answer = listAnswer(page);
     await page.getByTestId("next-page").click();
     const second = await (await answer).json();
     expect(second.page).toBe(2);
-    expect(second.items.every((item: { category: string }) => item.category === "Indoor Plants")).toBe(true);
-    await expect(page).toHaveURL(/category=Indoor(\+|%20)Plants.*page=2|page=2.*category=Indoor(\+|%20)Plants/);
+    expect(second.items.every((item: { category: string }) => ["indoor-premium", "office-plants", "gift-plants", "hanging-plants-succulents"].includes(item.category))).toBe(true);
+    await expect(page).toHaveURL(/category=indoor.*page=2|page=2.*category=indoor/);
   });
 
   test("15. Arabic pages have no overlaps, clipping or sideways scrolling", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("qleaves-language", "ar"));
-    for (const path of ["/shop?category=Outdoor%20Plants", "/plants/e2e-outdoor-palm", "/plants/e2e-care-fern", "/about"]) {
+    for (const path of ["/shop?category=outdoor", "/plants/e2e-outdoor-palm", "/plants/e2e-care-fern", "/about"]) {
       await page.goto(path);
       await page.waitForLoadState("load");
       await page.waitForTimeout(1500);
@@ -186,47 +193,47 @@ test.describe("catalogue", () => {
 });
 
 test.describe("checkout", () => {
-  test("reseller checkout accepts a zero-stock plant and staff can source and dispatch it", async ({ page, request }) => {
+  test("reseller checkout accepts a priced plant without inventory and staff can complete it", async ({ page, request }) => {
     test.setTimeout(90_000);
+    const phone = uniquePhone();
+    await readyCheckout(page, request, phone);
+    await page.click("button[type=submit]");
+    await page.waitForURL(/\/order\//);
+    const [order] = await ordersFor(request, phone);
     const admin = await adminRequest(page.request);
-    const plant = await (await request.get("/api/v1/products/e2e-plant-004")).json();
-    const stockPath = `/api/v1/admin/products/${plant.id}`;
-    expect((await admin.patch(stockPath, { data: { stock: 0 } })).ok()).toBe(true);
-    try {
-      const phone = uniquePhone();
-      await readyCheckout(page, request, phone);
-      await page.click("button[type=submit]");
-      await page.waitForURL(/\/order\//);
-      const [order] = await ordersFor(request, phone);
-      await page.goto("/admin/orders");
-      const card = page.getByTestId(`order-${order.orderNumber}`);
-      await expect(card).toContainText("Reserved: 0 · To source: 1");
-      await card.getByRole("button", { name: "Accept", exact: true }).click();
-      await page.getByRole("tab", { name: /Accepted/ }).click();
-      await expect(card.getByRole("button", { name: "Out for delivery" })).toBeDisabled();
-      await card.getByLabel("Stock received").fill("1");
-      await card.getByRole("button", { name: "Allocate stock" }).click();
-      await expect(card).toContainText("Reserved: 1 · To source: 0");
-      await card.getByRole("button", { name: "Out for delivery" }).click();
-      await expect(card.getByRole("button", { name: "Complete" })).toBeEnabled();
-      await card.getByRole("button", { name: "Complete" }).click();
-      await page.getByRole("tab", { name: /Completed/ }).click();
-      await expect(card).toContainText("Fulfilled: 1");
-    } finally {
-      await admin.patch(stockPath, { data: { stock: plant.stock } });
-    }
+    await page.goto("/admin/orders");
+    const card = page.getByTestId(`order-${order.orderNumber}`);
+    await expect(card).toContainText("+ delivery");
+    const fee = await admin.patch(`/api/v1/admin/orders/${order.id}/delivery-fee`, { data: { deliveryFeeQar: 15 } });
+    expect(fee.ok()).toBe(true);
+    await page.reload();
+    await card.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect.poll(async () => (await (await admin.get(`/api/v1/admin/orders/${order.id}`)).json()).status).toBe("CONFIRMED");
+    await page.getByRole("tab", { name: /Confirmed/ }).click();
+    await expect(card.getByLabel("Order status")).toHaveValue("CONFIRMED");
+    const payment = card.getByRole("button", { name: /Payment status.*Not paid/i });
+    await payment.click();
+    await expect(card.getByRole("button", { name: /Payment status.*: Paid$/i })).toHaveAttribute("aria-pressed", "true");
+    await card.getByLabel("Order status").selectOption("DELIVERED");
+    await expect.poll(async () => (await (await admin.get(`/api/v1/admin/orders/${order.id}`)).json()).status).toBe("DELIVERED");
+    await page.getByRole("tab", { name: /Delivered/ }).click();
+    await expect(card).toBeVisible();
+    const saved = await (await admin.get(`/api/v1/admin/orders/${order.id}`)).json();
+    expect(saved).toMatchObject({ status: "DELIVERED", paymentStatus: "PAID", deliveryFeeQar: 15, deliveryChargePending: false });
+    expect(saved.items).toHaveLength(1);
+    expect(saved.items[0].quantity).toBe(1);
   });
 
   test("Fawran waits for the final delivery charge and admin confirmation", async ({ page, request }) => {
     test.setTimeout(90_000);
     const phone = uniquePhone();
     await readyCheckout(page, request, phone);
-    await page.getByRole("radio", { name: "Fawran" }).check();
+    await page.getByRole("radio", { name: "Account Transfer" }).check();
     await expect(page.getByText(/wait for the shop to confirm the final amount/i)).toBeVisible();
     await expect(page.getByText("fixture-only")).toHaveCount(0);
     await page.click("button[type=submit]");
     await page.waitForURL(/\/order\//);
-    await expect(page.getByText(/wait for the shop to confirm delivery/i)).toBeVisible();
+    await expect(page.getByText(/wait until your final order amount is confirmed/i)).toBeVisible();
     const [order] = await ordersFor(request, phone);
     const admin = await adminRequest(page.request);
     await page.goto("/admin/orders");
@@ -343,25 +350,62 @@ test.describe("admin", () => {
   });
 
   test("20. editing a product and replacing its photo reach the shop", async ({ page, request }) => {
+    test.setTimeout(90_000);
     await page.goto("/admin/products");
     await page.locator("#admin-products-search-input").fill("E2E Care Fern");
     const card = page.locator(".admin-product-card").filter({ hasText: "E2E Care Fern" });
     await expect(card).toHaveCount(1);
     await card.getByRole("spinbutton", { name: /price/i }).fill("90");
-    await card.getByRole("spinbutton", { name: /stock/i }).fill("7");
-    await card.getByRole("spinbutton", { name: /stock/i }).blur();
+    await card.getByRole("spinbutton", { name: /price/i }).blur();
     await expect(card.locator(".admin-product-save-status")).toContainText(/Saved/i, { timeout: 10_000 });
 
+    const before = await (await request.get("/api/v1/products/e2e-care-fern")).json();
+    const originalUrls = before.media.map((media: { url: string }) => media.url);
+    expect(originalUrls.length).toBeGreaterThan(0);
+    // Register before file selection: hashing/resizing can start after the change event returns.
+    const replacement = page.waitForResponse(response => response.request().method() === "PUT" && /\/api\/v1\/admin\/products\/[^/]+\/photos\/[^/?]+$/.test(new URL(response.url()).pathname), { timeout: 45_000 });
     const photo = join(__dirname, "../public/media/plants/agave-640.webp");
     await card.locator('input[type=file][aria-label$=": Replace"]').setInputFiles(photo);
+    expect((await replacement).ok()).toBe(true);
     await expect(card.locator(".admin-photos__status")).toHaveCount(0, { timeout: 30_000 });
     expect(await card.locator(".admin-photos__error").allTextContents()).toEqual([]);
 
-    const live = await (await request.get("/api/v1/products/e2e-care-fern")).json();
+    const liveResponse = await request.get("/api/v1/products/e2e-care-fern", { headers: { "Cache-Control": "no-cache" } });
+    expect(liveResponse.ok()).toBe(true);
+    const live = await liveResponse.json();
+    expect(live.id).toBe(before.id);
     expect(live.priceQar).toBe(90);
-    expect(live.stock).toBe(7);
-    expect(live.media.every((media: { url: string }) => media.url.includes("/storage/v1/object/public/"))).toBe(true);
+    expect(live.media).toHaveLength(2);
+    expect(live.media.every((media: { url: string }) => media.url.includes("/storage/v1/object/public/") && !originalUrls.includes(media.url))).toBe(true);
     await page.goto("/plants/e2e-care-fern");
+    await expect(page.locator(".product-detail__media img").first()).toHaveAttribute("src", /\/storage\/v1\/object\/public\//);
+  });
+
+  test("adds the first photo to an existing photo-free product", async ({ page, request }, info) => {
+    test.setTimeout(90_000);
+    const slug = `e2e-no-photo-${info.project.name}`;
+    const name = `E2E No Photo ${info.project.name}`;
+    const before = await (await request.get(`/api/v1/products/${slug}`)).json();
+    expect(before.image).toBeNull();
+    expect(before.media).toEqual([]);
+    await page.goto("/admin/products");
+    await page.locator("#admin-products-search-input").fill(name);
+    const card = page.locator(".admin-product-card").filter({ hasText: name });
+    await expect(card).toHaveCount(1);
+    const adds = card.getByRole("button", { name: `Add photo (${name})` });
+    await expect(adds).toHaveCount(3);
+    for (const button of await adds.all()) await expect(button).toBeEnabled();
+    const chooser = page.waitForEvent("filechooser");
+    await adds.first().click();
+    await (await chooser).setFiles(join(__dirname, "../public/media/plants/agave-640.webp"));
+    await expect(card.getByRole("button", { name: "Photo 1 of 1 (Main)" })).toBeVisible({ timeout: 30_000 });
+    await expect(adds).toHaveCount(2);
+    await expect(card.locator(".admin-photos__error")).toHaveCount(0);
+    const after = await (await request.get(`/api/v1/products/${slug}`)).json();
+    expect(after.id).toBe(before.id);
+    expect(after.media).toHaveLength(2);
+    expect(after.image.url).toContain("/storage/v1/object/public/");
+    await page.goto(`/plants/${slug}`);
     await expect(page.locator(".product-detail__media img").first()).toHaveAttribute("src", /\/storage\/v1\/object\/public\//);
   });
 

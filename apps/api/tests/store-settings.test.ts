@@ -44,11 +44,16 @@ describe("storefront ordering settings", () => {
       supportEmail: "support@example.qa",
     }));
 
+    const audit = await prisma.adminAuditLog.findFirstOrThrow({ where: { action: "store.settings" } });
+    expect(audit.adminUserId).toBe((await prisma.adminUser.findFirstOrThrow()).id);
+    expect(JSON.parse(audit.detail)).toMatchObject({ orderingEnabled: { from: true, to: false } });
+    expect(audit.detail).not.toContain("support@example.qa");
+    expect(audit.detail).not.toContain("+974");
     const reloaded = await request(createApp()).get("/api/v1/storefront/settings");
     expect(reloaded.body).toEqual(expect.objectContaining({ orderingEnabled: false }));
   });
 
-  it("takes orders of any size without a delivery charge, even from older pages that still send one", async () => {
+  it("requires owner confirmation of the delivery charge even when older pages send a fee", async () => {
     const product = await seededProduct("house-plant");
     await prisma.storeSettings.update({ where: { id: "storefront" }, data: { deliveryFeeQar: 20 } });
 
@@ -57,8 +62,8 @@ describe("storefront ordering settings", () => {
       .send(validOrder({ deliveryFeeQar: 15, items: [{ productId: product.id, quantity: 1 }] }));
 
     expect(response.status).toBe(201);
-    expect(response.body).toEqual(expect.objectContaining({ subtotalQar: product.priceQar, deliveryFeeQar: 0 }));
-    expect(await prisma.order.findUnique({ where: { id: response.body.id } })).toMatchObject({ deliveryFeeQar: 0 });
+    expect(response.body).toEqual(expect.objectContaining({ subtotalQar: product.priceQar, deliveryFeeQar: 0, deliveryChargePending: true }));
+    expect(await prisma.order.findUnique({ where: { id: response.body.id } })).toMatchObject({ deliveryFeeQar: 0, deliveryChargePending: true });
   });
 
   it("no longer accepts a delivery charge in the business settings", async () => {

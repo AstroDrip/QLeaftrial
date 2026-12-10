@@ -16,7 +16,7 @@ const db = prisma as any;
 
 const newProduct = {
   name: "Photo Fern", slug: "photo-fern", sku: "QL-PF-1", description: "A fern used to test product photos.", category: "Indoor Plants",
-  priceQar: 90, costPrice: 30, stock: 4, imageAltText: "Photo fern, first photo", imageDataUrl: DATA_URL, contentHash: hash(1),
+  priceQar: 90, costPrice: 30, imageAltText: "Photo fern, first photo", imageDataUrl: DATA_URL, contentHash: hash(1),
 };
 const photo = (n: number) => ({ imageDataUrl: DATA_URL, imageAltText: `Photo fern, photo ${n}`, contentHash: hash(n) });
 
@@ -30,6 +30,23 @@ describe("admin product photos", () => {
     return { admin, id: response.body.id as string, product: response.body };
   }
   const rows = (productId: string) => db.productMedia.findMany({ where: { productId }, orderBy: { sortOrder: "asc" } });
+
+  it("adds the first photograph to an existing product with no media", async () => {
+    const admin = await loggedInAgent();
+    const { imageDataUrl, imageAltText, contentHash, ...fields } = newProduct;
+    const created = await admin.post("/api/v1/admin/products").send(fields).expect(201);
+    const id = created.body.id as string;
+    expect(created.body).toMatchObject({ id, image: null, photos: [], photosMissing: 3, published: true });
+    expect(await rows(id)).toEqual([]);
+    const count = await prisma.product.count();
+    const added = await admin.post(`/api/v1/admin/products/${id}/photos`).send(photo(1)).expect(201);
+    expect(added.body).toMatchObject({ id, photosMissing: 2, image: { altText: "Photo fern, photo 1" } });
+    expect(added.body.photos).toHaveLength(1);
+    expect(await rows(id)).toMatchObject([{ sortOrder: 0, altText: "Photo fern, photo 1", contentHash: hash(1) }]);
+    expect(await prisma.product.count()).toBe(count);
+    const publicProduct = await request(createApp()).get(`/api/v1/products/${fields.slug}`).expect(200);
+    expect(publicProduct.body.image).toMatchObject({ altText: "Photo fern, photo 1" });
+  });
 
   it("adds up to three photographs, refuses a fourth and the same photograph twice", async () => {
     const { admin, id, product } = await created();
@@ -143,6 +160,39 @@ describe("admin product photos", () => {
       vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
       vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_test_only");
       vi.stubEnv("SUPABASE_PRODUCT_IMAGE_BUCKET", "product-images");
+    });
+
+    it("finalizes both sizes of a first photo on an existing product with no media", async () => {
+      const admin = await loggedInAgent();
+      const { imageDataUrl, imageAltText, contentHash, ...fields } = newProduct;
+      const created = await admin.post("/api/v1/admin/products").send(fields).expect(201);
+      const id = created.body.id as string;
+      expect(created.body).toMatchObject({ id, image: null, photos: [], photosMissing: 3 });
+      expect(await rows(id)).toEqual([]);
+      const count = await prisma.product.count();
+      // The already initialized database client is still SQLite; only storage mode is simulated.
+      vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+      const calls = storage();
+      const added = await admin.post(`/api/v1/admin/products/${id}/photos`).send({
+        stagedImages: [staged("catalog", "550e8400-e29b-41d4-a716-446655440000"), staged("detail", "6ba7b810-9dad-41d1-80b4-00c04fd430c8")],
+        imageAltText: "First photo", contentHash: hash(1),
+      }).expect(201);
+      expect(added.body).toMatchObject({ id, photosMissing: 2, image: { altText: "First photo" } });
+      expect(added.body.photos).toHaveLength(1);
+      const main = added.body.photos[0];
+      expect(main.url).toContain("/products/photo-fern/catalog-");
+      expect(main.detailUrl).toContain("/products/photo-fern/detail-");
+      const media = await rows(id);
+      expect(media).toMatchObject([
+        { purpose: "catalog", sortOrder: 0, photoKey: main.key, contentHash: hash(1) },
+        { purpose: "detail", sortOrder: 1, photoKey: main.key, contentHash: hash(1) },
+      ]);
+      expect(await prisma.product.count()).toBe(count);
+      expect(calls.filter(call => call.method === "POST")).toHaveLength(2);
+      expect(calls.filter(call => call.method === "DELETE").map(call => call.url.replace(BUCKET_URL, "")).sort()).toEqual([
+        "/product-images/products/staging/550e8400-e29b-41d4-a716-446655440000/catalog.png",
+        "/product-images/products/staging/6ba7b810-9dad-41d1-80b4-00c04fd430c8/detail.png",
+      ]);
     });
 
     it("moves both uploaded sizes into place for a new photograph, and deletes the old files only after a replacement is saved", async () => {

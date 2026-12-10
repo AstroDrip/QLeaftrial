@@ -1,3 +1,4 @@
+import { managementAuditRow, type Actor } from "./audit.js";
 import { prisma } from "../../lib/prisma.js";
 import type { PrismaClient as SqlitePrismaClient } from "../../../generated/sqlite/index.js";
 
@@ -30,18 +31,15 @@ export async function updateStoreSettings(
     supportEmail: string | null;
     supportPhone: string | null;
   }>,
+  actor: Actor = { id: null, name: "Admin" },
 ) {
-  return db.storeSettings.upsert({
-    where: { id: SETTINGS_ID },
-    create: { id: SETTINGS_ID, ...updates },
-    update: updates,
-    select: {
-      orderingEnabled: true,
-      commercialRegistration: true,
-      ecommerceLicense: true,
-      businessAddress: true,
-      supportEmail: true,
-      supportPhone: true,
-    },
+  return db.$transaction(async tx => {
+    const before = await tx.storeSettings.findUnique({ where: { id: SETTINGS_ID }, select: settingsSelect });
+    const after = await tx.storeSettings.upsert({ where: { id: SETTINGS_ID }, create: { id: SETTINGS_ID, ...updates }, update: updates, select: settingsSelect });
+    const fields = (Object.keys(updates) as Array<keyof typeof settingsSelect>).filter(key => !before || !Object.is(before[key], after[key]));
+    if (fields.length) await tx.adminAuditLog.create({ data: managementAuditRow(actor, "store.settings", {
+      fields, ...(fields.includes("orderingEnabled") ? { orderingEnabled: { from: before?.orderingEnabled ?? null, to: after.orderingEnabled } } : {}),
+    }) });
+    return after;
   });
 }

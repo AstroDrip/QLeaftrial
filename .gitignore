@@ -31,3 +31,42 @@ apps/web/public/catalogue/
 /recovery-media-inventory.json
 /qleaves-pre-migration-*.json.gz
 apps/api/backups/
+
+# Private production snapshots and local-copy credentials must never enter Git.
+qleaves-live-*.json.gz
+qleaves-local-*/
+local-copy.json
+
+# Environment variants and SQLite sidecars are private as well as the primary database.
+.env.*
+!.env.example
+!.env.*.example
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.dump
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Release archives, audit exports, and generated runtime artifacts remain local.
+/qleaves-pre-c2-*
+/qleaves-post-c2-*
+/storage-before-c2/
+/QLeaves-Private-Backups/
+/AUDIT_*.txt
+/qleaves-*-verification.txt
+/qleaves-*-final-check.txt
+/qleaves-*-audit.txt
+/qleaves-current-local-*.zip
+*.log.*
+*.crt
+*.cer

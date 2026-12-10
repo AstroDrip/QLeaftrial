@@ -1,0 +1,98 @@
+// Batch C read-only production checkpoint. Never loads .env, runs Prisma or writes to Supabase.
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import pg from "pg";
+import { databaseConnection } from "../src/lib/database-connection.js";
+import { backupMigrations, repositoryMigrations, readBackup, assertLocalUpgrade, type Backup } from "./backup.js";
+
+type Phase = "pre" | "post";
+const removal = "9i_remove_reseller_inventory";
+
+export function validateReleaseBoundary(history: unknown[], tables: string[], orderItemColumns: string[], statuses: string[], phase: Phase) {
+  // Reuse the same checksum/prefix validation that already passed the actual backup drill.
+  const backup: Backup = { format: "qleaves-backup-1", createdAt: "", source: "", tables: {
+    _prisma_migrations: { rows: history.length, fingerprint: "", data: history },
+  } };
+  const applied = backupMigrations(backup);
+  const pending = repositoryMigrations().slice(applied.length);
+  const expected = phase === "pre" ? [removal] : [];
+  if (JSON.stringify(pending) !== JSON.stringify(expected)) throw new Error("Unexpected pending migration set for the requested phase");
+  for (const name of ["AdminAuditLog", "AdminUser", "BlogArticle", "BlogImage", "Category", "NotificationOutbox", "Order", "OrderDeliveryLocation", "OrderItem", "Product", "ProductCategory", "ProductMedia", "ProductSpace", "RateLimitBucket", "Review", "Session", "StoreSettings", "_prisma_migrations"]) {
+    if (!tables.includes(name)) throw new Error(`Unexpected missing application table: ${name}`);
+  }
+  for (const name of ["Inventory", "InventoryMovement"]) {
+    if (tables.includes(name) !== (phase === "pre")) throw new Error(`Unexpected table state: ${name}`);
+  }
+  for (const name of ["reservedQuantity", "fulfilledQuantity"]) {
+    if (orderItemColumns.includes(name) !== (phase === "pre")) throw new Error(`Unexpected OrderItem column state: ${name}`);
+  }
+  const expectedStatuses = phase === "pre" ? ["PENDING", "CONFIRMED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] : ["PENDING", "CONFIRMED", "DELIVERED", "CANCELLED"];
+  if (JSON.stringify(statuses) !== JSON.stringify(expectedStatuses)) throw new Error("Unexpected OrderStatus enum values");
+  return { applied: applied.length, pending };
+}
+
+export async function inspectRelease(db: pg.Client, phase: Phase) {
+  await db.query("begin transaction isolation level repeatable read read only");
+  try {
+    const history = (await db.query('select migration_name, checksum, finished_at, rolled_back_at from public."_prisma_migrations"')).rows;
+    const tables = (await db.query("select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by table_name")).rows.map(r => String(r.table_name));
+    const columns = (await db.query("select table_name, column_name, data_type, udt_name, is_nullable from information_schema.columns where table_schema='public' order by table_name, ordinal_position")).rows;
+    const statuses = (await db.query("select e.enumlabel from pg_enum e join pg_type t on t.oid=e.enumtypid join pg_namespace n on n.oid=t.typnamespace where n.nspname='public' and t.typname='OrderStatus' order by e.enumsortorder")).rows.map(r => String(r.enumlabel));
+    const boundary = validateReleaseBoundary(history, tables, columns.filter(r => r.table_name === "OrderItem").map(r => String(r.column_name)), statuses, phase);
+    const counts: Record<string, number> = {};
+    for (const table of ["Product", "ProductMedia", "Category", "ProductCategory", "Order", "OrderItem", "Inventory", "InventoryMovement"]) {
+      if (tables.includes(table)) counts[table] = Number((await db.query(`select count(*)::int as count from public."${table}"`)).rows[0].count);
+    }
+    const orderStatuses = (await db.query('select status::text as status, count(*)::int as count from public."Order" group by status order by status')).rows;
+    const security = (await db.query("select c.relname as table_name, c.relrowsecurity as rls, c.relforcerowsecurity as forced from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in ('r','p') order by c.relname")).rows;
+    const policies = (await db.query("select schemaname, tablename, count(*)::int as count from pg_policies where schemaname in ('public','storage') group by schemaname, tablename order by schemaname, tablename")).rows;
+    const unvalidated = (await db.query("select count(*)::int as count from pg_constraint c join pg_namespace n on n.oid=c.connamespace where n.nspname='public' and not c.convalidated")).rows[0].count;
+    await db.query("commit");
+    return { phase, ...boundary, tables, counts, orderStatuses, security, policies, unvalidatedConstraints: unvalidated };
+  } catch (error) {
+    await db.query("rollback").catch(() => undefined);
+    throw error;
+  }
+}
+
+// Explicit target only: no fallback to DATABASE_URL, no credentials on command line, no transaction pooler.
+export function releaseConnection(raw: string): string {
+  let url: URL;
+  try { url = new URL(raw); } catch { throw new Error("Expected a valid Supabase session/direct connection URL"); }
+  if (!["postgresql:", "postgres:"].includes(url.protocol) || !url.username || !url.password || url.pathname !== "/postgres" || (url.port && url.port !== "5432") || url.hash || !/^(?:[a-z0-9-]+\.pooler\.supabase\.com|db\.[a-z0-9]+\.supabase\.co)$/.test(url.hostname)) throw new Error("Use a Supabase direct/session connection on port 5432");
+  // Do not permit URL parameters to override the explicit TLS configuration.
+  if ([...url.searchParams].some(([key, value]) => key !== "sslmode" || value !== "verify-full")) throw new Error("Use the base connection URL, without pooler or SSL override parameters");
+  url.search = "";
+  return url.toString();
+}
+
+async function main() {
+  const [mode, first, second] = process.argv.slice(2);
+  if (mode === "compare" && first && second) {
+    const before = readBackup(first), after = readBackup(second);
+    if (before.source !== after.source) throw new Error("Backup source hosts differ");
+    if (repositoryMigrations().slice(backupMigrations(before).length).join() !== removal) throw new Error("Expected the pre-removal backup");
+    assertLocalUpgrade(before, after);
+    console.log("RESULT: SUCCESS - retained rows match; only approved inventory/status/migration changes found.");
+    return;
+  }
+  if (mode !== "pre" && mode !== "post") throw new Error("Use inspect-release.ts pre|post or compare <before.json.gz> <after.json.gz>");
+  const raw = process.env.RELEASE_DATABASE_URL;
+  if (!raw) throw new Error("Set RELEASE_DATABASE_URL using the concealed session/direct connection prompt");
+  const db = new pg.Client({ ...databaseConnection(releaseConnection(raw)), connectionTimeoutMillis: 15_000, statement_timeout: 30_000 });
+  try {
+    await db.connect();
+    console.log(JSON.stringify(await inspectRelease(db, mode), null, 2));
+    console.log("RESULT: SUCCESS - migration boundary verified; full schema/policy/Storage inspection remains separate.");
+  } finally { await db.end(); }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  main().catch(error => {
+    // Never print arbitrary connection errors or a private file's contents.
+    const message = error instanceof Error ? error.message : "Unknown error";
+    const safe = /^(?:Unexpected |Expected |Use |Set |Backup |Migration checksum differs:|(?:Inventory|InventoryMovement|Product|ProductMedia|Order|OrderItem|Category|ProductCategory|_prisma_migrations):)/.test(message);
+    console.error(`RESULT: FAILED - ${safe ? message : "Connection, file or verification failure; inspect locally without exposing credentials"}`);
+    process.exitCode = 1;
+  });
+}

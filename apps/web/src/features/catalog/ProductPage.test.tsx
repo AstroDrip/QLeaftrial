@@ -35,8 +35,6 @@ describe("ProductPage cart action", () => {
       category: "Indoor",
       light: "Bright indirect",
       priceQar: 180,
-      stock: 12,
-      inStock: true,
       image: { url: "/house.jpg", altText: "House plant" },
       media: [{ url: "/house.jpg", altText: "House plant" }],
     });
@@ -102,7 +100,7 @@ describe("ProductPage cart action", () => {
     expect(image).toHaveAttribute("src", "/images/hero/leaf-1.svg");
   });
 
-  it("renders the local fallback when product media is absent", async () => {
+  it("renders the bilingual placeholder rather than an unrelated image when product media is absent", async () => {
     vi.mocked(productApi.detail).mockResolvedValue({
       id: "plant-1",
       slug: "house-plant",
@@ -111,17 +109,16 @@ describe("ProductPage cart action", () => {
       category: "Indoor",
       light: "Bright indirect",
       priceQar: 180,
-      stock: 12,
-      inStock: true,
       image: null,
       media: [],
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/plants/house-plant"]}><Routes><Route path="/plants/:slug" element={<ProductPage />} /></Routes></MemoryRouter></QueryClientProvider>);
 
-    expect(await screen.findByRole("img", { name: "House Plant" })).toHaveAttribute(
-      "src",
-      "/images/hero/leaf-1.svg",
-    );
+    const placeholder = await screen.findByRole("img", { name: /photo coming soon/i });
+    expect(placeholder).toHaveTextContent("Photo coming soon");
+    expect(placeholder).toHaveTextContent("الصورة قريبًا");
+    expect(placeholder).not.toHaveAttribute("src");
+    expect(screen.queryByRole("img", { name: "House Plant" })).not.toBeInTheDocument();
   });
 });

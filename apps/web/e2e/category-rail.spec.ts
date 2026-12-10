@@ -1,10 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Shop by Category: only whole cards are ever shown at rest. Two side by side on phones and tablets, four on wider
-// screens, in English and Arabic (where the rail runs right to left). Runs against the storefront alone: the
-// homepage's built-in data fills the rail without the API.
+// Shop by Category: two whole cards on phones and tablets, all three owner-defined roots on wider screens,
+// in English and Arabic (where the rail runs right to left). The full row should not loop when it fits.
 const WIDTHS = [320, 360, 390, 430, 720, 768, 1024, 1280, 1440];
-const expected = (width: number) => (width < 1024 ? 2 : 4);
+const expected = (width: number) => (width < 1024 ? 2 : 3);
 
 async function openHome(page: Page, language: "en" | "ar") {
   await page.addInitScript((value) => window.localStorage.setItem("qleaves-language", value), language);
@@ -57,12 +56,25 @@ for (const language of ["en", "ar"] as const) {
     });
 
     test("settles on a card edge after a scroll that stops between cards", async ({ page }) => {
-      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.setViewportSize({ width: 768, height: 900 });
       await openHome(page, language);
+      await expect.poll(() => visibleCards(page)).toMatchObject({ whole: 2, partial: [] });
       const box = (await page.locator(".rail__scroller").boundingBox())!;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.wheel(language === "ar" ? -73 : 73, 0);
-      await expect.poll(() => visibleCards(page), { timeout: 3_000 }).toMatchObject({ whole: 4, partial: [] });
+      await expect.poll(() => visibleCards(page), { timeout: 3_000 }).toMatchObject({ whole: 2, partial: [] });
+    });
+
+    test("wide rail shows only the three root categories, without cloning or scrolling", async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await openHome(page, language);
+      await expect(page.locator(".home-categories li")).toHaveCount(3);
+      const links = page.locator(".home-categories li a");
+      await expect(links.nth(0)).toHaveAttribute("href", "/shop?category=indoor");
+      await expect(links.nth(1)).toHaveAttribute("href", "/shop?category=outdoor");
+      await expect(links.nth(2)).toHaveAttribute("href", "/shop?category=garden-materials");
+      await expect.poll(() => visibleCards(page)).toMatchObject({ whole: 3, partial: [], position: 0, gliding: false });
+      expect(await page.locator(".rail__scroller").evaluate(frame => frame.scrollWidth - frame.clientWidth)).toBeLessThanOrEqual(2);
     });
   });
 }

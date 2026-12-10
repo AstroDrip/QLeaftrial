@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/lib/prisma";
-import { IMPORTED_STOCK, applyCatalogUpdates, importCatalog, readCatalog, readCatalogUpdates } from "../prisma/import-catalog";
+import { applyCatalogUpdates, importCatalog, readCatalog, readCatalogUpdates } from "../prisma/import-catalog";
 import { resetDatabase, seededProduct, validOrder } from "./helpers";
 import { createApp } from "../src/app";
 import request from "supertest";

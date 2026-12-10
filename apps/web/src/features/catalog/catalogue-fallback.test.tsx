@@ -18,7 +18,7 @@ vi.mock("../reviews/review-api", () => ({ reviewApi: { list: vi.fn().mockResolve
 const product = (overrides: Partial<CatalogueProduct>): CatalogueProduct => ({
   id: "p", slug: "p", name: "P", nameAr: null, description: "", descriptionAr: null,
   category: "indoor-premium", categoryParent: "indoor", categorySortOrder: 10000, categoryAr: "نباتات داخلية", light: null, lightAr: null,
-  priceQar: 100, stock: 3, inStock: true, createdAt: "2026-11-01T00:00:00.000Z", image: null, media: [], ...overrides,
+  priceQar: 100, createdAt: "2026-11-01T00:00:00.000Z", image: null, media: [], ...overrides,
 });
 
 const snapshot: CatalogueSnapshot = {
@@ -28,7 +28,7 @@ const snapshot: CatalogueSnapshot = {
   products: [
     product({ id: "a", slug: "monstera", name: "Monstera", nameAr: "مونستيرا", priceQar: 150, createdAt: "2026-11-03T00:00:00.000Z" }),
     product({ id: "b", slug: "pothos", name: "Pothos", priceQar: 60, createdAt: "2026-11-05T00:00:00.000Z" }),
-    product({ id: "c", slug: "bougainvillea", name: "Bougainvillea", category: "outdoor-flowering-plants", categoryParent: "outdoor", categoryAr: "نباتات خارجية", priceQar: 90, inStock: false, stock: 0 }),
+    product({ id: "c", slug: "bougainvillea", name: "Bougainvillea", category: "outdoor-flowering-plants", categoryParent: "outdoor", categoryAr: "نباتات خارجية", priceQar: 90 }),
   ],
 };
 
@@ -71,7 +71,8 @@ describe("the saved catalogue", () => {
     const newest = catalogueListResponse(snapshot.products, { page: 1, sort: "newest", lang: "en" });
     expect(newest.items.map((item) => item.slug)).toEqual(["pothos", "monstera", "bougainvillea"]);
     expect(catalogueListResponse(snapshot.products, { q: "مونستيرا", lang: "ar" }).items.map((item) => item.name)).toEqual(["مونستيرا"]);
-    expect(catalogueListResponse(snapshot.products, { category: "indoor", inStock: "1", maxPrice: 100 }).totalItems).toBe(1);
+    expect(catalogueListResponse(snapshot.products, { category: "indoor", maxPrice: 100 }).items.map((item) => item.slug)).toEqual(["pothos"]);
+    expect(catalogueListResponse(snapshot.products, { maxPrice: 100, sort: "price-asc" }).items.map((item) => item.slug)).toEqual(["pothos", "bougainvillea"]);
   });
 
   it("keeps the shop browsable when the live list fails, and says the prices are confirmed at checkout", async () => {

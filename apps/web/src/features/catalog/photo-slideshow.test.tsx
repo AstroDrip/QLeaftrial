@@ -80,7 +80,7 @@ describe("product photo slideshows", () => {
 
   describe("product cards", () => {
     const product = (media: ProductMedia[]): ProductSummary => ({
-      id: "p1", slug: "plant", name: "Plant", category: "Indoor Plants", light: null, priceQar: 120, stock: 4, inStock: true,
+      id: "p1", slug: "plant", name: "Plant", category: "Indoor Plants", light: null, priceQar: 120,
       image: media[0] ?? null, media,
     } as ProductSummary);
     function renderCard(media: ProductMedia[]) {

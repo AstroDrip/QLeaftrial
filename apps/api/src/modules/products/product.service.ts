@@ -1,9 +1,10 @@
 import { PLACEMENT_FILTERS, SIZE_FILTERS, inSize, placementValues, sizeRange } from "../../lib/product-size.js";
+import { lightOptions, matchesLight } from "../../lib/light-filter.js";
 import { prisma } from "../../lib/prisma.js";
 import { productExcerpt } from "../../lib/product-excerpt.js";
 import type { ProductDetail, ProductQuery, ProductSummary } from "./product.schemas.js";
 import { searchPublishedProducts } from "./product-search-index.js";
-import { canonicalCategory, categoryName, compareCategories, SHOP_CATEGORIES } from "../../lib/shop-categories.js";
+import { canonicalCategory, categoryName, compareCategories, SHOP_CATEGORIES, ownerCategoryOrder } from "../../lib/shop-categories.js";
 
 import { categorySelection, publicCategoryFields, compareCategorizedProducts, categoryDescendantSlugs, type CategoryRelation } from "../../lib/category-hierarchy.js";
 const PAGE_SIZE = 24;
@@ -97,7 +98,7 @@ type PublicProductWhere = {
   spaces?: { some: { space: string } };
   published: boolean;
   category?: string;
-  light?: string;
+  light?: { in: string[] };
   placement?: { in: string[] };
   heightCm?: { gte?: number; lt?: number };
   priceQar?: { gte?: number; lte?: number };
@@ -212,7 +213,6 @@ export async function listProducts(query: ProductQuery): Promise<{
     // Older names and the display name ("Tabletop Plants") lead to the stored category.
     ...(query.space ? { spaces: { some: { space: query.space } } } : {}),
     ...(query.category ? { categories: { some: { category: { slug: { in: categoryDescendantSlugs(canonicalCategory(query.category)) } } } } } : {}),
-    ...(query.light ? { light: query.light } : {}),
     ...(query.placement ? { placement: { in: placementValues(query.placement) } } : {}),
     ...(query.size ? { heightCm: sizeRange(query.size) } : {}),
     ...(query.minPrice !== undefined || query.maxPrice !== undefined
@@ -220,6 +220,12 @@ export async function listProducts(query: ProductQuery): Promise<{
       : {}),
     ...(query.featured ? { featured: true } : {}),
   };
+
+  if (query.light) {
+    const light = query.light;
+    const values = await prisma.product.findMany({ where: { published: true }, select: { light: true } });
+    where.light = { in: [...new Set(values.flatMap(row => row.light && matchesLight(row.light, light) ? [row.light] : []))] };
+  }
 
   // Search: names, aliases, botanical names, categories and descriptions in both languages, ranked by how well
   // they match (see lib/product-search.ts). The other filters still apply on top.
@@ -295,6 +301,7 @@ export async function listProductFilters(language: ProductQuery["lang"] = "en"):
   categoryLabels: Record<string, string>;
   lightLabels: Record<string, string>;
   categoryCounts: Record<string, number>;
+  categoryOrder: string[];
   placements: string[];
   sizes: string[];
 }> {
@@ -303,7 +310,6 @@ export async function listProductFilters(language: ProductQuery["lang"] = "en"):
     select: { categories: categorySelection, light: true, lightAr: true, placement: true, heightCm: true },
   });
   const products = records.map(row => ({ ...row, ...publicCategoryFields(row.categories) }));
-  const label = (value: string, arabic: string | null) => language === "ar" && arabic?.trim() ? arabic : value;
   const categoryCounts: Record<string, number> = {};
   for (const product of products) for (const key of [product.category, product.categoryParent].filter(Boolean) as string[]) categoryCounts[key] = (categoryCounts[key] ?? 0) + 1;
 
@@ -311,11 +317,11 @@ export async function listProductFilters(language: ProductQuery["lang"] = "en"):
     // In the shop's own order (lib/shop-categories.ts), named as customers see them.
     categories: SHOP_CATEGORIES.map(category => language === "ar" ? category.ar : category.en),
     totalProducts: products.length,
-    lights: [...new Set(products.flatMap((product) => product.light ? [label(product.light, product.lightAr)] : []))].sort(),
+    ...lightOptions(products),
     // Arabic names, keyed by stored category (the storefront maps English names itself).
     categoryLabels: Object.fromEntries(SHOP_CATEGORIES.map(category => [category.key, category.ar])),
-    lightLabels: Object.fromEntries(products.flatMap((product) => product.light && product.lightAr ? [[product.light, product.lightAr]] : [])),
     categoryCounts,
+    categoryOrder: ownerCategoryOrder(await prisma.category.findMany({ select: { slug: true, sortOrder: true } })),
     // Only choices that would find something: "indoor" and "outdoor" (a plant for both counts for each).
     placements: PLACEMENT_FILTERS.filter((value) => products.some((product) => product.placement && placementValues(value).includes(product.placement))),
     sizes: SIZE_FILTERS.filter((value) => products.some((product) => product.heightCm != null && inSize(product.heightCm, value))),

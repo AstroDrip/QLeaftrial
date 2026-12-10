@@ -44,7 +44,7 @@ describe("Google Sheet card on the dashboard", () => {
     vi.mocked(adminApi.syncSheets).mockResolvedValue({ synced: 0 });
     renderDashboard();
     fireEvent.click(await screen.findByRole("button", { name: "Sync all orders now" }));
-    expect(await screen.findByText('No completed, paid orders yet. An order is added to the "Orders" tab once it is marked Completed and Paid.')).toBeInTheDocument();
+    expect(await screen.findByText('No delivered, paid orders yet. An order is added to the "Orders" tab once it is marked Delivered and Paid.')).toBeInTheDocument();
   });
 
   it("tells the admin when the sync fails", async () => {

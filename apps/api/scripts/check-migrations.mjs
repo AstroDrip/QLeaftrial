@@ -1,53 +1,42 @@
-// Release check, run by the Vercel build: every PostgreSQL migration in this repository must already be applied to
-// the production database. Code that needs a column the database does not have yet is not deployed.
-//
-// It only reads the migration history table (_prisma_migrations), through the normal connection string, and never
-// prints the connection string. Outcomes:
-//   all applied                  -> exit 0
-//   one or more not applied      -> exit 1, listing them (apply them first, then redeploy)
-//   migration history unavailable -> exit 1, keeping the currently deployed version active.
-// Outside a PostgreSQL build (local development, tests) it does nothing.
-import { readdirSync } from "node:fs";
+// Read-only release gate. Never applies SQL or prints connection credentials.
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { databaseConnection } from "../src/lib/database-connection.ts";
+import { expectedMigrations, migrationProblems, accessProblems } from "./release-checks.mjs";
 
 if (process.env.QLEAVES_DATABASE_PROVIDER !== "postgresql") {
   console.log("Migration check skipped (not a PostgreSQL build).");
   process.exit(0);
 }
-
 const url = process.env.DIRECT_URL?.trim() || process.env.DATABASE_URL?.trim();
-if (!url) {
-  console.error("Migration check: DATABASE_URL is not set.");
-  process.exit(1);
-}
-
-const directory = fileURLToPath(new URL("../prisma/postgresql/migrations/", import.meta.url));
-const expected = readdirSync(directory, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name)
-  .sort();
-
-const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 10_000, statement_timeout: 10_000, ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: false } });
-let applied;
+if (!url) { console.error("Migration check: DATABASE_URL is not set."); process.exit(1); }
+let client;
 try {
+  const directory = fileURLToPath(new URL("../prisma/postgresql/migrations/", import.meta.url));
+  const expected = expectedMigrations(directory);
+  const target = new URL(url);
+  const supabase = /(?:\.pooler\.supabase\.com|^db\.[a-z0-9]+\.supabase\.co)$/.test(target.hostname);
+  client = new pg.Client({ ...databaseConnection(url), connectionTimeoutMillis: 15_000, statement_timeout: 30_000 });
   await client.connect();
-  const result = await client.query(`select migration_name from "_prisma_migrations" where finished_at is not null and rolled_back_at is null`);
-  applied = new Set(result.rows.map((row) => row.migration_name));
+  await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  const history = (await client.query('SELECT migration_name, checksum, finished_at, rolled_back_at FROM public."_prisma_migrations"')).rows;
+  const problems = migrationProblems(expected, history);
+  if (supabase && !problems.length) {
+    const tables = (await client.query("SELECT relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p')")).rows.map(row => row.relname);
+    const rows = (await client.query(`SELECT c.relname AS table_name, r.rolname AS role_name, c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+      has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AS table_access,
+      has_any_column_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,REFERENCES') AS column_access
+      FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN pg_roles r
+      WHERE n.nspname='public' AND c.relkind IN ('r','p') AND r.rolname IN ('anon','authenticated')`)).rows;
+    problems.push(...accessProblems(tables, rows));
+  }
+  await client.query("COMMIT");
+  if (problems.length) {
+    console.error("Migration/security check FAILED:\n" + problems.map(problem => `  - ${problem}`).join("\n"));
+    console.error("Review PROJECT_RECORD.md; apply only reviewed pending migrations and verify access before building.");
+    process.exitCode = 1;
+  } else console.log(`Migration check: all ${expected.size} migrations are applied; checksums verified${supabase ? "; application grants/RLS verified" : ""}.`);
 } catch (error) {
-  console.error(`Migration check could not verify the database (${error?.code ?? error?.name ?? "error"}). The build cannot proceed.`);
+  console.error(`Migration check could not verify the database (${error?.code ?? error?.name ?? "error"}). Check target and trusted CA; the build cannot proceed.`);
   process.exitCode = 1;
-} finally {
-  await client.end().catch(() => undefined);
-}
-
-if (!applied) process.exit(1);
-
-const missing = expected.filter((name) => !applied.has(name));
-if (missing.length) {
-  console.error(`Migration check FAILED: ${missing.length} migration(s) not applied to the production database:`);
-  for (const name of missing) console.error(`  - ${name}`);
-  console.error("Apply them (npm run supabase:deploy) before deploying this code.");
-  process.exit(1);
-}
-console.log(`Migration check: all ${expected.length} migrations are applied.`);
+} finally { if (client) await client.end().catch(() => undefined); }

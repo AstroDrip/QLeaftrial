@@ -45,7 +45,7 @@ try {
   } else {
     const preflight = await inspectProductEnrichment(prisma as any, rows);
     if (preflight.issues.length > 0) {
-      console.error(JSON.stringify({ mode: "apply-aborted", ...preflight }, null, 2));
+      console.error(JSON.stringify({ ...preflight, mode: "apply-aborted" }, null, 2));
       process.exitCode = 1;
     } else {
       const currentProducts = (await (prisma as any).product.findMany({

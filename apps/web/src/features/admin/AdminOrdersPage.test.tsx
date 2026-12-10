@@ -27,25 +27,28 @@ describe("AdminOrdersPage", () => {
     installPagedFakes(adminApi);
     vi.mocked(adminApi.orders).mockResolvedValue([
       order("QL-1", "CONFIRMED"),
-      order("QL-2", "PREPARING"),
-      order("QL-3", "OUT_FOR_DELIVERY"),
+      order("QL-2", "CONFIRMED"),
+      order("QL-3", "CONFIRMED"),
       order("QL-4", "PENDING"),
     ]);
   });
   afterEach(cleanup);
 
-  it("keeps preparing and out-for-delivery orders under the Accepted tab", async () => {
+  it("groups confirmed orders under Confirmed with only the current order status choices", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
 
-    const acceptedTab = await screen.findByRole("tab", { name: "Accepted (3)" });
+    const acceptedTab = await screen.findByRole("tab", { name: "Confirmed (3)" });
     expect(screen.getByRole("tab", { name: "Pending (1)" })).toBeInTheDocument();
     await userEvent.click(acceptedTab);
 
-    expect(screen.getByTestId("order-QL-1")).toBeInTheDocument();
-    expect(within(screen.getByTestId("order-QL-2")).getByText("Preparing")).toBeInTheDocument();
-    expect(within(screen.getByTestId("order-QL-3")).getByText("Out for delivery")).toBeInTheDocument();
-    expect(within(screen.getByTestId("order-QL-3")).getByRole("button", { name: "Complete" })).toBeInTheDocument();
+    for (const id of ["QL-1", "QL-2", "QL-3"]) {
+      const card = within(await screen.findByTestId(`order-${id}`));
+      const status = card.getByRole("combobox", { name: "Order status" });
+      expect(status).toHaveValue("CONFIRMED");
+      expect(within(status).getAllByRole("option").map(option => (option as HTMLOptionElement).value)).toEqual(["CONFIRMED", "DELIVERED", "CANCELLED"]);
+      expect(card.queryByRole("button", { name: /^(start preparing|out for delivery|complete)$/i })).not.toBeInTheDocument();
+    }
     expect(screen.queryByTestId("order-QL-4")).not.toBeInTheDocument();
   });
 
@@ -64,9 +67,9 @@ describe("AdminOrdersPage", () => {
     expect(screen.getByText("1–1 of 1")).toBeInTheDocument();
 
     await userEvent.clear(screen.getByRole("searchbox"));
-    await userEvent.click(screen.getByRole("tab", { name: /Completed/ }));
+    await userEvent.click(screen.getByRole("tab", { name: /Delivered/ }));
     expect(await screen.findByTestId("order-QL-9")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Clear Completed" }));
+    await userEvent.click(screen.getByRole("button", { name: "Clear Delivered" }));
     await waitFor(() => expect(adminApi.clearOrderTab).toHaveBeenCalledWith("DELIVERED", 1));
   });
 
@@ -75,7 +78,7 @@ describe("AdminOrdersPage", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
 
-    await userEvent.click(await screen.findByRole("tab", { name: /Accepted/ }));
+    await userEvent.click(await screen.findByRole("tab", { name: /Confirmed/ }));
     expect(within(screen.getByTestId("order-QL-1")).getByRole("link", { name: "Invoice" })).toHaveAttribute("href", "/admin/invoices/QL-1");
     await userEvent.click(screen.getByRole("tab", { name: /Declined/ }));
     expect(within(screen.getByTestId("order-QL-9")).queryByRole("link", { name: "Invoice" })).not.toBeInTheDocument();
@@ -86,9 +89,10 @@ describe("AdminOrdersPage", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
 
-    await userEvent.click(await screen.findByRole("tab", { name: /Accepted/ }));
+    await userEvent.click(await screen.findByRole("tab", { name: /Confirmed/ }));
     const card = within(screen.getByTestId("order-QL-1"));
-    expect(card.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(card.getAllByRole("combobox")).toHaveLength(1);
+    expect(card.getByRole("combobox", { name: "Order status" })).toHaveValue("CONFIRMED");
     const toggle = card.getByRole("button", { name: "Payment status for QL-1: Not paid" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(toggle);
@@ -101,7 +105,7 @@ describe("AdminOrdersPage", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
 
-    await userEvent.click(await screen.findByRole("tab", { name: /Accepted/ }));
+    await userEvent.click(await screen.findByRole("tab", { name: /Confirmed/ }));
     const link = within(screen.getByTestId("order-QL-1")).getByRole("link", { name: "Notify on WhatsApp" });
     const href = link.getAttribute("href")!;
     expect(href.startsWith("https://wa.me/97455551234?text=")).toBe(true);
@@ -113,7 +117,7 @@ describe("AdminOrdersPage", () => {
 
   it("tells a customer with a pending order what is being changed before it is accepted", async () => {
     vi.mocked(adminApi.orders).mockResolvedValue([order("QL-4", "PENDING")]);
-    vi.mocked(adminApi.products).mockResolvedValue([{ id: "plant-1", name: "Monstera", priceQar: 100, stock: 5, published: true }] as never);
+    vi.mocked(adminApi.products).mockResolvedValue([{ id: "plant-1", name: "Monstera", priceQar: 100, published: true }] as never);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
 

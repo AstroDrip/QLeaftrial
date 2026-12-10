@@ -2,6 +2,11 @@ import { TEST_DATABASE_URL } from "./test-database-path";
 
 process.env.QLEAVES_DATABASE_PROVIDER = "sqlite";
 process.env.QLEAVES_SQLITE_URL = TEST_DATABASE_URL;
+// Never inherit production PostgreSQL URLs in the SQLite suite, even if a test
+// temporarily simulates the PostgreSQL provider to exercise storage behaviour.
+// Explicit empty values also prevent Prisma from filling these from an ignored .env.
+process.env.DATABASE_URL = "";
+process.env.DIRECT_URL = "";
 
 // Prisma may load apps/api/.env. Keep integration credentials out of tests unless a test sets a fixture value.
 for (const name of [

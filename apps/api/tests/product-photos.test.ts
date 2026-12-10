@@ -30,7 +30,7 @@ describe("product photographs", () => {
     const media = [...pair("a"), ...pair("b"), ...pair("b"), ...pair("c"), ...pair("d")].map((item, sortOrder) => ({ ...item, altText: "A", width: 640, height: 640, sortOrder }));
     const bootstrap = buildHomeBootstrap({
       version: "2026-11-17T00:00:00.000Z", generatedAt: "2026-11-17T00:00:00.000Z",
-      products: [{ id: "p", slug: "p", name: "P", nameAr: null, category: "Indoor Plants", categoryAr: null, light: null, lightAr: null, priceQar: 10, stock: 1, inStock: true, featured: true, image, media }],
+      products: [{ id: "p", slug: "p", name: "P", nameAr: null, category: "Indoor Plants", categoryAr: null, light: null, lightAr: null, priceQar: 10, featured: true, image, media }],
     });
     expect(bootstrap.products[0].media.map((item) => item.url)).toEqual(["/media/a-640.webp", "/media/b-640.webp", "/media/c-640.webp"]);
   });

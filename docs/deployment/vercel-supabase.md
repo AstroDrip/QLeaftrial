@@ -43,13 +43,15 @@ Set these server-only runtime variables for Production and for every Preview tha
 ```text
 QLEAVES_DATABASE_PROVIDER=postgresql
 DATABASE_URL=<Supabase transaction-pooler URL>
+DIRECT_URL=<Supabase session/direct URL>
+QLEAVES_DATABASE_CA=<actual official Supabase CA PEM contents>
 RATE_LIMIT_SALT=<unique random value of at least 32 characters>
 SUPABASE_URL=https://PROJECT_REF.supabase.co
 SUPABASE_SECRET_KEY=sb_secret_...
 SUPABASE_PRODUCT_IMAGE_BUCKET=product-images
 ```
 
-`SUPABASE_SERVICE_ROLE_KEY` is a legacy alternative to `SUPABASE_SECRET_KEY`. `DIRECT_URL` is used only by deliberate schema administration and is not required by the running application. Never create a `VITE_*` copy of any server credential, database URL, salt, or seed password. The build verifier rejects such copies and reports variable names only.
+`SUPABASE_SERVICE_ROLE_KEY` is a legacy alternative to `SUPABASE_SECRET_KEY`. `DIRECT_URL` is used by the build migration gate and deliberate schema administration. The running application uses `DATABASE_URL`. Remote pg connections verify TLS; set the official CA PEM contents (not a path) in the server-only environment and never weaken verification. Never create a `VITE_*` copy of any server credential, database URL, salt, or seed password. The build verifier rejects such copies and reports variable names only.
 
 ## Optional: mirror orders into a Google Sheet
 
@@ -75,24 +77,11 @@ The running app talks to PostgreSQL through `pg` and Prisma's `PrismaPg` adapter
 
 ### Schema changes: versioned migrations
 
-Production schema changes are versioned migrations in `apps/api/prisma/postgresql/migrations`, applied with `prisma migrate deploy`. `db push` is no longer used. `0_init` is the schema that production already had (created earlier with `db push`); later folders are additive changes.
-
-One time only, a database created with `db push` is told that `0_init` is already applied. From a trusted shell with `DATABASE_URL`, `DIRECT_URL` and `QLEAVES_DATABASE_PROVIDER=postgresql` set:
-
-```bash
-npm run supabase:check      # read-only: prints what differs from the schema; expect only the idempotency key
-npm run supabase:baseline   # records 0_init as applied (writes only Prisma's _prisma_migrations table)
-npm run supabase:deploy     # applies the pending migrations (1_order_idempotency_key: a nullable column and an index)
-npm run supabase:status     # should report the database schema is up to date
-```
-
-If `supabase:check` reports anything other than the idempotency key, stop and review it before baselining. After the baseline, every later schema change is just `npm run supabase:deploy`. `docs/deployment/operator-checklist.md` has the same steps for PowerShell.
-
-Seeding is separate and never part of a deploy: `npm run supabase:seed` needs a strong temporary `QLEAVES_ADMIN_SEED_PASSWORD` (and `ALLOW_PRODUCTION_SEED=true` when `NODE_ENV=production`); it never overwrites existing products, stock or photos. Remove the seed password immediately afterward and do not configure it as an application runtime variable.
+Production schema changes are versioned in `apps/api/prisma/postgresql/migrations`. The established QLeaves database already has 18 applied migrations; the only expected pending migration is `9i_remove_reseller_inventory`. See [the authoritative release procedure](../../PROJECT_RECORD.md#7-final-vercel-release-runbook-manual-owner-controlled) for backups, strict TLS, schema comparison, migration, data comparison and cutover. `supabase:check` is read-only: exit 2 means structural differences, exit 0 means no differences. Never apply generated diff SQL or run the historical baseline command. Never seed, re-import or reset the existing live database.
 
 ### Public catalogue snapshot
 
-`npm run vercel-build` writes `apps/web/public/catalogue/catalogue.json` from the published products (read-only) before building the storefront. It is the last-resort copy behind the CDN-cached `/api/v1/catalogue`. If the database cannot be reached during the build, the snapshot is skipped and the build carries on. The file is git-ignored; never commit it.
+`npm run vercel-build` writes `apps/web/public/catalogue/catalogue.json` from the published products (read-only) before building the storefront. It is the last-resort copy behind the CDN-cached `/api/v1/catalogue`. The release build fails if fresh catalogue or homepage bootstrap generation fails; only ordinary local builds may fall back. The file is git-ignored; never commit it.
 
 ## Deployment checks
 
@@ -121,4 +110,4 @@ Use a separate Preview database/bucket if Preview can create orders or products.
 
 The Content Security Policy is report-only during this release. Review structured `csp-report` events before promotion to enforcement; do not copy full report payloads into tickets if they contain customer URLs. Hashed Vite assets receive immutable caching, the dynamic sitemap uses a five-minute shared cache with stale revalidation, and API/admin responses remain controlled by Express.
 
-See `production-hardening.md` for the release and rollback checklist and `product-image-storage.md` for bucket and upload verification.
+See [PROJECT_RECORD.md](../../PROJECT_RECORD.md) for the release and rollback checklist and `product-image-storage.md` for bucket and upload verification.

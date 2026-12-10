@@ -44,7 +44,7 @@ export function PublicInvoicePage() {
       {invoice.data ? <InvoiceDocument order={invoice.data} language={language} /> : null}
       {invoice.data?.canSubmitTransferReference && !transfer.isSuccess ? (
         <form className="invoice-toolbar" onSubmit={(event) => { event.preventDefault(); transfer.mutate(); }}>
-          <label>{isArabic ? "مرجع تحويل فوراً" : "Fawran transfer reference"}
+          <label>{isArabic ? "مرجع التحويل البنكي" : "Account Transfer reference"}
             <input value={reference} onChange={(event) => setReference(event.target.value)} required maxLength={120} disabled={transfer.isPending} />
           </label>
           <button type="submit" className="primary-button" disabled={transfer.isPending}>{isArabic ? "إرسال المرجع" : "Submit reference"}</button>

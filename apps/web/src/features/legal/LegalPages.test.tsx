@@ -84,7 +84,7 @@ describe("legal pages", () => {
 
     expect(screen.getByRole("heading", { name: "Terms & Conditions" })).toBeInTheDocument();
     expect(screen.getAllByText(/cash on delivery/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Fawran/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/account transfer/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/payment link/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/7 days/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Decree-Law No. 16 of 2010/)).toBeInTheDocument();

@@ -6,9 +6,9 @@ import { OrderStatusTabs, statusTabColumns, type StatusTab } from "./OrderStatus
 type Status = "PENDING" | "CONFIRMED" | "CANCELLED" | "DELIVERED";
 const tabs: Array<StatusTab<Status>> = [
   { value: "PENDING", label: "Pending", count: 3, tone: "pending" },
-  { value: "CONFIRMED", label: "Accepted", count: 1, tone: "accepted" },
+  { value: "CONFIRMED", label: "Confirmed", count: 1, tone: "accepted" },
   { value: "CANCELLED", label: "Declined", count: 0, tone: "declined" },
-  { value: "DELIVERED", label: "Completed", count: 7, tone: "completed" },
+  { value: "DELIVERED", label: "Delivered", count: 7, tone: "completed" },
 ];
 
 function Harness() {
@@ -29,7 +29,7 @@ describe("OrderStatusTabs", () => {
 
     expect(screen.getByRole("tablist", { name: "Order status" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Pending (3)" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Completed (7)" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tab", { name: "Delivered (7)" })).toHaveAttribute("aria-selected", "false");
     expect(screen.getByRole("tablist").style.getPropertyValue("--status-columns")).toBe("minmax(0, 1fr) 44px 44px 44px");
   });
 
@@ -39,12 +39,12 @@ describe("OrderStatusTabs", () => {
     pending.focus();
 
     fireEvent.keyDown(pending, { key: "ArrowRight" });
-    const accepted = screen.getByRole("tab", { name: "Accepted (1)" });
+    const accepted = screen.getByRole("tab", { name: "Confirmed (1)" });
     expect(accepted).toHaveAttribute("aria-selected", "true");
     expect(accepted).toHaveFocus();
     expect(screen.getByRole("tablist").style.getPropertyValue("--status-columns")).toBe("44px minmax(0, 1fr) 44px 44px");
 
     fireEvent.keyDown(accepted, { key: "End" });
-    expect(screen.getByRole("tab", { name: "Completed (7)" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Delivered (7)" })).toHaveAttribute("aria-selected", "true");
   });
 });

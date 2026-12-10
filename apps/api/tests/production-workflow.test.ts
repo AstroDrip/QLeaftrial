@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import { releaseConnection } from "../scripts/inspect-release";
 
 const runCommand = promisify(execFile);
 const apiDirectory = fileURLToPath(new URL("..", import.meta.url));
@@ -25,7 +26,7 @@ function selectPostgreSqlWithoutUrl() {
   return runCommand(
     process.execPath,
     [
-      "--experimental-strip-types",
+      "--import", "tsx",
       "--input-type=module",
       "--eval",
       "import './src/lib/prisma.ts'",
@@ -43,7 +44,7 @@ function selectProductionWithoutProvider() {
   return runCommand(
     process.execPath,
     [
-      "--experimental-strip-types",
+      "--import", "tsx",
       "--input-type=module",
       "--eval",
       "import './src/lib/prisma.ts'",
@@ -93,6 +94,14 @@ function verifyDeploymentEnvironment(
 
 
 describe("production Prisma workflow", () => {
+  it("restricts the release inspection to an explicit TLS Supabase session connection", () => {
+    const session = "postgresql://postgres.test:fake@aws-0-ap-south-1.pooler.supabase.com:5432/postgres";
+    expect(releaseConnection(session)).toBe(session);
+    expect(releaseConnection(`${session}?sslmode=verify-full`)).toBe(session);
+    for (const invalid of [session.replace("5432", "6543"), `${session}?pgbouncer=true`, `${session}?sslmode=disable`, session.replace("aws-0-ap-south-1.pooler.supabase.com", "127.0.0.1"), session.replace(/\/postgres$/, "/other")]) {
+      expect(() => releaseConnection(invalid)).toThrow();
+    }
+  });
   it("generates and validates the PostgreSQL client without a live database", async () => {
     const generated = await runProductionPrisma("prisma:generate:production");
     const validated = await runProductionPrisma("prisma:validate:production");

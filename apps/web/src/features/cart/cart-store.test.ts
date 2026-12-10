@@ -25,7 +25,6 @@ describe("cart store", () => {
       expect.objectContaining({
         id: "plant-1",
         quantity: 4,
-        stock: 3,
         priceQar: 180,
       }),
     ]);

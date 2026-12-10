@@ -4,7 +4,7 @@ const slug = "recovery-fixture";
 const plant = {
   id: slug, slug, name: "Saved pothos", description: "Saved description", category: "Indoor",
   nameAr: "بوتس", descriptionAr: null, categoryAr: null, light: null, lightAr: null,
-  watering: "Allow the soil to dry", priceQar: 75, stock: 3, inStock: true, image: null, media: [],
+  watering: "Allow the soil to dry", priceQar: 75, image: null, media: [],
 };
 const snapshot = { version: "test", generatedAt: "2026-01-01T00:00:00Z", productCount: 1, products: [plant] };
 

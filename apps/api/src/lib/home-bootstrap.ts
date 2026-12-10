@@ -1,4 +1,4 @@
-import { shelfPools } from "./home-shelves.js";
+import { pickShelves, shelfPools } from "./home-shelves.js";
 import { catalogueSizePhotos } from "./product-photos.js";
 import { productExcerpt } from "./product-excerpt.js";
 
@@ -29,15 +29,18 @@ export type HomeBootstrap = {
   productCount: number;
   /** Published products per category, for the category rail. */
   categoryCounts: Record<string, number>;
+  categoryOrder?: string[];
   categoryLabelsAr: Record<string, string>;
   products: BootstrapProduct[];
 };
 
-export function buildHomeBootstrap(catalogue: { version: string; generatedAt: string; products: BootstrapSourceProduct[] }): HomeBootstrap {
-  const newestFirst = [...catalogue.products].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || a.name.localeCompare(b.name));
-  // Every product any visitor's shelves could show (lib/home-shelves.ts picks from these pools in the browser).
+export function buildHomeBootstrap(catalogue: { version: string; generatedAt: string; categoryOrder?: string[]; products: BootstrapSourceProduct[] }): HomeBootstrap {
+  // Only the actual deterministic shelf selections, including the ordering-disabled variant.
   const chosen = new Map<string, BootstrapSourceProduct>();
-  for (const pool of Object.values(shelfPools(newestFirst))) for (const product of pool) chosen.set(product.id, product);
+  const pools = shelfPools(catalogue.products);
+  for (const offers of [true, false]) {
+    for (const shelf of Object.values(pickShelves(pools, 0, { offers }))) for (const product of shelf) chosen.set(product.id, product);
+  }
 
   const categoryCounts: Record<string, number> = {};
   const categoryLabelsAr: Record<string, string> = {};
@@ -51,6 +54,7 @@ export function buildHomeBootstrap(catalogue: { version: string; generatedAt: st
     generatedAt: catalogue.generatedAt,
     productCount: catalogue.products.length,
     categoryCounts,
+    categoryOrder: catalogue.categoryOrder,
     categoryLabelsAr,
     products: [...chosen.values()].map((product) => ({
       id: product.id, slug: product.slug, name: product.name, nameAr: product.nameAr,

@@ -1,25 +1,18 @@
 import { canonicalCategory } from "./shop-categories.js";
+import { compareCategorizedProducts, type PublicCategoryFields } from "./category-hierarchy.js";
+import { LOWER_LIGHT, matchesLight } from "./light-filter.js";
 
-// The homepage shelves, shared by the bootstrap builder (which ships every product a shelf might show) and the
-// homepage itself (which picks from the same pools). Each visitor gets a seed for the browsing session, renewed
-// daily: it decides which products from a pool are shown and in what order, so returning visitors see variety
-// while one visit stays stable. The shop page is not affected.
-//
-//   Featured   the shop's own selection (newest 16 featured); which 8 and their order vary.
-//   New        the 16 newest plants (never Garden Accessories); 8 of them, shown newest first.
-//   Offers     genuine reductions (newest 12); order varies.
-//   Easy care / lower light   published plants (newest 16 each); 4 shown, order varies.
-// A product appears on one shelf only, in the order above.
+// Shared deterministic owner ordering for both the bootstrap builder and the storefront.
+// Featured remains a separate merchandising choice. A product appears on at most one shelf.
 export const SHELF_SIZE = 8;
 export const DISCOVERY_SIZE = 4;
 export const NOT_NEW_ARRIVALS = new Set(["garden-materials"]);
-export const LOW_LIGHT = "Low to bright indirect";
+export const LOW_LIGHT = LOWER_LIGHT;
 export const SHELF_IDS = ["featured", "new", "offers", "easy", "lowLight"] as const;
 export type ShelfId = (typeof SHELF_IDS)[number];
-const POOL: Record<ShelfId, number> = { featured: 16, new: 16, offers: 12, easy: 16, lowLight: 16 };
 const SHOW: Record<ShelfId, number> = { featured: SHELF_SIZE, new: SHELF_SIZE, offers: SHELF_SIZE, easy: DISCOVERY_SIZE, lowLight: DISCOVERY_SIZE };
 
-export type ShelfProduct = {
+export type ShelfProduct = PublicCategoryFields & {
   id: string; category: string; priceQar: number; compareAtPriceQar?: number | null; featured?: boolean | null;
   careLevel?: string | null; light?: string | null;
 };
@@ -27,19 +20,16 @@ export type ShelfProduct = {
 const isOffer = (product: ShelfProduct) => product.priceQar > 0 && product.compareAtPriceQar != null && product.compareAtPriceQar > product.priceQar;
 const isPlant = (product: ShelfProduct) => !NOT_NEW_ARRIVALS.has(canonicalCategory(product.category));
 
-/** Every candidate for each shelf, newest first (the input must already be newest first). */
-export function shelfPools<T extends ShelfProduct>(newestFirst: T[], newest: T[] = newestFirst): Record<ShelfId, T[]> {
-  const featured = newestFirst.filter((product) => product.featured).slice(0, POOL.featured);
-  const fresh = newest.filter(isPlant).slice(0, POOL.new);
-  // Discovery shelves skip anything Featured or New might show, so they stay full whatever those shelves pick.
-  const taken = new Set([...featured, ...fresh].map((product) => product.id));
-  const discovery = (test: (product: T) => boolean) => newestFirst.filter((product) => !taken.has(product.id) && test(product));
+/** Candidate pools use owner priority and placement order, not creation dates. */
+export function shelfPools<T extends ShelfProduct>(products: T[], selection: T[] = products): Record<ShelfId, T[]> {
+  const ordered = [...products].sort(compareCategorizedProducts);
+  const fresh = [...selection].filter(isPlant).sort(compareCategorizedProducts);
   return {
-    featured,
+    featured: ordered.filter(product => product.featured),
     new: fresh,
-    offers: newestFirst.filter(isOffer).slice(0, POOL.offers),
-    easy: discovery((product) => product.careLevel === "easy").slice(0, POOL.easy),
-    lowLight: discovery((product) => product.light === LOW_LIGHT).slice(0, POOL.lowLight),
+    offers: ordered.filter(isOffer),
+    easy: ordered.filter(product => product.careLevel === "easy"),
+    lowLight: ordered.filter(product => matchesLight(product.light, LOW_LIGHT)),
   };
 }
 
@@ -72,15 +62,14 @@ export function seededShuffle<T>(items: T[], seed: number): T[] {
   return result;
 }
 
-/** The shelves for one visitor: no product twice; New Arrivals stays newest first, the others vary in order too. */
-export function pickShelves<T extends ShelfProduct>(pools: Record<ShelfId, T[]>, seed: number, options: { offers?: boolean } = {}): Record<ShelfId, T[]> {
+/** Owner-ordered shelves. The seed is retained for call compatibility and photo variety elsewhere. */
+export function pickShelves<T extends ShelfProduct>(pools: Record<ShelfId, T[]>, _seed: number, options: { offers?: boolean } = {}): Record<ShelfId, T[]> {
   const shown = new Set<string>();
   const result = {} as Record<ShelfId, T[]>;
   for (const id of SHELF_IDS) {
     if (id === "offers" && options.offers === false) { result[id] = []; continue; }
     const free = pools[id].filter((product) => !shown.has(product.id));
-    let picked = seededShuffle(free, mix(seed, id)).slice(0, SHOW[id]);
-    if (id === "new") picked = free.filter((product) => picked.includes(product));
+    const picked = free.slice(0, SHOW[id]);
     picked.forEach((product) => shown.add(product.id));
     result[id] = picked;
   }

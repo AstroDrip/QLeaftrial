@@ -6,7 +6,7 @@ import { sizeFacts } from "./size-facts";
 function product(overrides: Partial<CatalogueProduct> & Pick<CatalogueProduct, "id" | "slug" | "name">): CatalogueProduct {
   return {
     nameAr: null, description: "A plant.", descriptionAr: null, category: "Outdoor Plants", categoryAr: null, light: null, lightAr: null,
-    priceQar: 99, stock: 10, inStock: true, createdAt: "2026-11-01T00:00:00.000Z", image: null, media: [],
+    priceQar: 99, createdAt: "2026-11-01T00:00:00.000Z", image: null, media: [],
     ...overrides,
   } as CatalogueProduct;
 }

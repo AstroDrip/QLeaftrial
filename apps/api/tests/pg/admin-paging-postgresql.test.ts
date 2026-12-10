@@ -3,18 +3,22 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../src/app";
 import { prisma } from "../../src/lib/prisma";
 import { clearOrderRateLimit } from "../../src/modules/orders/order-rate-limit";
+import { settleBackgroundWork } from "../../src/lib/after-response";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "../helpers";
 
 // The paged admin lists on a real PostgreSQL: case-insensitive search ("mode: insensitive"), grouped counts and sums.
-const db = prisma as any;
+const db = prisma;
 
 describe("paged admin lists on PostgreSQL", () => {
   beforeEach(async () => {
-    await db.notificationOutbox.deleteMany();
+    await settleBackgroundWork();
     await resetDatabase();
     await clearOrderRateLimit();
   });
-  afterAll(() => prisma.$disconnect());
+  afterAll(async () => {
+    await settleBackgroundWork();
+    await prisma.$disconnect();
+  });
 
   it("searches without regard to case, counts tabs and adds up invoices", async () => {
     const product = await seededProduct("snake-plant");
@@ -26,14 +30,19 @@ describe("paged admin lists on PostgreSQL", () => {
       expect(response.status).toBe(201);
       ids.push(response.body.id);
     }
-    await db.order.update({ where: { id: ids[1] }, data: { status: "OUT_FOR_DELIVERY", paymentStatus: "PAID" } });
     const agent = await loggedInAgent();
+    // Use the real status and payment routes so the paid fixture has a confirmed delivery charge and audit record.
+    await agent.patch(`/api/v1/admin/orders/${ids[1]}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
+    await agent.patch(`/api/v1/admin/orders/${ids[1]}/status`).send({ status: "CONFIRMED" }).expect(200);
+    await agent.patch(`/api/v1/admin/orders/${ids[1]}/payment`).send({ paymentStatus: "PAID" }).expect(200);
 
     const orders = await agent.get("/api/v1/admin/orders?page=1&tab=PENDING&q=MARIAM");
     expect(orders.status).toBe(200);
     expect(orders.body.items.map((order: { id: string }) => order.id)).toEqual([ids[0]]);
     expect(orders.body.counts).toEqual({ PENDING: 1, CONFIRMED: 0, CANCELLED: 0, DELIVERED: 0 });
     const all = await agent.get("/api/v1/admin/orders?page=1&tab=CONFIRMED");
+    expect(all.status).toBe(200);
+    expect(all.body.items.map((order: { id: string }) => order.id)).toEqual([ids[1]]);
     expect(all.body.counts).toEqual({ PENDING: 1, CONFIRMED: 1, CANCELLED: 0, DELIVERED: 0 });
 
     const products = await agent.get(`/api/v1/admin/products?page=1&q=${encodeURIComponent(product.name.toUpperCase())}`);

@@ -121,7 +121,7 @@ export function CheckoutPage() {
     }
     if (submitting) return;
     if (fawran && !recipient) {
-      setError(isArabic ? "فوراً غير متاح حالياً." : "Fawran is currently unavailable.");
+      setError(isArabic ? "التحويل البنكي غير متاح حالياً." : "Account Transfer is currently unavailable.");
       return;
     }
     if (!locationConfirmed && !useWrittenAddress) {
@@ -327,7 +327,7 @@ export function CheckoutPage() {
           </div>
           {fawran && !recipient ? (
             <p className="checkout-form__full" role="alert">
-              {isArabic ? "فوراً غير متاح حالياً." : "Fawran is currently unavailable."}
+              {isArabic ? "التحويل البنكي غير متاح حالياً." : "Account Transfer is currently unavailable."}
             </p>
           ) : null}
           {fawran && recipient ? (
@@ -368,7 +368,7 @@ export function CheckoutPage() {
               <strong>{cartSubtotal(items)} QAR</strong>
             </li>
           </ul>
-          <DeliveryLines subtotalQar={cartSubtotal(items)} pending={deliveryChargeToConfirm(cartSubtotal(items))} />
+          <DeliveryLines subtotalQar={cartSubtotal(items)} />
         </div>
 
         {submission.phase === "confirming" || submission.phase === "waiting" ? (

@@ -51,22 +51,23 @@ describe("CheckoutPage", () => {
     localStorage.clear();
   });
 
-  it("below 150 QAR, says the team will confirm the delivery charge and invents no price", async () => {
+  it("below 150 QAR, says delivery is available and invents no price", async () => {
     useCartStore.setState({ items: [plant(20)] });
     renderCheckout();
 
     expect(await screen.findByRole("option", { name: "Al Khor" })).toBeInTheDocument();
-    expect(screen.getByTestId("delivery-charge-notice")).toHaveTextContent("Our team will contact you to confirm the delivery charge.");
+    expect(screen.getByTestId("delivery-line")).toHaveTextContent("Delivery available");
     const summary = screen.getByRole("heading", { name: "Order summary" }).parentElement!;
-    expect(summary).toHaveTextContent("DeliveryTo be confirmed");
-    expect(summary).toHaveTextContent("Total before delivery20 QAR");
-    expect(summary).not.toHaveTextContent(/Free/);
+    expect(summary).toHaveTextContent("Delivery available");
+    expect(summary).toHaveTextContent("Product subtotal20 QAR");
+    expect(summary).not.toHaveTextContent(/Free|to be confirmed|contact you/i);
+    expect(screen.queryByTestId("delivery-charge-notice")).not.toBeInTheDocument();
   });
 
   it("offers configured Fawran but tells small orders to wait before transferring", async () => {
     useCartStore.setState({ items: [plant(100)] });
     renderCheckout(vi.fn(), { fawran: { name: "Fixture merchant", identifier: "fixture-only" } });
-    await userEvent.click(await screen.findByRole("radio", { name: "Fawran" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Account Transfer" }));
     expect(screen.getByText(/wait for the shop to confirm the final amount/i)).toBeVisible();
     expect(screen.queryByText(/fixture-only/)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/transfer reference/i)).toBeInTheDocument();
@@ -75,34 +76,34 @@ describe("CheckoutPage", () => {
   it("clears an unsent Fawran reference when switching back to COD", async () => {
     useCartStore.setState({ items: [plant(100)] });
     renderCheckout(vi.fn(), { fawran: { name: "Fixture merchant", identifier: "fixture-only" } });
-    await userEvent.click(await screen.findByRole("radio", { name: "Fawran" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Account Transfer" }));
     await userEvent.type(screen.getByLabelText(/transfer reference/i), "fixture-reference");
     await userEvent.click(screen.getByRole("radio", { name: /cash on delivery/i }));
     expect(screen.queryByLabelText(/transfer reference/i)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Fawran" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Account Transfer" }));
     expect(screen.getByLabelText(/transfer reference/i)).toHaveValue("");
   });
 
   it("keeps delivery owner-confirmed at both 149 and 150 QAR", async () => {
     useCartStore.setState({ items: [plant(149)] });
     renderCheckout();
-    expect(await screen.findByTestId("delivery-charge-notice")).toBeInTheDocument();
+    expect(await screen.findByTestId("delivery-line")).toBeInTheDocument();
     cleanup();
 
     useCartStore.setState({ items: [plant(75, 2)] });
     renderCheckout();
     await screen.findByRole("option", { name: "Al Khor" });
-    expect(screen.getByTestId("delivery-charge-notice")).toBeInTheDocument();
+    expect(screen.getByTestId("delivery-line")).toBeInTheDocument();
     const summary = screen.getByRole("heading", { name: "Order summary" }).parentElement!;
-    expect(summary).toHaveTextContent("DeliveryTo be confirmed");
-    expect(summary).toHaveTextContent("Total before delivery150 QAR");
+    expect(summary).toHaveTextContent("Delivery available");
+    expect(summary).toHaveTextContent("Product subtotal150 QAR");
   });
 
   it("allows a small order without encouraging a delivery reward", async () => {
     useCartStore.setState({ items: [plant(20)] });
     renderCheckout();
 
-    expect(await screen.findByTestId("delivery-charge-notice")).toBeInTheDocument();
+    expect(await screen.findByTestId("delivery-line")).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Place order" })).toBeEnabled();
   });
@@ -111,11 +112,11 @@ describe("CheckoutPage", () => {
     useCartStore.setState({ items: [plant(75, 2)] });
     renderCheckout();
 
-    expect(await screen.findByTestId("delivery-charge-notice")).toBeInTheDocument();
+    expect(await screen.findByTestId("delivery-line")).toBeInTheDocument();
     expect(screen.queryByText(/unlocked free delivery/i)).not.toBeInTheDocument();
   });
 
-  it("places an order below the free-delivery amount without sending any delivery charge", async () => {
+  it("places a small order without sending any delivery charge", async () => {
     useCartStore.setState({ items: [plant(20)] });
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -123,10 +124,10 @@ describe("CheckoutPage", () => {
     });
     renderCheckout(fetchMock);
 
-    await userEvent.type(screen.getByPlaceholderText("Aisha Rahman"), "Aisha Rahman");
-    await userEvent.type(screen.getByPlaceholderText("+974 5555 1234"), "+974 5555 1234");
-    await userEvent.type(screen.getByPlaceholderText("hello@example.com"), "aisha@example.com");
-    await userEvent.type(screen.getByPlaceholderText("Villa 12, Street 30"), "Villa 12, Street 30");
+    fireEvent.change(screen.getByPlaceholderText("Aisha Rahman"), { target: { value: "Aisha Rahman" } });
+    fireEvent.change(screen.getByPlaceholderText("+974 5555 1234"), { target: { value: "+974 5555 1234" } });
+    fireEvent.change(screen.getByPlaceholderText("hello@example.com"), { target: { value: "aisha@example.com" } });
+    fireEvent.change(screen.getByPlaceholderText("Villa 12, Street 30"), { target: { value: "Villa 12, Street 30" } });
     fireEvent.change(screen.getByRole("combobox", { name: /area or town/i }), { target: { value: "Al Khor" } });
     await confirmPin();
     await userEvent.click(screen.getByRole("button", { name: "Place order" }));
@@ -136,7 +137,7 @@ describe("CheckoutPage", () => {
     expect(body).not.toHaveProperty("deliveryFeeQar");
     expect(body.deliveryLocation).toMatchObject({ latitude: 25.2867, longitude: 51.5333, source: "pin", formattedAddress: "Ali Bin Abdulla Street, Souq Waqif, Qatar", street: "Ali Bin Abdulla Street" });
     expect(body.items).toEqual([{ productId: "plant-1", quantity: 1 }]);
-  });
+  }, 30_000);
 
   async function confirmPin() {
     await userEvent.click(await screen.findByRole("button", { name: "Test: drop pin" }));

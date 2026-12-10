@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import pg from "pg";
+import { databaseConnection } from "./database-connection.js";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient as PostgreSqlPrismaClient } from "../../generated/postgresql/index.js";
 import { PrismaClient as SqlitePrismaClient } from "../../generated/sqlite/index.js";
@@ -90,7 +91,7 @@ function getOrCreatePgPool(connectionString: string): pg.Pool {
   const poolMax = Number.isInteger(parsedMax) && parsedMax >= 1 ? Math.min(parsedMax, 5) : 1;
 
   const pool = new pg.Pool({
-    connectionString,
+    ...databaseConnection(connectionString),
     max: poolMax,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,

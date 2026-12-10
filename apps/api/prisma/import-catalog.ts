@@ -23,16 +23,14 @@ type CatalogProduct = {
   reviewNote?: string | null;
   priceQar: number;
   published: boolean;
-  // Stock for a new product; draft listings set 0 so nothing is promised before the shop counts it.
+  // Legacy catalogue input only; never persist inventory in the current reseller model.
   stock?: number;
   altText: string;
   media: CatalogMedia[];
 };
 
 // Imported from the client's previous WooCommerce store (sparkleplante.qa).
-// The old store had no stock counts or cost prices, so imports start with these
-// values and the shop sets real ones in admin.
-export const IMPORTED_STOCK = 0;
+// The old store had no cost prices; the shop sets real costs in admin.
 const IMPORTED_COST_PRICE = 0;
 
 // The development sample catalogue that this import replaces.
@@ -118,7 +116,6 @@ export async function importCatalog(catalog = readCatalog()): Promise<{ created:
       data: {
         ...fields,
         costPrice: IMPORTED_COST_PRICE,
-        inventory: { create: { quantity: stock ?? IMPORTED_STOCK } },
         media: { create: mediaRows },
       },
     });
