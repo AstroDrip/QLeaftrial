@@ -151,7 +151,7 @@ function ProductDetailsEditor({ product, language }: { product: AdminProduct; la
       {open ? (
         <form className="admin-product-details-form" onSubmit={submit} dir={arabic ? "rtl" : "ltr"} lang={language}>
           <label>{t.name}<input required={!arabic} minLength={2} maxLength={120} aria-label={`${product.name} ${suffix} name`} {...field("name")} /></label>
-          <label>{t.light}<input maxLength={80} aria-label={`${product.name} ${suffix} light`} {...field("light")} /></label>
+          <label>{t.light}<input maxLength={160} aria-label={`${product.name} ${suffix} light`} {...field("light")} /></label>
           {arabic ? null : <label>{t.cost}<input type="number" min="0" step="1" aria-label={`${product.name} cost`} {...field("costPrice")} /></label>}
           <label className="admin-product-details-form__full">{t.description}<textarea required={!arabic} minLength={10} maxLength={2000} aria-label={`${product.name} ${suffix} description`} {...field("description")} /></label>
           <p className="admin-product-details-form__full admin-product-details-form__hint">{t.careHint}</p>
@@ -487,8 +487,8 @@ export function AdminProductsPage() {
           <label>{t.sku}<input required value={form.sku} onChange={(event) => updateField("sku", event.target.value)} /></label>
           <label>{t.category}<select required value={form.category} onChange={(event) => { updateField("category", event.target.value); updateField("categoryAr", SHOP_CATEGORIES.find(category => category.key === event.target.value)?.ar ?? ""); }}>{SHOP_CATEGORIES.filter(category => category.parent || category.key === "garden-materials").map(category => <option key={category.key} value={category.key}>{isArabic ? category.ar : category.en}</option>)}</select></label>
 
-          <label>{t.light}<input value={form.light} onChange={(event) => updateField("light", event.target.value)} /></label>
-          <label>{t.arabicLight}<input dir="rtl" value={form.lightAr} onChange={(event) => updateField("lightAr", event.target.value)} /></label>
+          <label>{t.light}<input maxLength={160} value={form.light} onChange={(event) => updateField("light", event.target.value)} /></label>
+          <label>{t.arabicLight}<input maxLength={160} dir="rtl" value={form.lightAr} onChange={(event) => updateField("lightAr", event.target.value)} /></label>
           <label>{t.price}<input required type="number" min="0" step="1" value={form.priceQar} onChange={(event) => updateField("priceQar", Number(event.target.value))} />
             {Number(form.priceQar) <= 0 ? <span className="admin-product-form__hint">{t.unpricedHint}</span> : null}
           </label>

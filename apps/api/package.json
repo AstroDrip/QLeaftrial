@@ -22,6 +22,7 @@
     "build": "tsc",
     "catalog:import": "node --experimental-strip-types prisma/import-catalog.ts",
     "catalog:generate": "tsx scripts/generate-catalogue.ts",
+    "catalog:enrich": "tsx scripts/import-product-enrichment.ts",
     "home:fallback": "tsx scripts/refresh-home-fallback.ts"
   },
   "dependencies": {

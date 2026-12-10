@@ -42,11 +42,11 @@ export const updateAdminProductSchema = z
     description: englishText(10, 2000).optional(),
     category: englishText(2, 80).optional(),
     // null clears light needs for products such as pots and soil.
-    light: englishText(2, 80).nullable().optional(),
+    light: englishText(2, 160).nullable().optional(),
     nameAr: optionalArabicText(2, 120),
     descriptionAr: optionalArabicText(10, 2000),
     categoryAr: optionalArabicText(2, 80),
-    lightAr: optionalArabicText(2, 80),
+    lightAr: optionalArabicText(2, 160),
     ...productDetails,
   })
   .strict()
@@ -105,8 +105,8 @@ export const createAdminProductSchema = z.object({
   descriptionAr: optionalArabicText(10, 2000),
   category: z.string().trim().min(2).max(80),
   categoryAr: optionalArabicText(2, 80),
-  light: englishText(2, 80).optional(),
-  lightAr: optionalArabicText(2, 80),
+  light: englishText(2, 160).optional(),
+  lightAr: optionalArabicText(2, 160),
   priceQar: z.number().int().nonnegative(),
   costPrice: z.number().int().nonnegative(),
   imageDataUrl: imageDataUrl.optional(),

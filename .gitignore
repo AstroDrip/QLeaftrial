@@ -30,3 +30,4 @@ apps/web/public/catalogue/
 /recovered-products.csv
 /recovery-media-inventory.json
 /qleaves-pre-migration-*.json.gz
+apps/api/backups/
