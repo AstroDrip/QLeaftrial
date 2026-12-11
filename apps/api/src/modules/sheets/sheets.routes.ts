@@ -43,7 +43,7 @@ sheetsRouter.post("/admin/sheets/sync", async (_request, response) => {
   const config = sheetsConfig();
   if (!config) throw new ApiError(409, "SHEETS_NOT_CONFIGURED", "Google Sheets is not set up yet");
   try {
-    const synced = await syncAllOrders(await listOrders(), config);
+    const synced = await syncAllOrders(await listOrders(true), config);
     response.setHeader("Cache-Control", "no-store");
     response.json({ synced });
   } catch (error) {

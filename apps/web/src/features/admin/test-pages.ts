@@ -29,8 +29,8 @@ export function installPagedFakes(api: Api): void {
   });
   vi.mocked(api.ordersPage as (params: OrderPageParams) => Promise<unknown>)?.mockImplementation?.(async (params) => {
     const all = (await api.orders()).filter((o) => !params.q || [o.orderNumber, o.customerName, o.phone].some((text) => text.toLowerCase().includes(params.q!.toLowerCase())));
-    const counts = Object.fromEntries((Object.keys(TABS) as Array<OrderPageParams["tab"]>).map((tab) => [tab, all.filter((o) => TABS[tab].includes(o.status)).length]));
-    return { ...page(all.filter((o) => TABS[params.tab].includes(o.status)), params), counts };
+    const counts = Object.fromEntries((Object.keys(TABS) as Array<OrderPageParams["tab"]>).map((tab) => [tab, all.filter((o) => TABS[tab].includes(o.status) && !o.archivedAt).length]));
+    return { ...page(all.filter((o) => TABS[params.tab].includes(o.status) && Boolean(o.archivedAt) === (params.archive === "archived")), params), counts };
   });
   vi.mocked(api.invoicesPage as (params: InvoicePageParams) => Promise<unknown>)?.mockImplementation?.(async (params) => {
     const invoices = filterInvoices(await api.orders(), { from: params.from, to: params.to, payment: params.payment ?? "all" });

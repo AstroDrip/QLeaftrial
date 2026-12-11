@@ -115,7 +115,6 @@ export function OrderLocation({ order, isArabic }: { order: AdminOrder; isArabic
   const sources = order.deliveryFieldSources;
   const tag = (source: "map" | "customer" | null | undefined) => (source === "map" ? t.fromMap : source === "customer" ? t.fromCustomer : null);
   const rows: Array<[string, string | null | undefined, string | null]> = [
-    [t.country, t.qatar, null],
     [t.municipality, municipality ? (isArabic ? municipality.ar : municipality.en) : null, null],
     [t.area, location.area, tag(sources?.area)], [t.zone, location.zone, tag("customer")], [t.street, location.street, tag(sources?.street)],
     [t.building, location.building, tag("customer")], [t.unit, location.unit, tag("customer")], [t.landmark, location.landmark, tag(sources?.landmark)],
@@ -126,9 +125,14 @@ export function OrderLocation({ order, isArabic }: { order: AdminOrder; isArabic
   return (
     <div className="admin-location" data-testid="order-location">
       <h3 className="admin-location__title">{t.title}</h3>
-      <p className="admin-location__address" dir="auto">{location.formattedAddress}</p>
+      <dl className="admin-location__details admin-location__summary">
+        {rows.slice(0, 2).map(([label, value, source]) => <div key={label}><dt>{label}</dt><dd dir="auto">{value || "—"}{source ? <span className="admin-location__source"> · {source}</span> : null}</dd></div>)}
+      </dl>
+      <details className="admin-location__disclosure">
+        <summary>{isArabic ? "تفاصيل الموقع" : "Location details"}</summary>
+        <p className="admin-location__address" dir="auto">{location.formattedAddress}</p>
       <dl className="admin-location__details">
-        {rows.filter(([, value]) => value).map(([label, value, source]) => (
+        {rows.slice(2).filter(([, value]) => value).map(([label, value, source]) => (
           <div key={label}><dt>{label}</dt><dd dir="auto">{value}{source ? <span className="admin-location__source"> · {source}</span> : null}</dd></div>
         ))}
         <div><dt>{t.coordinates}</dt><dd dir="ltr" className="admin-location__coords">{coords}</dd></div>
@@ -136,6 +140,7 @@ export function OrderLocation({ order, isArabic }: { order: AdminOrder; isArabic
         {location.accuracyMeters !== null && location.accuracyMeters !== undefined ? <div><dt>{t.accuracy}</dt><dd dir="ltr">±{Math.round(location.accuracyMeters)} m</dd></div> : null}
         <div><dt>{t.confirmedAt}</dt><dd>{confirmed}</dd></div>
       </dl>
+      </details>
       <div className="admin-location__actions">
         <button type="button" className="admin-order-extras__button" onClick={() => copy("coords")}>{copied === "coords" ? t.copied : t.copyCoords}</button>
         <button type="button" className="admin-order-extras__button" onClick={() => copy("address")}>{copied === "address" ? t.copied : t.copyAddress}</button>

@@ -1,6 +1,6 @@
 import { lightOptions } from "../../../../api/src/lib/light-filter";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { PLACEMENT_FILTERS, SIZE_FILTERS, inSize, placementValues } from "./product-size";
+import { PLACEMENT_FILTERS, SIZE_FILTERS, inSize } from "./product-size";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { useSiteLanguage, useStoreSettings } from "../../app/providers";
@@ -145,7 +145,6 @@ export function CatalogPage() {
   const savedLights = lightOptions(catalogue.data?.products ?? []);
   const lights = filters?.lights ?? savedLights.lights;
   const lightLabels = filters?.lightLabels ?? savedLights.lightLabels;
-  const placements = filters?.placements ?? PLACEMENT_FILTERS.filter((value) => catalogue.data?.products.some((product) => product.placement && placementValues(value).includes(product.placement)));
   const sizes = filters?.sizes ?? SIZE_FILTERS.filter((value) => catalogue.data?.products.some((product) => product.heightCm != null && inSize(product.heightCm, value)));
   const sizeCopy = isArabic
     ? { place: "المكان", anyPlace: "أي مكان", size: "الارتفاع", anySize: "أي ارتفاع", placements: { indoor: "داخلي", outdoor: "خارجي" }, sizes: { small: "أقل من 50 سم", medium: "50–119 سم", large: "120 سم فأكثر" } }
@@ -252,15 +251,6 @@ export function CatalogPage() {
               </select>
             </label>
           ) : null}
-          {placements.length || placement ? (
-            <label>
-              <span>{sizeCopy.place}</span>
-              <select value={placement ?? ""} onChange={(event) => update({ placement: event.target.value || undefined })} data-testid="placement-filter">
-                <option value="">{sizeCopy.anyPlace}</option>
-                {placements.map((value) => <option key={value} value={value}>{sizeCopy.placements[value]}</option>)}
-              </select>
-            </label>
-          ) : null}
           {sizes.length || size ? (
             <label>
               <span>{sizeCopy.size}</span>
@@ -279,9 +269,10 @@ export function CatalogPage() {
               </select>
             </label>
           ) : null}
-          <label>
-            <span>{t.sortBy}</span>
-            <select value={sort} onChange={(event) => update({ sort: event.target.value === defaultSort ? undefined : event.target.value })} data-testid="sort-select">
+          <label className="catalog__sort-icon" title={t.sortBy}>
+            <span className="sr-only">{t.sortBy}</span>
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h6" /></svg>
+            <select aria-label={t.sortBy} value={sort} onChange={(event) => update({ sort: event.target.value === defaultSort ? undefined : event.target.value })} data-testid="sort-select">
               {SORT_OPTIONS.filter((option) => (orderingEnabled || !option.value.startsWith("price")) && (searching || option.value !== "relevance")).map((option) => (
                 <option key={option.value} value={option.value}>{t[option.label]}</option>
               ))}

@@ -308,8 +308,8 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
   });
 }
 
-export async function listOrders() {
-  return db.order.findMany({ orderBy: { createdAt: "desc" }, include: ADMIN_ORDER_INCLUDE });
+export async function listOrders(includeArchived = false) {
+  return db.order.findMany({ where: includeArchived ? {} : { archivedAt: null }, orderBy: { createdAt: "desc" }, include: ADMIN_ORDER_INCLUDE });
 }
 
 export async function updateOrderStatus(id: string, status: OrderStatusInput, actor: Actor, restore = false, keepPayment = false) {
@@ -552,13 +552,34 @@ export async function updatePaymentStatus(
   });
 }
 
+/** Archive changes workspace visibility only, never the financial or delivery status. */
+export async function setOrderArchived(id: string, archived: boolean, actor: Actor) {
+  return db.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+    if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
+    if (order.status !== "DELIVERED" || order.paymentStatus !== "PAID" || order.refundRequiredAt || order.deliveryChargePending) {
+      throw new ApiError(409, "ORDER_NOT_ARCHIVABLE", "Only paid delivered orders with final delivery charges and no refund follow-up can be archived or restored");
+    }
+    if (Boolean(order.archivedAt) === archived) return order;
+    const archivedAt = archived ? new Date() : null;
+    const written = await tx.order.updateMany({
+      where: { id, status: "DELIVERED", paymentStatus: "PAID", refundRequiredAt: null, deliveryChargePending: false, archivedAt: order.archivedAt },
+      data: { archivedAt },
+    });
+    if (written.count !== 1) throw new ApiError(409, "ORDER_CHANGED", "This order was just changed by someone else. Reload and try again");
+    await tx.adminAuditLog.create({ data: auditRow(actor, archived ? "order.archive" : "order.unarchive", order, { from: order.archivedAt, to: archivedAt }) });
+    // Do not request a new Sheet row or email: the order's existing row, eligibility and jobs are unchanged.
+    return tx.order.findUniqueOrThrow({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+  });
+}
+
 export async function deleteOrder(id: string, actor: Actor) {
   await deleteOrders([id], actor);
 }
 
 export function deletableOrdersWhere(status?: "CANCELLED" | "DELIVERED") {
   return { status: status ?? { in: ["CANCELLED", "DELIVERED"] as ("CANCELLED" | "DELIVERED")[] },
-    paymentStatus: { not: "PAID" as const }, paymentVerifiedAt: null, refundRequiredAt: null, sheetSyncedAt: null };
+    paymentStatus: { not: "PAID" as const }, paymentVerifiedAt: null, refundRequiredAt: null, sheetSyncedAt: null, archivedAt: null };
 }
 
 export async function deleteOrders(ids: string[], actor: Actor, tab?: "CANCELLED" | "DELIVERED") {

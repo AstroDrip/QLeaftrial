@@ -22,7 +22,9 @@ describe("admin order location", () => {
     render(<OrderLocation order={located} isArabic={false} />);
     // Once in the card, once in the (closed) larger-map dialog.
     expect(screen.getAllByText("Ali Bin Abdulla Street, Souq Waqif, Qatar").length).toBeGreaterThan(0);
-    expect(screen.getByText("25.286712, 51.533346")).toBeInTheDocument();
+    expect(screen.getByText("25.286712, 51.533346")).not.toBeVisible();
+    (screen.getByText("Location details").parentElement as HTMLDetailsElement).open = true;
+    expect(screen.getByText("25.286712, 51.533346")).toBeVisible();
     expect(screen.getByText("±18 m")).toBeInTheDocument();
     expect(screen.getByText("Flat 4")).toBeInTheDocument();
     expect(screen.queryByText("Building")).not.toBeInTheDocument();
@@ -54,7 +56,8 @@ describe("admin order location", () => {
     expect(screen.getByTestId("location-status")).toHaveTextContent("Location confirmed");
     expect(screen.queryByText(/outside/i)).not.toBeInTheDocument();
     expect(screen.getByText("Al Daayen")).toBeInTheDocument();
-    expect(screen.getByText("Qatar")).toBeInTheDocument();
+    expect(screen.queryByText("Country")).not.toBeInTheDocument();
+    expect(screen.queryByText("Qatar", { exact: true })).not.toBeInTheDocument();
     expect(screen.getByText("Souq Waqif").closest("dd")).toHaveTextContent("from the map");
     expect(screen.getByText("Ali Bin Abdulla Street").closest("dd")).toHaveTextContent("typed by customer");
     expect(screen.getByText("Flat 4").closest("dd")).toHaveTextContent("typed by customer");

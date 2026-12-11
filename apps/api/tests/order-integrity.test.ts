@@ -1,3 +1,4 @@
+import { verifyPaidOrderArchive } from "./order-archive-scenario";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
@@ -8,6 +9,8 @@ import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpe
 describe("order money and state integrity", () => {
   beforeEach(resetDatabase);
   afterAll(() => prisma.$disconnect());
+
+  it("archives paid delivered orders without losing invoices, sales or Sheets eligibility", verifyPaidOrderArchive);
 
   it.each([{ published: false }, { priceQar: 0 }])("rejects a stale cart when the product becomes unavailable (%j)", async (data) => {
     const product = await seededProduct("house-plant");

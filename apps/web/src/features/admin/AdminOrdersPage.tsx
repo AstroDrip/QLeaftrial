@@ -83,6 +83,8 @@ function OrderCard({
   onAcceptEdited,
   onDelete,
   onRestore,
+  onArchive,
+  archiving,
   acceptingEdited,
 }: {
   order: AdminOrder;
@@ -92,6 +94,8 @@ function OrderCard({
   onAcceptEdited: (id: string, items: EditedOrderLine[]) => void;
   onDelete: (id: string) => void;
   onRestore: (id: string, keepPayment: boolean) => void;
+  onArchive: (id: string, archived: boolean) => void;
+  archiving: boolean;
   acceptingEdited: boolean;
 }) {
   const { content, language, isArabic } = useSiteLanguage();
@@ -99,7 +103,8 @@ function OrderCard({
   const isPaid = order.paymentStatus === "PAID";
   const isPending = order.status === "PENDING";
   const isAccepted = acceptedStatuses.has(order.status);
-  const canDelete = !isPaid && !order.paymentVerifiedAt && !order.refundRequiredAt && !order.sheetSyncedAt;
+  const canArchive = order.status === "DELIVERED" && isPaid && !order.refundRequiredAt && !order.deliveryChargePending;
+  const canDelete = !order.archivedAt && !isPaid && !order.paymentVerifiedAt && !order.refundRequiredAt && !order.sheetSyncedAt;
   const canRestore = order.status === "CANCELLED" && !order.sheetSyncedAt && (isPaid ? !!order.refundRequiredAt : canDelete);
   const decline = () => {
     if (!isPaid || window.confirm(isArabic ? "رفض الطلب المدفوع يتطلب متابعة رد المبلغ. هل تريد المتابعة؟" :
@@ -171,6 +176,7 @@ function OrderCard({
         </div>
       </div>
 
+      {order.archivedAt ? <p className="admin-order-note">{isArabic ? "مؤرشف" : "Archived"} · {formatQatarDateTime(order.archivedAt, isArabic)}</p> : null}
       {order.refundRequiredAt ? <p className="admin-order-note admin-order-refund" role="status">{isArabic ? "يتطلب متابعة رد المبلغ" : "Refund follow-up required"}</p> : null}
       <ul className="admin-order-summary-lines">
         {order.items.map((item) => (
@@ -361,15 +367,24 @@ function OrderCard({
             {isArabic ? "إعادة إلى المعلق" : "Restore to Pending"}
           </button>
         ) : null}
-        {(order.status === "CANCELLED" || order.status === "DELIVERED") && canDelete ? (
+        {canArchive ? (
+          <button type="button" className="primary-button primary-button--secondary" disabled={archiving}
+            onClick={() => onArchive(order.id, !order.archivedAt)}>
+            {order.archivedAt ? (isArabic ? "إلغاء الأرشفة" : "Unarchive") : (isArabic ? "أرشفة" : "Archive")}
+          </button>
+        ) : null}
+        {(order.status === "CANCELLED" || order.status === "DELIVERED") && !order.archivedAt ? (
           <button
             type="button"
             className="primary-button primary-button--danger"
+            disabled={!canDelete}
+            title={!canDelete ? (isArabic ? "يُحتفظ بالطلبات ذات السجلات المالية" : "Orders with payment or accounting history are retained") : undefined}
             onClick={() => onDelete(order.id)}
           >
             {t.delete}
           </button>
         ) : null}
+        {(order.status === "CANCELLED" || order.status === "DELIVERED") && !canDelete ? <p className="admin-order-retention">{isArabic ? "يُحتفظ بهذا الطلب لحفظ السجل المالي." : "Retained for payment and accounting history."}</p> : null}
 
         <button
           type="button"
@@ -440,14 +455,16 @@ export function AdminOrdersPage() {
   const tabLabels: Record<(typeof tabs)[number]["status"], string> = { PENDING: t.pending, CONFIRMED: t.accepted, CANCELLED: t.declined, DELIVERED: t.completed };
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<(typeof tabs)[number]["status"]>("PENDING");
+  const [clearMessage, setClearMessage] = useState("");
+  const [showArchive, setShowArchive] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSize>(25);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<NonNullable<OrderPageParams["sort"]>>("newest");
   const q = useDebounced(search.trim());
-  useEffect(() => { setPage(1); }, [activeTab, q, sort, pageSize]);
+  useEffect(() => { setPage(1); }, [activeTab, q, sort, pageSize, showArchive]);
   // One page of one tab at a time from the server, with every tab's count; the old page stays while the next loads.
-  const params: OrderPageParams = { page, pageSize, tab: activeTab, q: q || undefined, sort };
+  const params: OrderPageParams = { page, pageSize, tab: activeTab, q: q || undefined, sort, ...(activeTab === "DELIVERED" && showArchive ? { archive: "archived" as const } : {}) };
   const orders = useQuery({ queryKey: ["admin", "orders", "page", params], queryFn: () => adminApi.ordersPage(params), placeholderData: keepPreviousData });
   const products = useQuery({ queryKey: ["admin", "products"], queryFn: adminApi.products });
 
@@ -523,16 +540,26 @@ export function AdminOrdersPage() {
   });
 
   // A status change can move an order to another tab after the server answers; until then it stays in place.
-  const filteredOrders = useMemo(() => orders.data?.items ?? [], [orders.data]);
+  const filteredOrders = useMemo(() => (orders.data?.items ?? []).filter(order => Boolean(order.archivedAt) === (activeTab === "DELIVERED" && showArchive)), [orders.data, activeTab, showArchive]);
+  const archiveOrder = useMutation({
+    mutationFn: ({ id, archived }: { id: string; archived: boolean }) => adminApi.setOrderArchived(id, archived),
+    onSuccess: () => { setPage(1); },
+    onSettled: () => { queryClient.invalidateQueries({ queryKey: ["admin", "orders"] }); queryClient.invalidateQueries({ queryKey: ["admin", "invoices"] }); },
+  });
 
   const restoreOrder = useMutation({ mutationFn: ({ id, keepPayment }: { id: string; keepPayment: boolean }) => adminApi.restoreOrder(id, keepPayment), onSettled: reconcileCommerceData });
   const deleteVisibleOrders = useMutation({
     mutationFn: async (tab: "CANCELLED" | "DELIVERED") => {
+      setClearMessage("");
       const { count } = await adminApi.orderClearCount(tab);
+      if (!count) {
+        setClearMessage(isArabic ? "لا توجد طلبات مؤهلة للحذف. تبقى السجلات المالية والمزامنة محفوظة." : "No orders are eligible for deletion. Payment and synced accounting records are protected.");
+        return null;
+      }
       const accepted = window.confirm(isArabic
         ? `حذف ${count} طلبات مؤهلة نهائيًا؟ تُستثنى الطلبات ذات السجلات المالية أو الدفعات.`
         : `Permanently delete ${count} eligible orders? Orders with payments or accounting records are kept.`);
-      return accepted && count ? adminApi.clearOrderTab(tab, count) : null;
+      return accepted ? adminApi.clearOrderTab(tab, count) : null;
     },
     onSettled: reconcileCommerceData,
   });
@@ -543,13 +570,14 @@ export function AdminOrdersPage() {
     }
   }
 
-  const canClearTab = activeTab === "CANCELLED" || activeTab === "DELIVERED";
+  const canClearTab = activeTab === "CANCELLED" || (activeTab === "DELIVERED" && !showArchive);
   const activeLabel = tabLabels[activeTab];
   const mutationError =
     update.error
     ?? acceptEdited.error
     ?? updatePayment.error
     ?? deleteOrder.error
+    ?? archiveOrder.error
     ?? restoreOrder.error
     ?? deleteVisibleOrders.error;
 
@@ -571,6 +599,7 @@ export function AdminOrdersPage() {
               updatePayment.reset();
               deleteOrder.reset();
               restoreOrder.reset();
+              archiveOrder.reset();
               deleteVisibleOrders.reset();
             }}
           >
@@ -584,7 +613,7 @@ export function AdminOrdersPage() {
           label={t.status}
           panelId="admin-order-panel"
           active={activeTab}
-          onChange={setActiveTab}
+          onChange={(tab) => { setClearMessage(""); setShowArchive(false); setActiveTab(tab); }}
           tabs={tabs.map((tab) => ({
             value: tab.status,
             label: tabLabels[tab.status],
@@ -593,6 +622,12 @@ export function AdminOrdersPage() {
           }))}
         />
 
+        {activeTab === "DELIVERED" ? (
+          <button type="button" className="primary-button primary-button--secondary" aria-pressed={showArchive}
+            onClick={() => { setPage(1); setClearMessage(""); setShowArchive(current => !current); }}>
+            {showArchive ? (isArabic ? "عرض الطلبات المسلّمة" : "Show delivered") : (isArabic ? "عرض الأرشيف" : "View archive")}
+          </button>
+        ) : null}
         {canClearTab ? (
           <button
             type="button"
@@ -607,6 +642,8 @@ export function AdminOrdersPage() {
         ) : null}
       </div>
 
+      {activeTab === "DELIVERED" && showArchive ? <p className="admin-state">{isArabic ? "تبقى الطلبات المؤرشفة في الفواتير والمبيعات وجداول البيانات." : "Archived orders remain in invoices, sales and Google Sheets."}</p> : null}
+      {canClearTab && clearMessage ? <p role="status" className="admin-state">{clearMessage}</p> : null}
       <div className="admin-order-filters">
         <label className="admin-order-filters__search">
           <span>{listCopy.search}</span>
@@ -639,6 +676,8 @@ export function AdminOrdersPage() {
               updatePayment.mutate({ id, paymentStatus })}
             onAcceptEdited={(id, items) => acceptEdited.mutate({ id, items })}
             onRestore={(id, keepPayment) => restoreOrder.mutate({ id, keepPayment })}
+            onArchive={(id, archived) => archiveOrder.mutate({ id, archived })}
+            archiving={archiveOrder.isPending}
             acceptingEdited={
               acceptEdited.isPending && acceptEdited.variables?.id === order.id
             }

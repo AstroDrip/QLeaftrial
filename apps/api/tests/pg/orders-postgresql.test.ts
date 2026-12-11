@@ -1,3 +1,4 @@
+import { verifyPaidOrderArchive } from "../order-archive-scenario";
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -30,6 +31,8 @@ describe("orders on PostgreSQL", () => {
 
   const app = createApp();
   const place = (body: unknown, key: string) => request(app).post("/api/v1/orders").set("Idempotency-Key", key).send(body as object);
+
+  it("archives paid delivered orders without losing invoices, sales or Sheets eligibility", verifyPaidOrderArchive);
 
   it("runs on PostgreSQL 17 with every current migration and the inventoryless schema", async () => {
     const [{ version }] = await db.$queryRawUnsafe<{ version: string }[]>("select version()");

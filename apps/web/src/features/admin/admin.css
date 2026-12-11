@@ -563,3 +563,23 @@ html[lang="ar"] .admin-location__title { letter-spacing: 0; }
 .admin-order-card .admin-order-actions > .admin-product-status-pill:disabled { opacity: 1; cursor: default; }
 .admin-order-card .admin-actions.admin-order-actions { grid-auto-rows: minmax(44px, auto); }
 .admin-shell .admin-product-card__top .admin-product-card__expand { min-height: 44px; }
+
+.admin-location__summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.admin-location__disclosure { border-block-start: 1px solid var(--admin-border); padding-block-start: .6rem; }
+.admin-location__disclosure > summary, .admin-product-category-quick > summary, .admin-product-category-advanced > summary, .admin-product-form__accessibility > summary { cursor: pointer; padding-block: .45rem; overflow-wrap: anywhere; }
+.admin-location__disclosure[open] > summary { margin-block-end: .7rem; }
+.admin-order-retention { grid-column: 1 / -1; color: var(--admin-muted); font-size: .78rem; margin: 0; }
+.admin-product-name-trigger { font: inherit; color: inherit; background: transparent; border: 0; padding: .2rem 0; text-align: start; cursor: pointer; width: 100%; overflow-wrap: anywhere; }
+.admin-product-name-trigger:hover { text-decoration: underline; text-underline-offset: .2em; }
+.admin-product-inline-name { display: grid; gap: .5rem; }
+.admin-product-inline-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.admin-product-category-quick { color: var(--admin-muted); font-size: .85rem; }
+.admin-product-category-quick fieldset { display: grid; gap: .6rem; min-width: 0; margin: .3rem 0; padding: .65rem; }
+.admin-product-category-quick fieldset label { display: grid; gap: .3rem; min-width: 0; }
+.admin-product-category-quick fieldset label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: .45rem; }
+.admin-product-category-quick select { max-width: 100%; width: 100%; }
+.admin-product-category-advanced[open] { display: grid; gap: .5rem; }
+.admin-product-card__identity .admin-product-card__controls { margin-block: .45rem 0; }
+.admin-product-card__identity .admin-product-save-status:empty { display: none; }
+
+.admin-location__summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }

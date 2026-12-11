@@ -13,6 +13,7 @@ const historicalUrl = PG_TEST_URL.replace(/\/[^/]+$/, "/qleaves_recovery_test");
 const restoreUrl = PG_TEST_URL.replace(/\/[^/]+$/, "/qleaves_recovery_restore_test");
 const db = new pg.Client({ connectionString: historicalUrl });
 const removal = "9i_remove_reseller_inventory";
+const archive = "9j_archive_delivered_orders";
 // Prisma's timestamp-without-time-zone columns store UTC; pg otherwise interprets them
 // in the Windows process timezone and changes the instant during JSON comparison.
 pg.types.setTypeParser(1114, value => new Date(value.replace(' ', 'T') + 'Z'));
@@ -76,14 +77,14 @@ describe("catalogue recovery transaction", () => {
   });
 
   it("restores a pre-removal backup exactly and then migrates without changing catalogue contents", async () => {
-    const inspection = await inspectRelease(db, "pre");
-    expect(inspection.pending).toEqual([removal]);
+    const inspection = await inspectRelease(db, "pre-inventory");
+    expect(inspection.pending).toEqual([removal, archive]);
     expect(inspection.counts.Product).toBe(manifest.counts.Product);
     await expect(inspectRelease(db, "post")).rejects.toThrow(/Unexpected pending migration/);
     const backup = await exportBackup(historicalUrl);
     const prefix = backupMigrations(backup);
     expect(prefix).not.toContain(removal);
-    expect(localCopyMigrations(backup)).toEqual([removal]);
+    expect(localCopyMigrations(backup)).toEqual([removal, archive]);
     expect(backup.tables.Inventory.rows).toBe(manifest.counts.Inventory);
     const admin = new pg.Client({ connectionString: PG_TEST_URL });
     await admin.connect();
@@ -104,7 +105,28 @@ describe("catalogue recovery transaction", () => {
         expect(failed.ok).toBe(false);
         expect(failed.problems).toContain("Product: contents differ from the backup");
         expect((await exportBackup(restoreUrl)).tables.Product.fingerprint).toBe(backup.tables.Product.fingerprint);
+        await migrateRestoreSchema(restoreUrl, repositoryMigrations().filter(name => name !== archive));
+        const beforeArchive = await exportBackup(restoreUrl);
+        const intermediate = new pg.Client({ connectionString: restoreUrl });
+        await intermediate.connect();
+        try { expect((await inspectRelease(intermediate, "pre")).pending).toEqual([archive]); }
+        finally { await intermediate.end(); }
+        // Include an actual historical paid delivered order in the additive migration rehearsal.
+        const oldDb = new pg.Client({ connectionString: restoreUrl });
+        await oldDb.connect();
+        try {
+          await oldDb.query(`insert into "Order" (id,"orderNumber","customerName",phone,email,"addressLine1",area,"paymentMethod","paymentStatus",status,"subtotalQar","updatedAt") values ('archive-fixture','ARCHIVE-FIXTURE','Fixture','+97455551234','fixture@example.invalid','Fixture','Doha','COD','PAID','DELIVERED',25,now())`);
+        } finally { await oldDb.end(); }
+        const paidBefore = await exportBackup(restoreUrl);
         await migrateRestoreSchema(restoreUrl, repositoryMigrations());
+        const paidAfter = await exportBackup(restoreUrl);
+        assertLocalUpgrade(paidBefore, paidAfter);
+        expect(paidAfter.tables.Order.data).toContainEqual(expect.objectContaining({ id: "archive-fixture", archivedAt: null, paymentStatus: "PAID", status: "DELIVERED" }));
+        // Remove only the synthetic fixture so the original historical comparison remains exact.
+        const cleanupDb = new pg.Client({ connectionString: restoreUrl });
+        await cleanupDb.connect();
+        try { await cleanupDb.query(`delete from "Order" where id='archive-fixture'`); } finally { await cleanupDb.end(); }
+        expect(localCopyMigrations(beforeArchive)).toEqual([archive]);
         const postDb = new pg.Client({ connectionString: restoreUrl });
         await postDb.connect();
         try {

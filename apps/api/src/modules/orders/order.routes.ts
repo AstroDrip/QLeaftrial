@@ -19,6 +19,7 @@ import {
   deletableOrdersWhere,
   listOrders,
   salesReport,
+  setOrderArchived,
   updateOrderStatus,
   updatePaymentStatus, confirmDeliveryFee, findOrderForKey, requestFingerprint,
 } from "./order.service.js";
@@ -145,6 +146,14 @@ orderRouter.patch("/admin/orders/:id/status", async (req, res) => {
   const order = await updateOrderStatus(req.params.id, parsed.data.status, actorFrom(res.locals));
   res.json(toAdminOrder(order));
   afterResponse("order-changed", () => deliverForOrder(order.id));
+});
+
+orderRouter.patch("/admin/orders/:id/archive", async (req, res) => {
+  const parsed = z.object({ archived: z.boolean() }).strict().safeParse(req.body);
+  if (!parsed.success) throw new ApiError(400, "VALIDATION_ERROR", "Invalid archive request");
+  const order = await setOrderArchived(req.params.id, parsed.data.archived, actorFrom(res.locals));
+  res.setHeader("Cache-Control", "no-store");
+  res.json(toAdminOrder(order));
 });
 
 orderRouter.post("/admin/orders/:id/restore", async (req, res) => {

@@ -68,6 +68,22 @@ describe("admin product management", () => {
     expect(await prisma.adminAuditLog.count({ where: { action: "product.update" } })).toBe(0);
   });
 
+  it("generates unique stable identifiers for repeated names, capitalizes names and accepts a photo-free product", async () => {
+    const admin = await loggedInAgent();
+    const input = { name: "garden fern", category: "indoor-premium", description: "A fern for indoor spaces.", priceQar: 90, costPrice: 30 };
+    const a = await admin.post("/api/v1/admin/products").send(input).expect(201);
+    const b = await admin.post("/api/v1/admin/products").send(input).expect(201);
+    expect(a.body.name).toBe("Garden fern");
+    expect(b.body.slug).not.toBe(a.body.slug);
+    const first = await prisma.product.findUniqueOrThrow({ where: { id: a.body.id }, include: { media: true } });
+    const second = await prisma.product.findUniqueOrThrow({ where: { id: b.body.id } });
+    expect(first.sku).toMatch(/^QL-[A-F0-9]{32}$/);
+    expect(second.sku).not.toBe(first.sku);
+    expect(first.media).toHaveLength(0);
+    await admin.patch(`/api/v1/admin/products/${a.body.id}`).send({ name: "new fern" }).expect(200);
+    expect(await prisma.product.findUniqueOrThrow({ where: { id: a.body.id } })).toMatchObject({ name: "New fern", slug: first.slug, sku: first.sku });
+  });
+
   it("deletes a product that has never been ordered", async () => {
     const product = await seededProduct("house-plant");
     const agent = await loggedInAgent();
@@ -137,6 +153,16 @@ describe("admin product management", () => {
     const audit = await prisma.adminAuditLog.findFirstOrThrow({ where: { action: "product.create" } });
     expect(audit.adminUserId).toBe((await prisma.adminUser.findFirstOrThrow()).id);
     expect(JSON.parse(audit.detail)).toMatchObject({ productId: response.body.id, priceQar: 90, published: true });
+  });
+
+  it("uses the normalized product name as alternative text when no custom text is supplied", async () => {
+    const agent = await loggedInAgent();
+    const response = await agent.post("/api/v1/admin/products").send({
+      name: "new fern", description: "A fresh fern for a shaded corner.", category: "Indoor",
+      priceQar: 90, costPrice: 35,
+      imageDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z2S8AAAAASUVORK5CYII=",
+    }).expect(201);
+    expect(response.body.image.altText).toBe("New fern");
   });
 
   it("keeps a new product without a price (0 QAR) as an unpublished draft; published at 0 it is shown but cannot be ordered", async () => {

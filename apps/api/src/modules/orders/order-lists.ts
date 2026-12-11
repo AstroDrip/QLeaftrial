@@ -20,6 +20,7 @@ export type OrderTab = keyof typeof ORDER_TABS;
 export const orderPageSchema = pageQuerySchema.extend({
   tab: z.enum(["PENDING", "CONFIRMED", "CANCELLED", "DELIVERED"]).default("PENDING"),
   sort: z.enum(["newest", "oldest", "total-desc"]).default("newest"),
+  archive: z.enum(["active", "archived"]).default("active"),
 });
 
 function searchWhere(q: string | undefined) {
@@ -28,12 +29,13 @@ function searchWhere(q: string | undefined) {
 }
 
 export async function listOrdersPage(query: z.infer<typeof orderPageSchema>): Promise<Page<unknown> & { counts: Record<OrderTab, number> }> {
-  const where = { status: { in: [...ORDER_TABS[query.tab]] }, ...searchWhere(query.q) };
+  if (query.archive === "archived" && query.tab !== "DELIVERED") throw new ApiError(400, "VALIDATION_ERROR", "Archived orders are delivered orders");
+  const where = { status: { in: [...ORDER_TABS[query.tab]] }, archivedAt: query.archive === "archived" ? { not: null } : null, ...searchWhere(query.q) };
   const orderBy = query.sort === "oldest" ? [{ createdAt: "asc" }] : query.sort === "total-desc" ? [{ subtotalQar: "desc" }, { createdAt: "desc" }] : [{ createdAt: "desc" }];
   const [items, totalItems, grouped] = await Promise.all([
     db.order.findMany({ where, orderBy, skip: skipFor(query.page, query.pageSize), take: query.pageSize, include: ADMIN_ORDER_INCLUDE_FOR_LISTS }),
     db.order.count({ where }),
-    db.order.groupBy({ by: ["status"], where: searchWhere(query.q), _count: { _all: true } }),
+    db.order.groupBy({ by: ["status"], where: { archivedAt: null, ...searchWhere(query.q) }, _count: { _all: true } }),
   ]);
   const counts = { PENDING: 0, CONFIRMED: 0, CANCELLED: 0, DELIVERED: 0 } as Record<OrderTab, number>;
   for (const row of grouped as Array<{ status: string; _count: { _all: number } }>) {

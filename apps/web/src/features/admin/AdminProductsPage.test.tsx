@@ -28,11 +28,14 @@ function fillNewPlantForm(altText = "Fern in a pot") {
   const form = screen.getByRole("button", { name: "Add plant" }).closest("form")!;
   const fields = within(form);
   for (const [label, value] of [
-    ["Name", "Fern"], ["Arabic name", "سرخس"], ["Slug", "fern"], ["SKU", "FERN-TEST"],
+    ["Name", "Fern"], ["Arabic name", "سرخس"],
     ["Description", "A green fern in a pot."], ["Arabic description", "نبات سرخس أخضر في أصيص."],
-    ["Image alt text", altText],
   ]) {
     fireEvent.change(fields.getByLabelText(label, { exact: true }), { target: { value } });
+  }
+  if (altText) {
+    (fields.getByText("Photo accessibility (optional)").parentElement as HTMLDetailsElement).open = true;
+    fireEvent.change(fields.getByLabelText("Image alt text", { exact: true }), { target: { value: altText } });
   }
   fireEvent.change(fields.getByLabelText("Cost (QAR)", { exact: true }), { target: { value: "50" } });
   return form;
@@ -124,7 +127,7 @@ describe("AdminProductsPage", () => {
     expect(screen.queryByLabelText(/monstera english description/i)).not.toBeInTheDocument();
     expect(screen.queryByText("A lovely plant for your home.")).not.toBeInTheDocument();
     expect(screen.getByText("Published")).toBeInTheDocument();
-    expect(screen.queryByRole("spinbutton", { name: /monstera price/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("spinbutton", { name: /monstera price/i })).toBeVisible();
     await expandProduct();
     expect(screen.getByRole("spinbutton", { name: /monstera price/i })).toBeVisible();
     const summary = screen.getByText("Edit details");
@@ -134,6 +137,17 @@ describe("AdminProductsPage", () => {
     openGroup("Care & size");
     expect(screen.getByRole("textbox", { name: /monstera english light/i })).toHaveValue("Bright indirect");
     expect(screen.getByText("Advanced product options").parentElement).not.toHaveAttribute("open");
+  });
+
+  it("edits the name in place without opening the full product editor", async () => {
+    renderPage();
+    expect(screen.queryByRole("textbox", { name: "Product name" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /^Monstera$/ }));
+    const field = screen.getByRole("textbox", { name: "Product name" });
+    fireEvent.change(field, { target: { value: "Monstera deliciosa" } });
+    await act(async () => { fireEvent.submit(field.closest("form")!); });
+    expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { name: "Monstera deliciosa" });
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Product name" })).not.toBeInTheDocument());
   });
 
   it("hands one selected image to the upload workflow and disables duplicate submission", async () => {
@@ -163,7 +177,8 @@ describe("AdminProductsPage", () => {
     expect(adminApi.createProductWithImage).toHaveBeenCalledOnce();
   });
 
-  it("requires alternative text before uploading a new product photo", async () => {
+  it("automatically uses the plant name for photo alt text without asking for a slug or SKU", async () => {
+    vi.mocked(adminApi.createProductWithImage).mockResolvedValue({ ...product, id: "new-fern", name: "Fern" });
     renderPage();
     await screen.findByText("Monstera");
     fireEvent.click(screen.getByRole("button", { name: "+ New plant" }));
@@ -171,10 +186,13 @@ describe("AdminProductsPage", () => {
     await act(async () => { fireEvent.change(screen.getByLabelText(/plant photos/i), { target: { files: [file] } }); });
     expect(await screen.findByAltText("Selected photo 1")).toBeInTheDocument();
     const form = fillNewPlantForm("");
-    expect(within(form).getByLabelText("Image alt text")).toBeRequired();
+    expect(within(form).queryByLabelText("Slug")).not.toBeInTheDocument();
+    expect(within(form).queryByLabelText("SKU")).not.toBeInTheDocument();
+    expect(within(form).getByLabelText("Image alt text")).not.toBeRequired();
     await act(async () => { fireEvent.submit(form); });
-    expect(within(form).getByRole("alert")).toHaveTextContent("Image alt text is required when selecting a photograph.");
-    expect(adminApi.createProductWithImage).not.toHaveBeenCalled();
+    await waitFor(() => expect(adminApi.createProductWithImage).toHaveBeenCalledOnce());
+    expect(vi.mocked(adminApi.createProductWithImage).mock.calls[0]?.[0]).toMatchObject({ name: "Fern", imageAltText: "Fern" });
+    expect(vi.mocked(adminApi.createProductWithImage).mock.calls[0]?.[0]).not.toHaveProperty("slug");
     expect(adminApi.createProduct).not.toHaveBeenCalled();
   });
 

@@ -3,30 +3,31 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import pg from "pg";
 import { databaseConnection } from "../src/lib/database-connection.js";
-import { backupMigrations, repositoryMigrations, readBackup, assertLocalUpgrade, type Backup } from "./backup.js";
+import { backupMigrations, repositoryMigrations, readBackup, assertLocalUpgrade, archiveMigration, type Backup } from "./backup.js";
 
-type Phase = "pre" | "post";
+type Phase = "pre" | "post" | "pre-inventory";
 const removal = "9i_remove_reseller_inventory";
 
-export function validateReleaseBoundary(history: unknown[], tables: string[], orderItemColumns: string[], statuses: string[], phase: Phase) {
+export function validateReleaseBoundary(history: unknown[], tables: string[], orderItemColumns: string[], statuses: string[], phase: Phase, orderColumns: string[]) {
   // Reuse the same checksum/prefix validation that already passed the actual backup drill.
   const backup: Backup = { format: "qleaves-backup-1", createdAt: "", source: "", tables: {
     _prisma_migrations: { rows: history.length, fingerprint: "", data: history },
   } };
   const applied = backupMigrations(backup);
   const pending = repositoryMigrations().slice(applied.length);
-  const expected = phase === "pre" ? [removal] : [];
+  const expected = phase === "pre-inventory" ? [removal, archiveMigration] : phase === "pre" ? [archiveMigration] : [];
   if (JSON.stringify(pending) !== JSON.stringify(expected)) throw new Error("Unexpected pending migration set for the requested phase");
+  if (orderColumns.includes("archivedAt") !== (phase === "post")) throw new Error("Unexpected Order archive column state");
   for (const name of ["AdminAuditLog", "AdminUser", "BlogArticle", "BlogImage", "Category", "NotificationOutbox", "Order", "OrderDeliveryLocation", "OrderItem", "Product", "ProductCategory", "ProductMedia", "ProductSpace", "RateLimitBucket", "Review", "Session", "StoreSettings", "_prisma_migrations"]) {
     if (!tables.includes(name)) throw new Error(`Unexpected missing application table: ${name}`);
   }
   for (const name of ["Inventory", "InventoryMovement"]) {
-    if (tables.includes(name) !== (phase === "pre")) throw new Error(`Unexpected table state: ${name}`);
+    if (tables.includes(name) !== (phase === "pre-inventory")) throw new Error(`Unexpected table state: ${name}`);
   }
   for (const name of ["reservedQuantity", "fulfilledQuantity"]) {
-    if (orderItemColumns.includes(name) !== (phase === "pre")) throw new Error(`Unexpected OrderItem column state: ${name}`);
+    if (orderItemColumns.includes(name) !== (phase === "pre-inventory")) throw new Error(`Unexpected OrderItem column state: ${name}`);
   }
-  const expectedStatuses = phase === "pre" ? ["PENDING", "CONFIRMED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] : ["PENDING", "CONFIRMED", "DELIVERED", "CANCELLED"];
+  const expectedStatuses = phase === "pre-inventory" ? ["PENDING", "CONFIRMED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] : ["PENDING", "CONFIRMED", "DELIVERED", "CANCELLED"];
   if (JSON.stringify(statuses) !== JSON.stringify(expectedStatuses)) throw new Error("Unexpected OrderStatus enum values");
   return { applied: applied.length, pending };
 }
@@ -38,7 +39,9 @@ export async function inspectRelease(db: pg.Client, phase: Phase) {
     const tables = (await db.query("select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by table_name")).rows.map(r => String(r.table_name));
     const columns = (await db.query("select table_name, column_name, data_type, udt_name, is_nullable from information_schema.columns where table_schema='public' order by table_name, ordinal_position")).rows;
     const statuses = (await db.query("select e.enumlabel from pg_enum e join pg_type t on t.oid=e.enumtypid join pg_namespace n on n.oid=t.typnamespace where n.nspname='public' and t.typname='OrderStatus' order by e.enumsortorder")).rows.map(r => String(r.enumlabel));
-    const boundary = validateReleaseBoundary(history, tables, columns.filter(r => r.table_name === "OrderItem").map(r => String(r.column_name)), statuses, phase);
+    const boundary = validateReleaseBoundary(history, tables, columns.filter(r => r.table_name === "OrderItem").map(r => String(r.column_name)), statuses, phase, columns.filter(r => r.table_name === "Order").map(r => String(r.column_name)));
+    const archiveColumn = columns.find(r => r.table_name === "Order" && r.column_name === "archivedAt");
+    if (phase === "post" && (archiveColumn?.data_type !== "timestamp without time zone" || archiveColumn?.is_nullable !== "YES")) throw new Error("Unexpected Order archive column type");
     const counts: Record<string, number> = {};
     for (const table of ["Product", "ProductMedia", "Category", "ProductCategory", "Order", "OrderItem", "Inventory", "InventoryMovement"]) {
       if (tables.includes(table)) counts[table] = Number((await db.query(`select count(*)::int as count from public."${table}"`)).rows[0].count);
@@ -71,12 +74,13 @@ async function main() {
   if (mode === "compare" && first && second) {
     const before = readBackup(first), after = readBackup(second);
     if (before.source !== after.source) throw new Error("Backup source hosts differ");
-    if (repositoryMigrations().slice(backupMigrations(before).length).join() !== removal) throw new Error("Expected the pre-removal backup");
+    const pending = repositoryMigrations().slice(backupMigrations(before).length);
+    if (!pending.includes(archiveMigration) && !pending.includes(removal)) throw new Error("Expected a pre-upgrade backup");
     assertLocalUpgrade(before, after);
-    console.log("RESULT: SUCCESS - retained rows match; only approved inventory/status/migration changes found.");
+    console.log("RESULT: SUCCESS - retained rows match; only approved inventory/status/archive-column/migration changes found.");
     return;
   }
-  if (mode !== "pre" && mode !== "post") throw new Error("Use inspect-release.ts pre|post or compare <before.json.gz> <after.json.gz>");
+  if (mode !== "pre" && mode !== "post" && mode !== "pre-inventory") throw new Error("Use inspect-release.ts pre|post|pre-inventory or compare <before.json.gz> <after.json.gz>");
   const raw = process.env.RELEASE_DATABASE_URL;
   if (!raw) throw new Error("Set RELEASE_DATABASE_URL using the concealed session/direct connection prompt");
   const db = new pg.Client({ ...databaseConnection(releaseConnection(raw)), connectionTimeoutMillis: 15_000, statement_timeout: 30_000 });

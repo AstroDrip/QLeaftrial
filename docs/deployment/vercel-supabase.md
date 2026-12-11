@@ -77,7 +77,7 @@ The running app talks to PostgreSQL through `pg` and Prisma's `PrismaPg` adapter
 
 ### Schema changes: versioned migrations
 
-Production schema changes are versioned in `apps/api/prisma/postgresql/migrations`. The established QLeaves database already has 18 applied migrations; the only expected pending migration is `9i_remove_reseller_inventory`. See [the authoritative release procedure](../../PROJECT_RECORD.md#7-final-vercel-release-runbook-manual-owner-controlled) for backups, strict TLS, schema comparison, migration, data comparison and cutover. `supabase:check` is read-only: exit 2 means structural differences, exit 0 means no differences. Never apply generated diff SQL or run the historical baseline command. Never seed, re-import or reset the existing live database.
+Production schema changes are versioned in `apps/api/prisma/postgresql/migrations`. The established QLeaves database has 19 applied migrations (including inventory removal); the next expected migration is `9j_archive_delivered_orders`. Follow the archive release addendum in PROJECT_RECORD.md; the original inventory-removal instructions are historical. See [the authoritative release procedure](../../PROJECT_RECORD.md#7-final-vercel-release-runbook-manual-owner-controlled) for backups, strict TLS, schema comparison, migration, data comparison and cutover. `supabase:check` is read-only: exit 2 means structural differences, exit 0 means no differences. Never apply generated diff SQL or run the historical baseline command. Never seed, re-import or reset the existing live database.
 
 ### Public catalogue snapshot
 

@@ -7,6 +7,7 @@ import { adminApi } from "./admin-api";
 import { groupByDay, invoiceNumber, invoiceTotal, invoiceWeek, isInvoiceable, type PaymentFilter } from "./invoice-utils";
 import { InvoiceDocument } from "./AdminInvoicePage";
 import "./invoice.css";
+import { SheetSyncPanel } from "./SheetSyncPanel";
 
 const copy = {
   en: {
@@ -70,6 +71,7 @@ export function AdminInvoicesPage() {
         <p className="admin-page__lead">{t.lead}</p>
       </div>
 
+      <SheetSyncPanel />
       <div className="invoice-filters">
         <label className="invoice-filters__search">{isArabic ? "البحث في الفواتير" : "Search invoices"}
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { capitalizeProductName } from "../../lib/product-identity.js";
 
 const optionalArabicText = (minimum: number, maximum: number) =>
   z.string().trim().min(minimum).max(maximum).optional();
@@ -38,7 +39,7 @@ export const updateAdminProductSchema = z
     priceQar: z.number().int().nonnegative().optional(),
     costPrice: z.number().int().nonnegative().optional(),
     published: z.boolean().optional(),
-    name: englishText(2, 120).optional(),
+    name: englishText(2, 120).transform(capitalizeProductName).optional(),
     description: englishText(10, 2000).optional(),
     category: englishText(2, 80).optional(),
     // null clears light needs for products such as pots and soil.
@@ -97,10 +98,10 @@ function requireOneImageSource(
 const contentHash = z.string().regex(/^[0-9a-f]{64}$/, "Invalid photo fingerprint").optional();
 
 export const createAdminProductSchema = z.object({
-  name: z.string().trim().min(2).max(120),
+  name: z.string().trim().min(2).max(120).transform(capitalizeProductName),
   nameAr: optionalArabicText(2, 120),
-  slug: z.string().trim().toLowerCase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Slug must contain lowercase letters, numbers, and hyphens").max(120),
-  sku: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]+$/, "SKU contains invalid characters").max(40),
+  slug: z.string().trim().toLowerCase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Slug must contain lowercase letters, numbers, and hyphens").max(120).optional(),
+  sku: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]+$/, "SKU contains invalid characters").max(40).optional(),
   description: z.string().trim().min(10).max(2000),
   descriptionAr: optionalArabicText(10, 2000),
   category: z.string().trim().min(2).max(80),
@@ -116,13 +117,6 @@ export const createAdminProductSchema = z.object({
   ...productDetails,
 }).strict().superRefine((value, context) => {
   requireOneImageSource(value, context);
-  if ((value.imageDataUrl || value.stagedImages) && !value.imageAltText) {
-    context.addIssue({
-      code: "custom",
-      message: "Image alt text is required when a photograph is supplied",
-      path: ["imageAltText"],
-    });
-  }
 });
 
 export const replaceProductImagesSchema = z.object({

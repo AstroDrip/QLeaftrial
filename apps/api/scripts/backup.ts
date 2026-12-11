@@ -234,12 +234,14 @@ async function drill(file: string): Promise<void> {
 }
 
 const inventoryRemoval = "9i_remove_reseller_inventory";
+export const archiveMigration = "9j_archive_delivered_orders";
+const reviewedUpgrades = new Set([inventoryRemoval, archiveMigration]);
 
 /** No other schema changes are authorized by this local-copy operation. */
 export function localCopyMigrations(backup: Backup): string[] {
   const prefix = backupMigrations(backup);
   const pending = repositoryMigrations().slice(prefix.length);
-  if (pending.length > 1 || (pending.length === 1 && pending[0] !== inventoryRemoval)) {
+  if (pending.some(name => !reviewedUpgrades.has(name))) {
     throw new Error("Local copy requires separate review of pending migrations");
   }
   return pending;
@@ -251,9 +253,14 @@ const canonical = (value: unknown): string => JSON.stringify(value, (_key, item:
 });
 const sortedRows = (rows: unknown[]) => rows.map(canonical).sort();
 
-/** Compare every retained record, allowing only the explicit 9i transformations and new migration history. */
+/** Compare every retained record, allowing only reviewed 9i/9j transformations and new migration history. */
 export function assertLocalUpgrade(before: Backup, after: Backup): void {
-  const removed = new Set(["Inventory", "InventoryMovement"]);
+  const previous = backupMigrations(before);
+  const next = backupMigrations(after);
+  const pending = localCopyMigrations(before);
+  const applied = next.slice(previous.length);
+  if (!applied.length || canonical(pending.slice(0, applied.length)) !== canonical(applied)) throw new Error("Unexpected migration history after local upgrade");
+  const removed = new Set(applied.includes(inventoryRemoval) ? ["Inventory", "InventoryMovement"] : []);
   for (const table of removed) if (Object.hasOwn(after.tables, table)) throw new Error(`${table}: obsolete table still exists`);
   const expectedTables = Object.keys(before.tables).filter(table => !removed.has(table)).sort();
   if (canonical(expectedTables) !== canonical(Object.keys(after.tables).sort())) throw new Error("Unexpected table set after local migration");
@@ -264,16 +271,18 @@ export function assertLocalUpgrade(before: Backup, after: Backup): void {
     if (table === "Order" || table === "OrderItem") {
       expected = old.data.map(value => {
         const row = { ...(value as Record<string, unknown>) };
-        if (table === "Order" && (row.status === "PREPARING" || row.status === "OUT_FOR_DELIVERY")) row.status = "CONFIRMED";
-        if (table === "OrderItem") { delete row.reservedQuantity; delete row.fulfilledQuantity; }
+        if (applied.includes(inventoryRemoval) && table === "Order" && (row.status === "PREPARING" || row.status === "OUT_FOR_DELIVERY")) row.status = "CONFIRMED";
+        if (applied.includes(inventoryRemoval) && table === "OrderItem") { delete row.reservedQuantity; delete row.fulfilledQuantity; }
+        if (applied.includes(archiveMigration) && table === "Order") row.archivedAt = null;
         return row;
       });
     }
     let actual = current.data;
     if (table === "_prisma_migrations") {
-      const added = current.data.filter(value => (value as { migration_name?: string }).migration_name === inventoryRemoval);
-      if (added.length !== 1 || backupMigrations(after).length !== repositoryMigrations().length) throw new Error("Unexpected migration history after local upgrade");
-      actual = current.data.filter(value => (value as { migration_name?: string }).migration_name !== inventoryRemoval);
+      const existing = new Set(old.data.map(value => (value as { id: string }).id));
+      const added = current.data.filter(value => !existing.has((value as { id: string }).id));
+      if (canonical(added.map(value => (value as { migration_name: string }).migration_name).sort()) !== canonical([...applied].sort())) throw new Error("Unexpected new migration records");
+      actual = current.data.filter(value => existing.has((value as { id: string }).id));
     }
     if (expected.length !== actual.length || canonical(sortedRows(expected)) !== canonical(sortedRows(actual))) throw new Error(`${table}: unexpected changes during local migration`);
   }

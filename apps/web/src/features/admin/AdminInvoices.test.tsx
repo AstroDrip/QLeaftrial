@@ -7,7 +7,7 @@ import { AdminInvoicesPage } from "./AdminInvoicesPage";
 import { adminApi, type AdminOrder } from "./admin-api";
 import { installPagedFakes } from "./test-pages";
 
-vi.mock("./admin-api", () => ({ adminApi: { orders: vi.fn(), products: vi.fn(), productsPage: vi.fn(), ordersPage: vi.fn(), invoicesPage: vi.fn(), order: vi.fn(), clearOrderTab: vi.fn(), } }));
+vi.mock("./admin-api", () => ({ adminApi: { orders: vi.fn(), products: vi.fn(), productsPage: vi.fn(), ordersPage: vi.fn(), invoicesPage: vi.fn(), order: vi.fn(), clearOrderTab: vi.fn(), sheetsStatus: vi.fn(), syncSheets: vi.fn(), } }));
 
 function order(id: string, overrides: Partial<AdminOrder> = {}): AdminOrder {
   return {
@@ -24,7 +24,7 @@ function client() {
 }
 
 describe("admin invoices", () => {
-  beforeEach(() => { installPagedFakes(adminApi); });
+  beforeEach(() => { installPagedFakes(adminApi); vi.mocked(adminApi.sheetsStatus).mockResolvedValue({ configured: false }); });
   beforeEach(() => vi.mocked(adminApi.orders).mockResolvedValue([
     order("a"), order("b", { paymentStatus: "PENDING", createdAt: "2026-10-27T10:00:00Z" }), order("c", { status: "CANCELLED" }),
   ]));
@@ -36,7 +36,7 @@ describe("admin invoices", () => {
     expect(await screen.findByText("INV-QL-a")).toBeInTheDocument();
     expect(screen.getByText("INV-QL-b")).toBeInTheDocument();
     expect(screen.queryByText("INV-QL-c")).not.toBeInTheDocument();
-    expect(screen.getAllByRole("region").length).toBe(2);
+    expect(screen.getAllByRole("region").length).toBe(3);
 
     fireEvent.click(screen.getByRole("button", { name: "Unpaid" }));
     await waitFor(() => expect(screen.queryByText("INV-QL-a")).not.toBeInTheDocument());
@@ -45,6 +45,15 @@ describe("admin invoices", () => {
 
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-10-28" } });
     expect(await screen.findByText("No invoices match these filters.")).toBeInTheDocument();
+  });
+
+  it("syncs all eligible invoices from the invoices tab", async () => {
+    vi.mocked(adminApi.sheetsStatus).mockResolvedValue({ configured: true, tab: "Orders" });
+    vi.mocked(adminApi.syncSheets).mockResolvedValue({ synced: 1 });
+    render(<QueryClientProvider client={client()}><MemoryRouter><AdminInvoicesPage /></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Sync all orders now" }));
+    expect(await screen.findByText('Updated 1 order in the "Orders" tab.')).toBeInTheDocument();
+    expect(adminApi.syncSheets).toHaveBeenCalledOnce();
   });
 
   it("shows a printable invoice with business details, items and totals", async () => {

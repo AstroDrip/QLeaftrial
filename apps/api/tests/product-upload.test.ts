@@ -194,7 +194,8 @@ describe("signed product uploads", () => {
       stagedImages,
     });
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe("PRODUCT_IDENTITY_CONFLICT");
     const deletedUrls = fetchMock.mock.calls
       .filter(([, init]) => init?.method === "DELETE")
       .map(([url]) => String(url));

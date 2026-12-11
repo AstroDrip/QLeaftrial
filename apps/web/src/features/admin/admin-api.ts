@@ -65,8 +65,8 @@ export const MAX_PRODUCT_PHOTOS = 3;
 export interface CreateAdminProductFields {
   name: string;
   nameAr: string;
-  slug: string;
-  sku: string;
+  slug?: string;
+  sku?: string;
   description: string;
   descriptionAr: string;
   category: string;
@@ -189,6 +189,7 @@ export interface AdminOrder {
   deliveryChargePending?: boolean;
   deliveryFeeConfirmedAt?: string | null;
   sheetSyncedAt?: string | null;
+  archivedAt?: string | null;
   sheetSyncError?: string | null;
   /** Emails to the shop about this order, oldest first. */
   notifications?: OrderNotification[];
@@ -382,7 +383,7 @@ async function photoPayload(file: File, imageAltText: string, directUpload: bool
 export type ProductView = "all" | "drafts" | "review" | "featured" | "unpriced";
 export type ProductPageParams = { page: number; pageSize: number; q?: string; view?: ProductView; sort?: "name" | "newest" | "price-asc" | "price-desc" };
 export type OrderTab = "PENDING" | "CONFIRMED" | "CANCELLED" | "DELIVERED";
-export type OrderPageParams = { page: number; pageSize: number; q?: string; tab: OrderTab; sort?: "newest" | "oldest" | "total-desc" };
+export type OrderPageParams = { page: number; pageSize: number; q?: string; tab: OrderTab; archive?: "active" | "archived"; sort?: "newest" | "oldest" | "total-desc" };
 export type InvoicePageParams = { page: number; pageSize: number; q?: string; from?: string; to?: string; payment?: "all" | "paid" | "unpaid" };
 export type InvoiceTotals = { count: number; totalQar: number; paidQar: number; unpaidQar: number };
 
@@ -448,6 +449,7 @@ export const adminApi = {
     request(`/admin/orders/clear-count?tab=${tab}`),
   clearOrderTab: (tab: "CANCELLED" | "DELIVERED", expectedCount?: number): Promise<{ deleted: number }> =>
     request(`/admin/orders/clear-tab`, { method: "POST", body: JSON.stringify({ tab, expectedCount }) }),
+  setOrderArchived: (id: string, archived: boolean) => request<AdminOrder>(`/admin/orders/${encodeURIComponent(id)}/archive`, { method: "PATCH", body: JSON.stringify({ archived }) }),
   restoreOrder: (id: string, keepPayment = false) => request<AdminOrder>(`/admin/orders/${encodeURIComponent(id)}/restore`, { method: "POST", body: JSON.stringify({ keepPayment }) }),
   invoicesPage: (params: InvoicePageParams): Promise<AdminPage<AdminOrder> & { totals: InvoiceTotals; dayTotals: Record<string, number> }> =>
     request(`/admin/invoices?${listQuery(params)}`),
@@ -531,8 +533,7 @@ export const adminApi = {
     directUpload = import.meta.env.PROD,
     onProgress?: (progress: PhotoProgress) => void,
   ): Promise<AdminProduct> => {
-    if (!input.imageAltText?.trim()) throw new Error("Image alt text is required when a photograph is selected");
-    const { imageAltText: _alt, ...photo } = await photoPayload(file, input.imageAltText, directUpload, onProgress);
+    const photo = await photoPayload(file, input.imageAltText?.trim() || input.name.trim(), directUpload, onProgress);
     return request<AdminProduct>("/admin/products", {
       method: "POST",
       body: JSON.stringify({ ...input, ...photo }),

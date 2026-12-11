@@ -56,6 +56,12 @@ for (const lang of ["en", "ar"] as const) {
     if (info.project.name === "phone") await page.setViewportSize({ width: 390, height: 844 });
     await language(page, lang);
     await page.goto("/services");
+    const photos = page.locator(".services-gallery .service-photo");
+    await expect(photos).toHaveCount(4);
+    for (const photo of await photos.all()) {
+      await photo.scrollIntoViewIfNeeded();
+      await expect.poll(() => photo.evaluate(img => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0 && (img as HTMLImageElement).naturalWidth === (img as HTMLImageElement).naturalHeight)).toBe(true);
+    }
     const section = page.locator("#service-enquiry");
     const intro = section.locator(".brand-enquiry__intro");
     const guide = section.locator(".brand-enquiry__guide");
@@ -79,18 +85,25 @@ for (const lang of ["en", "ar"] as const) {
     const card = page.locator(".admin-product-card").filter({ has: page.getByRole("heading", { name: lang === "en" ? "E2E Care Fern" : "سرخس العناية للاختبار" }) });
     await expect(card).toHaveCount(1);
     await expect(card.locator(".admin-product-card__editor textarea")).toHaveCount(0);
-    await expect(card.locator(".admin-product-card__field input")).toBeHidden();
+    await expect(card.locator(".admin-product-card__field input")).toBeVisible();
+    const category = card.locator(".admin-product-category-quick");
+    await expect(category).not.toHaveAttribute("open", "");
+    await category.locator("summary").first().click();
+    await expect(category.locator("select")).toBeVisible();
+    await category.locator("summary").first().click();
+    await expect(category.locator("select")).toHaveCount(0);
     await card.locator(".admin-product-card__expand").click();
     await expect(card.locator(".admin-product-card__field input")).toBeVisible();
     await expect(card.locator(".admin-product-card__organisation")).not.toHaveAttribute("open", "");
     await card.locator(".admin-product-card__editor > summary").click();
     await expect(card.locator(".admin-product-card__editor textarea")).toBeVisible();
+    await expect(card.locator('input[aria-label$=" height"]')).toBeVisible();
     const care = card.locator(".admin-product-details-form__group").first();
     await expect(care).not.toHaveAttribute("open", "");
     await care.locator("summary").click();
     await expect(care.locator("input").first()).toBeVisible();
     await card.locator(".admin-product-card__expand").click();
-    await expect(card.locator(".admin-product-card__field input")).toBeHidden();
+    await expect(card.locator(".admin-product-card__field input")).toBeVisible();
     await noOverflow(page);
     await page.goto("/admin/blog");
     const blog = page.getByTestId("admin-blog-page");
@@ -140,6 +153,8 @@ for (const lang of ["en", "ar"] as const) {
     await page.emulateMedia({ colorScheme: info.project.name === "phone" ? "dark" : "light" });
     await language(page, lang);
     await page.goto("/shop");
+    await expect(page.locator(".catalog__sort-icon svg")).toBeVisible();
+    await expect(page.getByTestId("placement-filter")).toHaveCount(0);
     await expectReadableSelect(page, '[data-testid="sort-select"]', "light");
     await page.locator('[data-testid="sort-select"]').selectOption("name-asc");
     await expect(page.locator('[data-testid="sort-select"]')).toHaveValue("name-asc");

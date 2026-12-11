@@ -6,19 +6,19 @@ import "./BrandPages.css";
 
 // Extend only with owner-confirmed services. These are enquiries, not preset packages.
 const services = [
-  { en: "Watering and irrigation", ar: "الري والسقاية", body: "Regular watering and soil-moisture checks help avoid overwatering and root rot.", bodyAr: "ري منتظم وفحص رطوبة التربة للمساعدة على تجنب الإفراط في الري وتعفن الجذور." },
-  { en: "Pruning and trimming", ar: "التقليم والتشذيب", body: "We remove dry and yellow leaves, trim dead branches and maintain the plant's shape.", bodyAr: "نزيل الأوراق الجافة والصفراء ونقص الأغصان الميتة ونحافظ على شكل النبات." },
-  { en: "Leaf cleaning", ar: "تنظيف الأوراق", body: "We clean dust from leaves to keep foliage looking healthy and shiny, and clear away dead leaves and debris.", bodyAr: "ننظف الغبار عن الأوراق للحفاظ على مظهرها الصحي ولمعانها، ونزيل الأوراق الميتة والمخلفات." },
-  { en: "Fertilizing", ar: "التسميد", body: "We provide suitable nutrients through monthly or seasonal fertilizing.", bodyAr: "نوفر العناصر الغذائية المناسبة من خلال التسميد الشهري أو الموسمي." },
+  { image: "watering.webp", pixels: 784, alt: "Watering a potted Monstera", altAr: "ري نبات مونستيرا في أصيص", en: "Watering and irrigation", ar: "الري والسقاية", body: "Regular watering and soil-moisture checks help avoid overwatering and root rot.", bodyAr: "ري منتظم وفحص رطوبة التربة للمساعدة على تجنب الإفراط في الري وتعفن الجذور." },
+  { image: "pruning.webp", pixels: 873, alt: "Trimming a yellow leaf from a peace lily", altAr: "تقليم ورقة صفراء من زنبق السلام", en: "Pruning and trimming", ar: "التقليم والتشذيب", body: "We remove dry and yellow leaves, trim dead branches and maintain the plant's shape.", bodyAr: "نزيل الأوراق الجافة والصفراء ونقص الأغصان الميتة ونحافظ على شكل النبات." },
+  { image: "leaf-cleaning.webp", pixels: 876, alt: "Wiping a broad green leaf with a soft cloth", altAr: "مسح ورقة خضراء بقطعة قماش ناعمة", en: "Leaf cleaning", ar: "تنظيف الأوراق", body: "We clean dust from leaves to keep foliage looking healthy and shiny, and clear away dead leaves and debris.", bodyAr: "ننظف الغبار عن الأوراق للحفاظ على مظهرها الصحي ولمعانها، ونزيل الأوراق الميتة والمخلفات." },
+  { image: "fertilizing.webp", pixels: 881, alt: "Measuring liquid fertilizer beside a snake plant", altAr: "قياس سماد سائل بجانب نبات جلد النمر", en: "Fertilizing", ar: "التسميد", body: "We provide suitable nutrients through monthly or seasonal fertilizing.", bodyAr: "نوفر العناصر الغذائية المناسبة من خلال التسميد الشهري أو الموسمي." },
 ];
 
 export function ServicesPage() {
   const { isArabic } = useSiteLanguage();
   const title = isArabic ? "العناية بنباتات المكاتب" : "Office plant maintenance";
   const description = isArabic ? "العناية بنباتات مكتبك، من الري والتقليم إلى تنظيف الأوراق والتسميد." : "Care for your office plants, from watering and pruning to leaf cleaning and fertilizing.";
-  return <section className="page-shell brand-page">
+  return <section className="page-shell brand-page services-page">
     <Seo title={title} description={description} path="/services" />
-    <header className="brand-hero">
+    <header className="brand-hero services-hero">
       <div>
         <p className="eyebrow">{isArabic ? "خدمات QLeaves" : "QLeaves services"}</p>
         <h1>{title}</h1>
@@ -26,15 +26,20 @@ export function ServicesPage() {
         <div className="brand-copy"><p>{isArabic ? "تحتاج نباتات المكتب إلى عناية منتظمة بالتربة والأوراق والنمو. تشمل خدماتنا مهام العناية التالية، ويمكنك التواصل معنا لمناقشة ما تحتاجه نباتاتك." : "Office plants need regular attention to their soil, leaves and growth. Our maintenance services cover the care tasks below. Tell us about your plants so we can discuss what they need."}</p></div>
         <a className="primary-button" href="#service-enquiry">{isArabic ? "استفسر عن العناية بالنباتات" : "Ask about plant care"}</a>
       </div>
-      <img className="brand-photo" src="/media/categories/tabletop-plants-960.webp" alt={isArabic ? "أوراق نبات عصاري قرب نافذة" : "Succulent foliage near a window"} width={960} height={960} decoding="async" />
     </header>
-    <div className="brand-services">
+    <section className="services-overview" aria-labelledby="services-heading">
+      <h2 id="services-heading">{isArabic ? "خدماتنا" : "Our services"}</h2>
+    <div className="brand-services services-gallery">
       {services.map((service, index) => <section className="brand-service" key={service.en} aria-labelledby={`service-${index}`}>
+        <img className="service-photo" src={`/media/services/${service.image}`} width={service.pixels} height={service.pixels} alt={isArabic ? service.altAr : service.alt} loading="lazy" decoding="async" />
+        <div className="service-copy">
         <span className="brand-service__number" aria-hidden="true">0{index + 1}</span>
         <h2 id={`service-${index}`}>{isArabic ? service.ar : service.en}</h2>
         <p>{isArabic ? service.bodyAr : service.body}</p>
+        </div>
       </section>)}
     </div>
+    </section>
     <section className="brand-enquiry" id="service-enquiry" aria-labelledby="service-enquiry-heading">
       <div className="brand-enquiry__intro">
         <p className="eyebrow">{isArabic ? "لنتحدث عن نباتاتك" : "Let’s talk plant care"}</p>

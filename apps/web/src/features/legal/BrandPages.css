@@ -49,3 +49,17 @@
   .brand-enquiry { grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "guide" "contact"; margin-block: var(--space-3); }
   .brand-enquiry .brand-enquiry__contact { width: 100%; }
 }
+
+/* Four real service photographs, kept square and separate from the readable copy. */
+.services-page .services-hero { grid-template-columns: minmax(0, 1fr); text-align: center; justify-items: center; padding-block: clamp(1rem, 4vw, 3rem); }
+.services-hero h1, .services-hero p:not(.eyebrow), .services-hero .brand-copy p { max-width: 36ch; margin-inline: auto; }
+.services-hero .brand-copy p { max-width: 65ch; }
+.services-overview { display: grid; gap: 1.5rem; }
+.services-overview > h2 { font-size: clamp(1.8rem, 3vw, 2.6rem); }
+.services-page .services-gallery { margin-block: 0; gap: clamp(1rem, 3vw, 2rem); }
+.services-gallery .brand-service { overflow: hidden; display: grid; grid-template-rows: auto 1fr; padding: 0; }
+.service-photo { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; background: var(--surface); }
+.service-copy { display: grid; align-content: start; gap: .6rem; padding: clamp(1rem, 3vw, 2rem); }
+.service-copy .brand-service__number { margin: 0; }
+.service-copy p { margin: 0; }
+@media (min-width: 600px) and (max-width: 860px) { .services-page .services-gallery { grid-template-columns: repeat(2,minmax(0,1fr)); } }

@@ -243,6 +243,8 @@ model Order {
   // Google Sheets mirror: when this order's row was last written, or why the last attempt failed (a code only).
   sheetSyncedAt  DateTime?
   sheetSyncError String?
+  // Workspace visibility only; archived orders remain delivered, paid and invoiceable.
+  archivedAt DateTime?
   // Checkout map: the confirmed location, or true when the customer could only give a written address (map or search
   // unavailable). Neither on older orders.
   deliveryLocation       OrderDeliveryLocation?
@@ -254,6 +256,7 @@ model Order {
 
   // Admin lists: one status tab newest first, and date ranges for invoices.
   @@index([status, createdAt])
+  @@index([status, archivedAt, createdAt])
   @@index([createdAt])
 }
 
@@ -263,7 +266,7 @@ model AdminAuditLog {
   id          String   @id @default(cuid())
   adminUserId String?
   adminName   String
-  // "order.status" | "order.payment" | "order.deliveryFee" | "order.edit" | "order.delete"
+  // "order.status" | "order.payment" | "order.deliveryFee" | "order.edit" | "order.delete" | "order.archive" | "order.unarchive"
   action      String
   orderId     String?
   orderNumber String?

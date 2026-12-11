@@ -3,14 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStoreSettings, type StoreSettings } from "../../app/providers";
 import { useSiteLanguage } from "../../app/providers";
 import { adminApi } from "./admin-api";
+import { SheetSyncPanel } from "./SheetSyncPanel";
 
 export function AdminDashboardPage() {
   const { content, isArabic } = useSiteLanguage();
   const t = isArabic
-    ? { ordersToday: "طلبات اليوم", pendingOrders: "طلبات قيد الانتظار", confirmedOrders: "طلبات مؤكدة", pending: "مدفوعات معلقة", loading: "جارٍ تحميل لوحة التحكم…", loadError: "تعذر تحميل لوحة التحكم.", orderingTitle: "الطلب من المتجر", orderingBody: "أوقف الطلبات لإخفاء الأسعار وأزرار السلة من المتجر.", settingsLoading: "جارٍ تحميل إعدادات المتجر…", settingsError: "تعذر تحميل إعدادات المتجر.", orderingError: "تعذر تحديث حالة الطلبات.", enabled: "الطلبات مفعّلة", disabled: "الطلبات متوقفة", businessTitle: "بيانات النشاط والتوصيل", businessBody: "أدخل بيانات النشاط التجاري الموثقة التي تظهر للعملاء في صفحة «من نحن» وعلى الفواتير.", gatewayNote: "اختيار رابط الدفع ليس ربطًا ببوابة دفع. اربط مزود دفع مرخصًا في قطر وتحقق منه قبل الإطلاق.", businessError: "تعذر حفظ بيانات النشاط.", cr: "رقم السجل التجاري", license: "رقم ترخيص التجارة الإلكترونية", address: "العنوان المسجل", email: "بريد خدمة العملاء", phone: "هاتف خدمة العملاء في قطر", saving: "جارٍ الحفظ…", save: "حفظ بيانات النشاط", sheetTitle: "جدول Google", sheetBody: "تُضاف الطلبات التي تم توصيلها ودفعها تلقائيًا إلى جدول Google. يمكنك أيضًا مزامنتها يدويًا في أي وقت.", sheetOff: "غير مفعّل بعد. أضف بيانات حساب الخدمة في إعدادات الخادم (انظر دليل النشر).", sheetOpen: "فتح الجدول", sheetSync: "مزامنة كل الطلبات الآن", sheetSyncing: "جارٍ المزامنة…", sheetDone: (count: number, tab: string) => (count ? `تم تحديث ${count} طلب في ورقة "${tab}".` : `لا توجد طلبات تم توصيلها ودفعها بعد. يُضاف الطلب إلى ورقة "${tab}" عندما يتم توصيله ودفعه.`), sheetFailed: "تعذرت المزامنة. تحقق من مشاركة الجدول مع حساب الخدمة ثم حاول مجددًا.", sheetOn: (tab: string) => `متصل بالورقة "${tab}".` }
-    : { ordersToday: "Orders today", pendingOrders: "Pending orders", confirmedOrders: "Confirmed orders", pending: "Pending payouts", loading: "Loading dashboard…", loadError: "Could not load dashboard.", orderingTitle: "Storefront ordering", orderingBody: "Turn off ordering to hide prices and cart controls from the storefront.", settingsLoading: "Loading storefront settings…", settingsError: "Could not load storefront settings.", orderingError: "Could not update storefront ordering.", enabled: "Ordering enabled", disabled: "Ordering disabled", businessTitle: "Business details and delivery", businessBody: "Enter verified business information. It appears on the About us page and on invoices.", gatewayNote: "Payment-link selection is not a payment-gateway integration. Connect and verify your Qatar-licensed provider separately before launch.", businessError: "Could not save business details.", cr: "Commercial Registration (CR) number", license: "E-commerce license number", address: "Registered business address", email: "Customer service email", phone: "Qatar customer service phone", saving: "Saving…", save: "Save business details", sheetTitle: "Google Sheet", sheetBody: "Delivered orders that have been paid are added to your Google Sheet automatically. You can also sync them all by hand at any time.", sheetOff: "Not set up yet. Add the service-account details in the server settings (see the deployment guide).", sheetOpen: "Open sheet", sheetSync: "Sync all orders now", sheetSyncing: "Syncing…", sheetDone: (count: number, tab: string) => (count ? `Updated ${count} order${count === 1 ? "" : "s"} in the "${tab}" tab.` : `No delivered, paid orders yet. An order is added to the "${tab}" tab once it is marked Delivered and Paid.`), sheetFailed: "The sync failed. Check that the sheet is shared with the service account, then try again.", sheetOn: (tab: string) => `Connected to the "${tab}" tab.` };
-  const sheets = useQuery({ queryKey: ["admin", "sheets"], queryFn: adminApi.sheetsStatus, retry: false });
-  const syncSheets = useMutation({ mutationFn: adminApi.syncSheets });
+    ? { ordersToday: "طلبات اليوم", pendingOrders: "طلبات قيد الانتظار", confirmedOrders: "طلبات مؤكدة", pending: "مدفوعات معلقة", loading: "جارٍ تحميل لوحة التحكم…", loadError: "تعذر تحميل لوحة التحكم.", orderingTitle: "الطلب من المتجر", orderingBody: "أوقف الطلبات لإخفاء الأسعار وأزرار السلة من المتجر.", settingsLoading: "جارٍ تحميل إعدادات المتجر…", settingsError: "تعذر تحميل إعدادات المتجر.", orderingError: "تعذر تحديث حالة الطلبات.", enabled: "الطلبات مفعّلة", disabled: "الطلبات متوقفة", businessTitle: "بيانات النشاط والتوصيل", businessBody: "أدخل بيانات النشاط التجاري الموثقة التي تظهر للعملاء في صفحة «من نحن» وعلى الفواتير.", gatewayNote: "اختيار رابط الدفع ليس ربطًا ببوابة دفع. اربط مزود دفع مرخصًا في قطر وتحقق منه قبل الإطلاق.", businessError: "تعذر حفظ بيانات النشاط.", cr: "رقم السجل التجاري", license: "رقم ترخيص التجارة الإلكترونية", address: "العنوان المسجل", email: "بريد خدمة العملاء", phone: "هاتف خدمة العملاء في قطر", saving: "جارٍ الحفظ…", save: "حفظ بيانات النشاط" }
+    : { ordersToday: "Orders today", pendingOrders: "Pending orders", confirmedOrders: "Confirmed orders", pending: "Pending payouts", loading: "Loading dashboard…", loadError: "Could not load dashboard.", orderingTitle: "Storefront ordering", orderingBody: "Turn off ordering to hide prices and cart controls from the storefront.", settingsLoading: "Loading storefront settings…", settingsError: "Could not load storefront settings.", orderingError: "Could not update storefront ordering.", enabled: "Ordering enabled", disabled: "Ordering disabled", businessTitle: "Business details and delivery", businessBody: "Enter verified business information. It appears on the About us page and on invoices.", gatewayNote: "Payment-link selection is not a payment-gateway integration. Connect and verify your Qatar-licensed provider separately before launch.", businessError: "Could not save business details.", cr: "Commercial Registration (CR) number", license: "E-commerce license number", address: "Registered business address", email: "Customer service email", phone: "Qatar customer service phone", saving: "Saving…", save: "Save business details" };
   const dashboard = useQuery({ queryKey: ["admin", "dashboard"], queryFn: adminApi.dashboard });
   const settings = useStoreSettings();
   const queryClient = useQueryClient();
@@ -81,21 +80,7 @@ export function AdminDashboardPage() {
         ) : null}
       </section>
 
-      <section className="admin-sheet-sync" aria-labelledby="sheet-sync-title">
-        <div>
-          <h2 id="sheet-sync-title">{t.sheetTitle}</h2>
-          <p>{t.sheetBody}</p>
-          {sheets.isSuccess ? <p className="admin-sheet-sync__status">{sheets.data.configured ? t.sheetOn(sheets.data.tab ?? "Orders") : t.sheetOff}</p> : null}
-          {syncSheets.isSuccess ? <p role="status" className="admin-sheet-sync__ok">{t.sheetDone(syncSheets.data.synced, sheets.data?.tab ?? "Orders")}</p> : null}
-          {syncSheets.isError ? <p role="alert" className="admin-sheet-sync__error">{t.sheetFailed}</p> : null}
-        </div>
-        {sheets.data?.configured ? (
-          <div className="admin-actions">
-            {sheets.data.sheetUrl ? <a className="primary-button primary-button--secondary" href={sheets.data.sheetUrl} target="_blank" rel="noreferrer">{t.sheetOpen}</a> : null}
-            <button type="button" className="primary-button" disabled={syncSheets.isPending} onClick={() => syncSheets.mutate()}>{syncSheets.isPending ? t.sheetSyncing : t.sheetSync}</button>
-          </div>
-        ) : null}
-      </section>
+      <SheetSyncPanel />
 
       <section className="admin-business-settings" aria-labelledby="business-setting-title">
         <div>

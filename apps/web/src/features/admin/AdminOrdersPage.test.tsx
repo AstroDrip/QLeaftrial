@@ -8,7 +8,7 @@ import { adminApi, type AdminOrder } from "./admin-api";
 import { installPagedFakes } from "./test-pages";
 
 vi.mock("./admin-api", () => ({
-  adminApi: { orders: vi.fn(), products: vi.fn(), updateOrderStatus: vi.fn(), updatePaymentStatus: vi.fn(), acceptEditedOrder: vi.fn(), deleteOrder: vi.fn(), restoreOrder: vi.fn(), deleteOrders: vi.fn(), productsPage: vi.fn(), ordersPage: vi.fn(), invoicesPage: vi.fn(), order: vi.fn(), orderClearCount: vi.fn(), clearOrderTab: vi.fn() },
+  adminApi: { orders: vi.fn(), products: vi.fn(), updateOrderStatus: vi.fn(), updatePaymentStatus: vi.fn(), acceptEditedOrder: vi.fn(), deleteOrder: vi.fn(), restoreOrder: vi.fn(), setOrderArchived: vi.fn(), deleteOrders: vi.fn(), productsPage: vi.fn(), ordersPage: vi.fn(), invoicesPage: vi.fn(), order: vi.fn(), orderClearCount: vi.fn(), clearOrderTab: vi.fn() },
 }));
 
 function order(orderNumber: string, status: string): AdminOrder {
@@ -73,6 +73,16 @@ describe("AdminOrdersPage", () => {
     await waitFor(() => expect(adminApi.clearOrderTab).toHaveBeenCalledWith("DELIVERED", 1));
   });
 
+  it("explains why clearing a finished tab may delete nothing", async () => {
+    vi.mocked(adminApi.orders).mockResolvedValue([{ ...order("QL-9", "DELIVERED"), paymentStatus: "PAID" }]);
+    vi.mocked(adminApi.orderClearCount).mockResolvedValue({ count: 0 });
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
+    await userEvent.click(await screen.findByRole("tab", { name: /Delivered/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Clear Delivered" }));
+    expect(await screen.findByText(/No orders are eligible for deletion/)).toBeVisible();
+    expect(adminApi.clearOrderTab).not.toHaveBeenCalled();
+  });
+
   it("links every non-declined order to its invoice", async () => {
     vi.mocked(adminApi.orders).mockResolvedValue([order("QL-1", "CONFIRMED"), order("QL-9", "CANCELLED")]);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -108,7 +118,7 @@ describe("AdminOrdersPage", () => {
     expect(card.queryByRole("button", { name: "Confirm payment received" })).not.toBeInTheDocument();
   });
 
-  it("offers a paid declined order restore without offering deletion", async () => {
+  it("offers a paid declined order restore while disabling deletion", async () => {
     const declined = { ...order("QL-1", "CANCELLED"), paymentStatus: "PAID", paymentVerifiedAt: "2026-12-11T00:00:00Z", refundRequiredAt: "2026-12-11T00:01:00Z" };
     vi.mocked(adminApi.orders).mockResolvedValue([declined]);
     vi.mocked(adminApi.restoreOrder).mockResolvedValue({ ...declined, status: "PENDING", refundRequiredAt: null });
@@ -117,7 +127,7 @@ describe("AdminOrdersPage", () => {
       render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
       await userEvent.click(await screen.findByRole("tab", { name: /Declined/ }));
       const card = within(await screen.findByTestId("order-QL-1"));
-      expect(card.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+      expect(card.getByRole("button", { name: "Delete" })).toBeDisabled();
       expect(card.getByRole("button", { name: /Payment status.*Paid/ })).toBeDisabled();
       const restore = card.getByRole("button", { name: "Restore to Pending" });
       await userEvent.click(restore);
@@ -126,6 +136,38 @@ describe("AdminOrdersPage", () => {
       await userEvent.click(restore);
       expect(adminApi.restoreOrder).toHaveBeenCalledWith("QL-1", true);
     } finally { confirm.mockRestore(); }
+  });
+
+  it("shows individual deletion on delivered orders but protects paid synced records", async () => {
+    vi.mocked(adminApi.orders).mockResolvedValue([order("QL-1", "DELIVERED"), { ...order("QL-2", "DELIVERED"), paymentStatus: "PAID", sheetSyncedAt: "2026-12-11T00:00:00Z" }]);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
+    await userEvent.click(await screen.findByRole("tab", { name: /Delivered/ }));
+    expect(within(await screen.findByTestId("order-QL-1")).getByRole("button", { name: "Delete" })).toBeEnabled();
+    expect(within(await screen.findByTestId("order-QL-2")).getByRole("button", { name: "Delete" })).toBeDisabled();
+  });
+
+  it("archives and restores a paid delivered order without exposing deletion", async () => {
+    const delivered = { ...order("QL-1", "DELIVERED"), paymentStatus: "PAID", sheetSyncedAt: "2026-12-11T00:00:00Z" };
+    let current: AdminOrder = delivered;
+    vi.mocked(adminApi.orders).mockImplementation(async () => [current]);
+    vi.mocked(adminApi.setOrderArchived).mockImplementation(async (_id, archived) => {
+      current = { ...current, archivedAt: archived ? "2026-12-11T01:00:00Z" : null };
+      return current;
+    });
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
+    await userEvent.click(await screen.findByRole("tab", { name: /Delivered/ }));
+    await userEvent.click(within(await screen.findByTestId("order-QL-1")).getByRole("button", { name: /^Archive$/ }));
+    await waitFor(() => expect(screen.queryByTestId("order-QL-1")).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "View archive" }));
+    const archived = within(await screen.findByTestId("order-QL-1"));
+    expect(archived.getByRole("link", { name: "Invoice" })).toBeVisible();
+    expect(archived.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear Delivered" })).not.toBeInTheDocument();
+    await userEvent.click(archived.getByRole("button", { name: "Unarchive" }));
+    await waitFor(() => expect(screen.queryByTestId("order-QL-1")).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Show delivered" }));
+    expect(within(await screen.findByTestId("order-QL-1")).getByRole("button", { name: /^Archive$/ })).toBeVisible();
+    expect(vi.mocked(adminApi.setOrderArchived).mock.calls).toEqual([["QL-1", true], ["QL-1", false]]);
   });
 
   it("sends the customer a thank-you with their invoice link, and says what changed in an edited order", async () => {

@@ -11,6 +11,7 @@ import { removeStoredProductImage, storagePathFromPublicUrl, storeProductImage }
 import { finalizeProductImages, removeProductImagePaths } from "./product-upload.service.js";
 import { MEDIA_SELECTION, photosFromMedia, type AdminPhoto, type MediaRecord } from "./admin-product-photos.service.js";
 import { randomUUID } from "node:crypto";
+import { newProductIdentity, capitalizeProductName } from "../../lib/product-identity.js";
 import { MAX_PRODUCT_PHOTOS } from "../../lib/product-photos.js";
 
 const adminProductSelection = {
@@ -374,7 +375,7 @@ export async function updateAdminProduct(
       throw new ApiError(404, "PRODUCT_NOT_FOUND", "Product not found");
     }
 
-    const requested = input;
+    const requested = { ...input, ...(input.name !== undefined ? { name: capitalizeProductName(input.name) } : {}) };
     const productFields = Object.fromEntries(
       Object.entries(requested).filter(([, value]) => value !== undefined),
     ) as ProductUpdateData;
@@ -420,7 +421,7 @@ function mediaRows(
   altText: string | undefined,
   contentHash?: string,
 ): MediaRow[] {
-  if (!altText) return [];
+  if (!altText || (!finalizedImages.length && !legacyImage)) return [];
   // One photograph: both of its files share a key.
   const photo = { photoKey: randomUUID(), ...(contentHash ? { contentHash } : {}) };
   if (finalizedImages.length === 0) return [{ url: legacyImage!.url, altText, sortOrder: 0, ...photo }];
@@ -440,6 +441,10 @@ function mediaRows(
 export async function createAdminProduct(input: CreateAdminProductInput, actor: Actor = { id: null, name: "Admin" }): Promise<AdminProduct> {
   // A product without a confirmed price (0 QAR) is kept as an unpublished draft instead of being refused; it can be
   // published once it has a price.
+  const generated = newProductIdentity(input.name);
+  const slug = input.slug ?? generated.slug;
+  const sku = input.sku ?? generated.sku;
+  const name = capitalizeProductName(input.name);
   const published = input.priceQar > 0;
   assertSellable({ published, priceQar: input.priceQar, compareAtPriceQar: input.compareAtPriceQar });
   const usesPostgreSql = process.env.QLEAVES_DATABASE_PROVIDER === "postgresql";
@@ -449,10 +454,10 @@ export async function createAdminProduct(input: CreateAdminProductInput, actor: 
 
   const stagedPaths = input.stagedImages?.map((image) => image.stagingPath) ?? [];
   const finalizedImages = input.stagedImages
-    ? await finalizeProductImages(input.stagedImages, input.slug)
+    ? await finalizeProductImages(input.stagedImages, slug)
     : [];
   const legacyImage = input.imageDataUrl
-    ? await storeProductImage(input.imageDataUrl, input.slug)
+    ? await storeProductImage(input.imageDataUrl, slug)
     : undefined;
   const finalStoragePaths = finalizedImages.map((image) => image.storagePath);
 
@@ -461,9 +466,9 @@ export async function createAdminProduct(input: CreateAdminProductInput, actor: 
       const repository = tx.product as unknown as AdminProductCreateRepository;
       const created = await repository.create({
       data: {
-        slug: input.slug,
-        sku: input.sku,
-        name: input.name,
+        slug,
+        sku,
+        name,
         ...(input.nameAr !== undefined ? { nameAr: input.nameAr } : {}),
         description: input.description,
         ...(input.descriptionAr !== undefined ? { descriptionAr: input.descriptionAr } : {}),
@@ -480,7 +485,7 @@ export async function createAdminProduct(input: CreateAdminProductInput, actor: 
             .map((key) => [key, input[key]]),
         ),
         media: {
-          create: mediaRows(finalizedImages, legacyImage, input.imageAltText, input.contentHash),
+          create: mediaRows(finalizedImages, legacyImage, input.imageAltText ?? name, input.contentHash),
         },
       },
       select: adminProductSelection,
@@ -520,6 +525,7 @@ export async function createAdminProduct(input: CreateAdminProductInput, actor: 
         }));
       }
     }
+    if (error && typeof error === "object" && (error as { code?: unknown }).code === "P2002") throw new ApiError(409, "PRODUCT_IDENTITY_CONFLICT", "A product already uses this identifier. Please try again");
     throw error;
   }
 }

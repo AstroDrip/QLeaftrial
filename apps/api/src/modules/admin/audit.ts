@@ -3,7 +3,7 @@ import { prisma } from "../../lib/prisma.js";
 // Who is acting. Taken from the admin session, never from the request body.
 export type Actor = { id: string | null; name: string };
 
-export type AuditAction = "order.status" | "order.payment" | "order.deliveryFee" | "order.edit" | "order.delete";
+export type AuditAction = "order.status" | "order.payment" | "order.deliveryFee" | "order.edit" | "order.delete" | "order.archive" | "order.unarchive";
 
 export function actorFrom(locals: Record<string, unknown>): Actor {
   const admin = locals.admin as { id?: unknown; name?: unknown } | undefined;
