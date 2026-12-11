@@ -38,6 +38,12 @@ function fillNewPlantForm(altText = "Fern in a pot") {
   return form;
 }
 
+function openGroup(label: string) {
+  const details = screen.getByText(label).parentElement as HTMLDetailsElement;
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+}
+
 describe("AdminProductsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -102,13 +108,20 @@ describe("AdminProductsPage", () => {
     expect(price).toHaveValue(210);
   });
 
-  it("shows name, category, light and description in the English view without switching language", async () => {
+  it("shows a compact product summary and reveals the description and care fields on demand", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
     expect(await screen.findByRole("heading", { level: 2, name: "Monstera" })).toBeInTheDocument();
-    expect(screen.getByText("Bright indirect")).toBeInTheDocument();
-    expect(screen.getByText("A lovely plant for your home.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/monstera english description/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("A lovely plant for your home.")).not.toBeInTheDocument();
     expect(screen.getByText("Published")).toBeInTheDocument();
+    const summary = screen.getByText("Edit details");
+    (summary.parentElement as HTMLDetailsElement).open = true;
+    fireEvent(summary.parentElement!, new Event("toggle"));
+    expect(screen.getByRole("textbox", { name: /monstera english description/i })).toHaveValue("A lovely plant for your home.");
+    openGroup("Care & size");
+    expect(screen.getByRole("textbox", { name: /monstera english light/i })).toHaveValue("Bright indirect");
+    expect(screen.getByText("Advanced product options").parentElement).not.toHaveAttribute("open");
   });
 
   it("hands one selected image to the upload workflow and disables duplicate submission", async () => {
@@ -162,6 +175,7 @@ describe("AdminProductsPage", () => {
     fireEvent(summary.parentElement!, new Event("toggle"));
     const name = screen.getByRole("textbox", { name: /monstera english name/i });
     fireEvent.change(name, { target: { value: "Monstera Deliciosa" } });
+    openGroup("Care & size");
     fireEvent.change(screen.getByRole("textbox", { name: /monstera english light/i }), { target: { value: "" } });
     await act(async () => {
       fireEvent.submit(name.closest("form")!);
@@ -169,6 +183,19 @@ describe("AdminProductsPage", () => {
 
     expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { name: "Monstera Deliciosa", light: null });
     expect(await screen.findByText("Details saved")).toBeInTheDocument();
+  });
+
+  it("cancels detail changes without saving, leaving the quick price and photos available", async () => {
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AdminProductsPage /></QueryClientProvider>);
+    await screen.findByText("Edit details");
+    openGroup("Edit details");
+    fireEvent.change(screen.getByRole("textbox", { name: /monstera english name/i }), { target: { value: "Unsaved name" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(adminApi.updateProduct).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Monstera" })).toBeInTheDocument();
+    expect(screen.getByRole("spinbutton", { name: /monstera price/i })).toHaveValue(180);
+    openGroup("Edit details");
+    expect(screen.getByRole("textbox", { name: /monstera english name/i })).toHaveValue("Monstera");
   });
 
   const renderPage = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AdminProductsPage /></QueryClientProvider>);
@@ -314,6 +341,7 @@ describe("AdminProductsPage", () => {
     await act(async () => { fireEvent.change(screen.getByLabelText("Monstera: Replace"), { target: { files: [file] } }); });
     await waitFor(() => expect(adminApi.replacePhoto).toHaveBeenCalledWith("plant-1", "b", file, "Monstera b", expect.any(Function)));
 
+    openGroup("Photo accessibility");
     const description = await screen.findByLabelText("Photo description");
     fireEvent.change(description, { target: { value: "Monstera leaf close-up" } });
     await act(async () => { fireEvent.submit(description.closest("form")!); });
@@ -342,6 +370,7 @@ describe("AdminProductsPage", () => {
     const summary = await screen.findByText("Edit details");
     (summary.parentElement as HTMLDetailsElement).open = true;
     fireEvent(summary.parentElement!, new Event("toggle"));
+    openGroup("Care & size");
     expect(screen.getByText(/empty items are not shown to customers/i)).toBeInTheDocument();
     fireEvent.change(screen.getByRole("textbox", { name: /monstera english humidity/i }), { target: { value: "Average room humidity" } });
     fireEvent.change(screen.getByRole("textbox", { name: /monstera english temperature/i }), { target: { value: "18 to 30 °C" } });
@@ -353,6 +382,7 @@ describe("AdminProductsPage", () => {
     const arabicSummary = screen.getByText("Edit Arabic details");
     (arabicSummary.parentElement as HTMLDetailsElement).open = true;
     fireEvent(arabicSummary.parentElement!, new Event("toggle"));
+    openGroup("Care & size");
     const soil = await screen.findByRole("textbox", { name: /monstera arabic soil/i });
     fireEvent.change(soil, { target: { value: "خلطة جيدة التصريف" } });
     await act(async () => { fireEvent.submit(soil.closest("form")!); });
@@ -365,6 +395,7 @@ describe("AdminProductsPage", () => {
     const summary = await screen.findByText("Edit details");
     (summary.parentElement as HTMLDetailsElement).open = true;
     fireEvent(summary.parentElement!, new Event("toggle"));
+    openGroup("Care & size");
     const height = screen.getByRole("spinbutton", { name: /monstera height/i });
     fireEvent.change(height, { target: { value: "0" } });
     await act(async () => { fireEvent.submit(height.closest("form")!); });
@@ -478,6 +509,7 @@ describe("AdminProductsPage", () => {
 
     const card = screen.getByRole("heading", { name: "Monstera" }).closest("li")!;
     await user.click(within(card).getByText("Edit details"));
+    await user.click(within(card).getByText("Advanced product options"));
     await user.click(within(card).getByLabelText(/featured on the home page/i));
     await user.type(within(card).getByLabelText(/monstera original price/i), "220");
     await user.selectOptions(within(card).getByLabelText(/monstera care level/i), "easy");

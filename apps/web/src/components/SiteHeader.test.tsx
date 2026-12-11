@@ -21,9 +21,10 @@ function Where() {
   return <output data-testid="where">{useLocation().pathname}</output>;
 }
 
-function renderHeader(path = "/") {
+function renderHeader(path = "/", categoryCounts?: Record<string, number>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnMount: false } } });
   client.setQueryData(["storefront-settings"], settings);
+  if (categoryCounts) client.setQueryData(["catalog-filters"], { categoryCounts });
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}><Providers client={client}><SiteHeader /><Where /></Providers></MemoryRouter>
@@ -58,6 +59,31 @@ describe("SiteHeader menu", () => {
       ["Home", "/"], ["Shop", "/shop"], ["Blog", "/blog"], ["Services", "/services"], ["About us", "/about"],
     ]);
     expect(within(menu).getByRole("link", { name: "Home" })).toHaveClass("active");
+  });
+
+  it("keeps parent category links usable and opens only one child group at a time", async () => {
+    stubScreen(390);
+    const user = userEvent.setup();
+    renderHeader("/", { indoor: 8, "indoor-premium": 3, outdoor: 5, trees: 2, "garden-materials": 1 });
+    await user.click(screen.getByRole("button", { name: "Open menu" }));
+    const menu = within(screen.getByRole("navigation", { name: "Menu" }));
+    const indoor = menu.getByRole("button", { name: /expand indoor plants/i });
+    const outdoor = menu.getByRole("button", { name: /expand outdoor plants/i });
+    expect(indoor).toHaveAttribute("aria-expanded", "false");
+    expect(menu.queryByRole("link", { name: /indoor premium/i })).not.toBeInTheDocument();
+    expect(menu.getByRole("link", { name: /indoor plants/i })).toHaveAttribute("href", "/shop?category=indoor");
+    await user.click(indoor);
+    expect(indoor).toHaveAttribute("aria-expanded", "true");
+    expect(menu.getByRole("link", { name: /indoor premium/i })).toBeInTheDocument();
+    await user.click(outdoor);
+    expect(indoor).toHaveAttribute("aria-expanded", "false");
+    expect(outdoor).toHaveAttribute("aria-expanded", "true");
+    expect(menu.queryByRole("link", { name: /indoor premium/i })).not.toBeInTheDocument();
+    expect(menu.getByRole("link", { name: /trees/i })).toBeInTheDocument();
+    await user.click(menu.getByRole("link", { name: /trees/i }));
+    expect(screen.queryByRole("navigation", { name: "Menu" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(within(screen.getByRole("navigation", { name: "Menu" })).getByRole("button", { name: /expand outdoor plants/i })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("closes with Escape (returning focus to the button), outside presses, and after choosing a page", async () => {

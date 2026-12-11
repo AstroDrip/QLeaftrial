@@ -12,7 +12,7 @@ export default defineConfig({
   // Every spec on a phone; the customer and admin journeys on a desktop screen too.
   projects: [
     { name: "phone", use: { ...devices["iPhone 13"] } },
-    { name: "desktop", testMatch: /(?:journeys|product-recovery|responsive-shelves)\.spec\.ts/, use: { viewport: { width: 1280, height: 900 } } },
+    { name: "desktop", testMatch: /(?:journeys|product-recovery|responsive-shelves|responsive-redesign)\.spec\.ts/, use: { viewport: { width: 1280, height: 900 } } },
   ],
   use: {
     baseURL: "http://127.0.0.1:4173",

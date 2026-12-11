@@ -2,7 +2,7 @@
 
 /* ---------- Base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+html { color-scheme: light; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 body {
   margin: 0;
   min-height: 100vh;
@@ -78,25 +78,59 @@ html[lang="ar"] .eyebrow { letter-spacing: 0; }
   transition: background-color var(--duration) var(--ease-out), color var(--duration) var(--ease-out), border-color var(--duration) var(--ease-out);
 }
 .button:hover, .primary-button:hover, button[type="submit"]:hover { background: var(--moss-deep); border-color: var(--moss-deep); }
-.button:disabled, .primary-button:disabled, button[type="submit"]:disabled { cursor: not-allowed; opacity: .5; }
+.button:disabled, .primary-button:disabled, button[type="submit"]:disabled { cursor: not-allowed; opacity: 1; color: var(--form-muted); background: var(--form-disabled-surface); border-color: var(--form-border); }
 .button--secondary, .primary-button--secondary { background: transparent; color: var(--ink); border-color: var(--line-strong); }
 .button--secondary:hover, .primary-button--secondary:hover { background: var(--surface-sunk); color: var(--ink); border-color: var(--ink); }
 .primary-button--danger { background: transparent; color: var(--danger); border-color: var(--danger); }
 
+/* Native form controls need an opaque, paired foreground/background palette. The
+   admin shell overrides these tokens rather than relying on inherited text over OS popups. */
+:root {
+  --form-surface: var(--surface);
+  --form-text: var(--ink);
+  --form-muted: var(--text-muted);
+  --form-disabled-surface: var(--surface-sunk);
+  --form-border: #78806f;
+  --form-focus: var(--moss-deep);
+  --form-accent: var(--moss);
+  --form-accent-text: var(--surface);
+}
 input, select, textarea {
   width: 100%;
   min-height: var(--control-height);
   padding: .65rem .9rem;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--form-border);
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--form-surface);
+  color: var(--form-text);
   outline: none;
   transition: border-color var(--duration) var(--ease-out), box-shadow var(--duration) var(--ease-out);
 }
 textarea { min-height: 110px; resize: vertical; }
 input:focus, select:focus, textarea:focus { border-color: var(--moss); box-shadow: 0 0 0 3px rgba(63, 91, 67, .16); }
-input[type="checkbox"], input[type="radio"] { width: auto; min-height: 0; accent-color: var(--moss); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--form-focus); outline-offset: 2px; }
+/* Keep native select semantics and the iOS picker. The platform may draw its own
+   selected-row highlight; explicit option colours provide a readable fallback. */
+select option, select optgroup { background-color: var(--form-surface); color: var(--form-text); }
+select option:disabled, select optgroup:disabled { color: var(--form-muted); }
+input::placeholder, textarea::placeholder { color: var(--form-muted); opacity: 1; }
+input:not([type="checkbox"]):not([type="radio"]):disabled, select:disabled, textarea:disabled {
+  background-color: var(--form-disabled-surface); color: var(--form-muted); opacity: 1; -webkit-text-fill-color: var(--form-muted); cursor: not-allowed;
+}
+input[type="checkbox"], input[type="radio"] { width: auto; min-height: 0; accent-color: var(--form-accent); }
+input::file-selector-button { font: inherit; color: var(--form-accent-text); background: var(--form-accent); border: 1px solid var(--form-accent); border-radius: var(--radius-sm); padding: .3rem .65rem; margin-inline-end: .65rem; cursor: pointer; }
+input:disabled::file-selector-button { background: var(--form-disabled-surface); color: var(--form-muted); border-color: var(--form-border); cursor: not-allowed; }
+/* Chromium/Safari may supply their own autofill background and text. Paint the
+   matched theme underneath the text without suppressing the keyboard outline. */
+input:-webkit-autofill { -webkit-text-fill-color: var(--form-text); caret-color: var(--form-text); -webkit-box-shadow: 0 0 0 1000px var(--form-surface) inset; }
+input:autofill { color: var(--form-text); caret-color: var(--form-text); }
+@media (forced-colors: active) {
+  input, select, textarea, select option, select optgroup { color: FieldText; background-color: Field; border-color: ButtonText; }
+  input::placeholder, textarea::placeholder, select option:disabled, select optgroup:disabled { color: GrayText; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline-color: Highlight; }
+  input:-webkit-autofill { -webkit-text-fill-color: FieldText; -webkit-box-shadow: none; }
+  input:not([type="checkbox"]):not([type="radio"]):disabled, select:disabled, textarea:disabled { color: GrayText; background-color: Field; -webkit-text-fill-color: GrayText; }
+}
 label { color: var(--text-muted); font-size: .8125rem; font-weight: 600; }
 
 /* ---------- Header ---------- */
@@ -447,7 +481,21 @@ body.has-floating-cart .main-content { padding-bottom: 150px; }
 .site-menu__sublink { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 40px; padding: 0 var(--space-4); border-radius: var(--radius-md); color: var(--on-dark-muted); font-size: .9rem; }
 .site-menu__sublink:hover { background: rgba(246, 241, 214, .08); color: var(--on-dark); }
 .site-menu__subcount { font-size: .8rem; font-variant-numeric: tabular-nums; opacity: .8; }
-.site-menu { max-height: calc(100dvh - var(--header-height) - 88px); overflow-y: auto; overscroll-behavior: contain; }
+/* Keep the unrolling background stationary; scroll the content, not the clipped sheet. */
+.site-menu { padding: 0; }
+.site-menu__scroll { max-height: calc(100vh - var(--header-height) - 88px); max-height: max(120px, calc(100dvh - var(--header-height) - 88px - env(safe-area-inset-bottom, 0px))); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-3) max(0px, calc(var(--gutter) - var(--space-4))) var(--space-4); border-radius: 0 0 var(--menu-radius) var(--menu-radius); }
+.site-menu__category-row { display: flex; align-items: center; gap: 2px; }
+.site-menu__category-row > a { flex: 1; min-width: 0; min-height: 44px; padding-inline-end: .4rem; }
+.site-menu__category-row > a > span:first-child, .site-menu__children a > span:first-child { overflow-wrap: anywhere; }
+.site-menu__subcount { flex: 0 0 auto; }
+.site-menu__expand { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border: 0; background: transparent; color: var(--gold); border-radius: var(--radius-md); }
+.site-menu__expand:hover, .site-menu__expand[aria-expanded="true"] { background: rgba(246, 241, 214, .08); }
+.site-menu__expand[aria-expanded="true"] svg { transform: rotate(180deg); }
+.site-menu__expand:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.site-menu ul.site-menu__children { margin-inline-start: var(--space-4); border-inline-start: 1px solid rgba(246, 241, 214, .15); }
+.site-menu ul.site-menu__children[hidden] { display: none; }
+.site-menu__children .site-menu__sublink { min-height: 44px; padding-inline: var(--space-3); }
+
 
 /* ---------- Cart sheet: the cart page slides in from the far edge and back out on close ---------- */
 .cart-page__header { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }

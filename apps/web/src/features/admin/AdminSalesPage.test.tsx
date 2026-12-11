@@ -20,6 +20,7 @@ describe("AdminSalesPage", () => {
     expect(await screen.findByText("No delivered orders in this range.")).toBeInTheDocument();
     expect(screen.getByText("No sales of delivered plants in this range.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByTestId("sales-metrics").children).toHaveLength(8);
   });
 
   it("switches range with a pressed-state control and shows the covered dates", async () => {

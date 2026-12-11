@@ -53,9 +53,13 @@ describe("Google Sheet card on the dashboard", () => {
     renderDashboard();
     fireEvent.change(screen.getByLabelText("Commercial Registration (CR) number"), { target: { value: "CR-123" } });
     fireEvent.click(screen.getByRole("button", { name: "Save business details" }));
-    await waitFor(() => expect(adminApi.updateBusinessSettings).toHaveBeenCalledWith({
-      commercialRegistration: "CR-123", ecommerceLicense: null, businessAddress: null, supportEmail: null, supportPhone: null,
-    }));
+    await waitFor(() => {
+      expect(adminApi.updateBusinessSettings).toHaveBeenCalledTimes(1);
+      // TanStack Query v5 also passes mutation context. Assert the exact payload only.
+      expect(vi.mocked(adminApi.updateBusinessSettings).mock.calls[0]?.[0]).toEqual({
+        commercialRegistration: "CR-123", ecommerceLicense: null, businessAddress: null, supportEmail: null, supportPhone: null,
+      });
+    });
   });
 
   it("tells the admin when the sync fails", async () => {

@@ -74,6 +74,8 @@ describe("legal pages", () => {
     }
     expect(screen.getByText(/monthly or seasonal fertilizing/)).toBeInTheDocument();
     expect(screen.getByText(/confirm which services would be included/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "What to share with us" })).toBeInTheDocument();
+    expect(screen.getByText("Your office location and the number of plants.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /contact qleaves on whatsapp/i })).toHaveAttribute("href", WHATSAPP_URL);
     expect(screen.queryByText(/pest control|plant replacement|guarantee|QAR/i)).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();

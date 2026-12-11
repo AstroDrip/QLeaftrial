@@ -37,11 +37,44 @@
 .blog-editor__images > div { display: grid; gap: .5rem; max-width: 100%; }
 .blog-editor__actions button { white-space: normal; }
 .admin-shell .admin-blog button { min-height: 44px; padding: .6rem .9rem; border: 1px solid var(--admin-border-strong); border-radius: var(--admin-radius); background: var(--admin-surface-raised); color: var(--admin-text); cursor: pointer; }
-.admin-shell .admin-blog button:disabled { opacity: .5; cursor: not-allowed; }
 .admin-shell .admin-blog button:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 3px; }
 .admin-shell .admin-blog button[type="submit"] { background: var(--admin-accent); color: var(--admin-bg); }
+.admin-shell .admin-blog button:disabled, .admin-shell .admin-blog button[type="submit"]:disabled { opacity: 1; cursor: not-allowed; color: var(--form-muted); background: var(--form-disabled-surface); border-color: var(--form-border); }
 .admin-shell fieldset.blog-editor { border: 1px solid var(--admin-border-strong); border-radius: var(--admin-radius); padding: 1rem; }
 .admin-shell .blog-editor__publish { display: flex; align-items: center; gap: .75rem; min-height: 44px; }
 .admin-shell .blog-editor__publish input[type="checkbox"] { width: 1.25rem; height: 1.25rem; min-height: 0; flex-shrink: 0; margin: 0; padding: 0; accent-color: var(--admin-accent); }
 @media (max-width: 1000px) { .blog-grid { columns: 2; } }
 @media (max-width: 600px) { .blog-grid { columns: 1; } .blog-card img { aspect-ratio: 4/3 !important; } }
+
+/* Admin-only workspace; public article and masonry styles above are unchanged. */
+.admin-shell .admin-blog__header { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 1rem; }
+.admin-blog__header > div { display: grid; gap: .5rem; min-width: 0; }
+.admin-blog__header > button { flex-shrink: 0; }
+.admin-shell .admin-blog .admin-blog__header > .primary-button:not(:disabled) { background: var(--admin-accent); border-color: var(--admin-accent); color: var(--admin-bg); }
+.admin-shell .admin-blog .admin-blog__header > .primary-button:hover:not(:disabled) { background: #e6cd8a; border-color: #e6cd8a; }
+.admin-blog__workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: var(--a-4); align-items: start; }
+.admin-blog__workspace.is-editing { grid-template-columns: minmax(0, .75fr) minmax(0, 2fr); }
+.admin-blog__workspace > *, .admin-blog__detail > * { min-width: 0; }
+.admin-blog__detail { display: grid; gap: var(--a-3); }
+.admin-blog__empty { min-height: 9rem; align-content: center; }
+.admin-blog__empty p { color: var(--admin-muted); }
+.admin-blog .blog-editor__list { list-style: none; padding: 0; margin: 0; }
+.admin-blog .blog-editor__list button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; min-height: 48px; padding: .75rem; color: var(--admin-text); border: 1px solid var(--admin-border); border-radius: var(--admin-radius); background: var(--admin-surface-raised); }
+.admin-blog .blog-editor__list button[aria-current="true"] { border-color: var(--admin-accent); }
+.blog-editor__article-title { overflow-wrap: anywhere; font-weight: 600; }
+.blog-editor__article-status { color: var(--admin-muted); font-size: .72rem; }
+.blog-editor__article-status.is-published { color: var(--admin-success); }
+.admin-blog .blog-editor { max-width: none; width: 100%; }
+.admin-shell .admin-blog fieldset.blog-editor { min-inline-size: 0; background: var(--admin-surface); padding: clamp(.75rem, 2vw, 1.25rem); }
+.admin-blog .blog-editor__block { border-color: var(--admin-border); border-radius: var(--admin-radius); }
+.admin-blog .blog-editor__images > div { min-width: 0; }
+.admin-blog .blog-editor__actions { align-items: center; }
+.admin-blog .blog-editor__actions > button { min-height: 44px; }
+@media (max-width: 1100px) {
+  .admin-blog__workspace, .admin-blog__workspace.is-editing { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .admin-blog__header > button { width: 100%; }
+  .admin-blog .blog-editor__actions > button { flex: 1 1 auto; }
+  .admin-blog .blog-editor__list button { grid-template-columns: minmax(0, 1fr); }
+}

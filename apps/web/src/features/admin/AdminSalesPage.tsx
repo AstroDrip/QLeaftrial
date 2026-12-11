@@ -113,7 +113,7 @@ export function AdminSalesPage() {
 
       {report.data ? (
         <>
-          <div className="metric-grid">
+          <div className="metric-grid admin-sales-metrics" data-testid="sales-metrics">
             {metrics.map(([label, value]) => (
               <article key={label} className="metric-card">
                 <p>{label}</p>
@@ -126,7 +126,7 @@ export function AdminSalesPage() {
             <section className="admin-panel" aria-labelledby="sales-by-day">
               <h2 id="sales-by-day">{t.byDay}</h2>
               {report.data.byDay.length ? (
-                <table className="admin-table">
+                <div className="admin-sales-table-scroll" role="region" aria-label={t.byDay} tabIndex={0}><table className="admin-table">
                   <thead>
                     <tr><th scope="col">{t.date}</th><th scope="col">{t.count}</th><th scope="col">{t.revenue}</th><th scope="col">{t.delivery}</th><th scope="col">{t.total}</th></tr>
                   </thead>
@@ -141,7 +141,7 @@ export function AdminSalesPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               ) : <p className="admin-empty">{t.noDays}</p>}
             </section>
 

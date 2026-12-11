@@ -20,6 +20,15 @@ function setup(items: BlogArticle[] = []) {
   return Object.assign(fetchMock, { router });
 }
 describe("blog content management", () => {
+  it("shows the article library and identifies the selected article", async () => {
+    setup([article, { ...article, id: "published", title: "Published story", published: true }]);
+    expect(await screen.findByRole("heading", { name: "Articles" })).toBeInTheDocument();
+    const item = await screen.findByRole("button", { name: "Fixture article · Draft" });
+    expect(screen.getByRole("button", { name: "Published story · Published" })).toBeInTheDocument();
+    await userEvent.click(item);
+    expect(item).toHaveAttribute("aria-current", "true");
+    expect(screen.getByLabelText("Title")).toHaveValue(article.title);
+  });
   it("creates a draft with no invented publication metadata", async () => {
     const fetchMock = setup();
     await userEvent.click(screen.getByRole("button", { name: "New article" }));

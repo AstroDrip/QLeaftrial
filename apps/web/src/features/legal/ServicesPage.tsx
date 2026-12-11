@@ -35,10 +35,21 @@ export function ServicesPage() {
       </section>)}
     </div>
     <section className="brand-enquiry" id="service-enquiry" aria-labelledby="service-enquiry-heading">
-      <h2 id="service-enquiry-heading">{isArabic ? "أخبرنا عن نباتات مكتبك" : "Tell us about your office plants"}</h2>
-      <p>{isArabic ? "تواصل معنا لمناقشة العناية التي تحتاجها نباتاتك وتأكيد الخدمات المشمولة في خطة الصيانة." : "Get in touch to discuss the care your plants need and confirm which services would be included in your maintenance plan."}</p>
-      <p>{isArabic ? "اذكر موقع المكتب وعدد النباتات، وأخبرنا إن لاحظت أوراقاً جافة أو صفراء أو كنت غير متأكد من الري. يمكنك إرفاق صور لمساعدتنا على فهم احتياجاتك. اسأل الفريق عن المواعيد والتكلفة قبل الاتفاق على الخدمة." : "Share your office location and the number of plants. Let us know if you have noticed dry or yellow leaves, or are unsure about watering. Photos can help explain what needs attention. Ask the team about scheduling and cost before agreeing to the service."}</p>
-      <a className="primary-button" href={WHATSAPP_URL} target="_blank" rel="noreferrer">{isArabic ? "تواصل مع QLeaves عبر واتساب" : "Contact QLeaves on WhatsApp"}</a>
+      <div className="brand-enquiry__intro">
+        <p className="eyebrow">{isArabic ? "لنتحدث عن نباتاتك" : "Let’s talk plant care"}</p>
+        <h2 id="service-enquiry-heading">{isArabic ? "أخبرنا عن نباتات مكتبك" : "Tell us about your office plants"}</h2>
+        <p>{isArabic ? "تواصل معنا لمناقشة العناية التي تحتاجها نباتاتك وتأكيد الخدمات المشمولة في خطة الصيانة." : "Get in touch to discuss the care your plants need and confirm which services would be included in your maintenance plan."}</p>
+      </div>
+      <div className="brand-enquiry__guide">
+        <h3>{isArabic ? "ما الذي يمكنك مشاركته معنا؟" : "What to share with us"}</h3>
+        <ol>
+          <li>{isArabic ? "موقع المكتب وعدد النباتات." : "Your office location and the number of plants."}</li>
+          <li>{isArabic ? "أي أوراق جافة أو صفراء، أو أسئلة عن الري." : "Any dry or yellow leaves, or questions about watering."}</li>
+          <li>{isArabic ? "صور توضح ما يحتاج إلى عناية." : "Photos that show what needs attention."}</li>
+        </ol>
+        <p>{isArabic ? "اسأل الفريق عن المواعيد والتكلفة قبل الاتفاق على الخدمة." : "Ask the team about scheduling and cost before agreeing to the service."}</p>
+      </div>
+      <a className="primary-button brand-enquiry__contact" href={WHATSAPP_URL} target="_blank" rel="noreferrer">{isArabic ? "تواصل مع QLeaves عبر واتساب" : "Contact QLeaves on WhatsApp"}<span aria-hidden="true">{isArabic ? "↖" : "↗"}</span></a>
     </section>
   </section>;
 }

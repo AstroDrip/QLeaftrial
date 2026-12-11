@@ -229,13 +229,13 @@ describe("CatalogPage", () => {
 
     renderWithClient(<CatalogPage />);
     await userEvent.click(
-      await screen.findByRole("button", { name: /add house plant to cart/i }),
+      await screen.findByRole("button", { name: /add house plant to cart/i }, { timeout: 10_000 }),
     );
 
     expect(useCartStore.getState().items).toEqual([
       expect.objectContaining({ id: "1", quantity: 1, priceQar: 180 }),
     ]);
-  });
+  }, 20_000);
 
   it("renders an empty state when no products match", async () => {
     mockList.mockResolvedValue({

@@ -35,11 +35,12 @@ export function SiteHeader() {
   const { content, isArabic } = useSiteLanguage();
   const settings = useStoreSettings();
   const orderingEnabled = settings.data?.orderingEnabled ?? true;
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const cartCount = useCartStore((state) => state.items.reduce((sum, item) => sum + item.quantity, 0));
   const menuMode = useMediaQuery(`(max-width: ${MENU_MAX}px)`);
   const compact = useMediaQuery(`(max-width: ${COMPACT_MAX}px)`);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
   const header = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -53,11 +54,12 @@ export function SiteHeader() {
 
   const closeMenu = useCallback((restoreFocus = false) => {
     setMenuOpen(false);
+    setExpandedCategory(null);
     if (restoreFocus) menuButton.current?.focus({ preventScroll: true });
   }, []);
 
-  useEffect(() => { setMenuOpen(false); }, [pathname]);
-  useEffect(() => { if (!menuMode) setMenuOpen(false); }, [menuMode]);
+  useEffect(() => { closeMenu(); }, [pathname, search, closeMenu]);
+  useEffect(() => { if (!menuMode) closeMenu(); }, [menuMode, closeMenu]);
   useLayoutEffect(() => {
     if (open) panel.current?.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
   }, [open]);
@@ -84,8 +86,16 @@ export function SiteHeader() {
     };
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [open, compact, isArabic]);
+    window.visualViewport?.addEventListener("resize", place);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    if (panel.current) observer?.observe(panel.current);
+    if (header.current) observer?.observe(header.current);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("resize", place);
+      observer?.disconnect();
+    };
+  }, [open, compact, isArabic, expandedCategory]);
 
   useEffect(() => {
     if (!open) return;
@@ -163,20 +173,36 @@ export function SiteHeader() {
         inert={!open}
         data-open={open ? "true" : "false"}
       >
+        <div className="site-menu__scroll">
         <ul>
           <li><NavLink to="/" end className="site-menu__link" onMouseEnter={() => prefetchRoute("/")}>{t.home}</NavLink></li>
           <li>
             <NavLink to="/shop" end className="site-menu__link" onMouseEnter={() => prefetchRoute("/shop")}>{t.shop}</NavLink>
             {categories.length ? (
               <ul className="site-menu__sub" aria-label={isArabic ? "فئات المتجر" : "Shop categories"}>
-                {categories.map((category) => (
-                  <li key={category.category} className={category.parent ? "category-child" : "category-parent"}>
-                    <Link to={category.to} className="site-menu__sublink" onClick={() => closeMenu()}>
-                      <span>{category.label}</span>
-                      <span className="site-menu__subcount">{category.count || (isArabic ? "قريبًا" : "Soon")}</span>
-                    </Link>
-                  </li>
-                ))}
+                {categories.filter((category) => !category.parent || !categories.some((entry) => entry.category === category.parent)).map((category) => {
+                  const children = categories.filter((entry) => entry.parent === category.category);
+                  const expanded = expandedCategory === category.category;
+                  const childId = `site-menu-children-${category.category}`;
+                  return <li key={category.category} className="category-parent">
+                    <div className="site-menu__category-row">
+                      <Link to={category.to} className="site-menu__sublink" onClick={() => closeMenu()}>
+                        <span>{category.label}</span>
+                        <span className="site-menu__subcount">{category.count || (isArabic ? "قريبًا" : "Soon")}</span>
+                      </Link>
+                      {children.length ? <button type="button" className="site-menu__expand" aria-expanded={expanded} aria-controls={childId} aria-label={isArabic ? `${expanded ? "طي" : "توسيع"} ${category.label}` : `${expanded ? "Collapse" : "Expand"} ${category.label}`} onClick={() => setExpandedCategory((current) => current === category.category ? null : category.category)}>
+                        <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><path d="m5 7 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                      </button> : null}
+                    </div>
+                    {children.length ? <ul id={childId} className="site-menu__children" hidden={!expanded}>
+                      {children.map((child) => <li key={child.category}>
+                        <Link to={child.to} className="site-menu__sublink" onClick={() => closeMenu()}>
+                          <span>{child.label}</span><span className="site-menu__subcount">{child.count || (isArabic ? "قريبًا" : "Soon")}</span>
+                        </Link>
+                      </li>)}
+                    </ul> : null}
+                  </li>;
+                })}
               </ul>
             ) : null}
           </li>
@@ -190,6 +216,7 @@ export function SiteHeader() {
             <LanguageToggle />
           </div>
         ) : null}
+        </div>
       </nav>
     </header>
   );

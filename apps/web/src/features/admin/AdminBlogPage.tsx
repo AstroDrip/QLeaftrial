@@ -67,8 +67,18 @@ export function AdminBlogPage() {
     try { await blogRequest(`/admin/blog/${selected.id}`, { method: "DELETE" }); setEditing(false); setSelected(null); setNotice(tr("Article deleted.", "تم حذف المقال.")); await client.invalidateQueries({ queryKey: ["admin", "blog"] }); await client.invalidateQueries({ queryKey: ["blog"] }); await client.invalidateQueries({ queryKey: ["blog-article"] }); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Delete failed"); } finally { setBusy(false); }
   }
-  return <section className="admin-blog"><h1>{tr("Blog", "المدونة")}</h1><p>{tr("Create a draft, preview it, then publish when the content is approved.", "أنشئ مسودة وعاينها، ثم انشرها بعد اعتماد المحتوى.")}</p><button type="button" onClick={() => requestEdit(null)} disabled={busy}>{tr("New article", "مقال جديد")}</button>
-    {query.isPending ? <p role="status">{tr("Loading…", "جارٍ التحميل…")}</p> : query.isError ? <div role="alert"><p>{tr("Articles could not be loaded.", "تعذر تحميل المقالات.")}</p><button type="button" onClick={() => void query.refetch()}>{tr("Try again", "حاول مرة أخرى")}</button></div> : query.data.items.length ? <ul className="blog-editor__list">{query.data.items.map(article => <li key={article.id}><button type="button" onClick={() => requestEdit(article)} disabled={busy}>{article.title} · {article.published ? tr("Published", "منشور") : tr("Draft", "مسودة")}</button></li>)}</ul> : <p>{tr("No articles yet. Start with a new draft.", "لا توجد مقالات بعد. ابدأ بمسودة جديدة.")}</p>}
+  return <section className="page-shell admin-page admin-blog" data-testid="admin-blog-page">
+    <header className="page-shell__header admin-blog__header">
+      <div><p className="eyebrow">{tr("Content", "المحتوى")}</p><h1>{tr("Blog", "المدونة")}</h1><p className="admin-page__lead">{tr("Create a draft, preview it, then publish when the content is approved.", "أنشئ مسودة وعاينها، ثم انشرها بعد اعتماد المحتوى.")}</p></div>
+      <button type="button" className="primary-button" onClick={() => requestEdit(null)} disabled={busy}>{tr("New article", "مقال جديد")}</button>
+    </header>
+    <div className={`admin-blog__workspace${editing ? " is-editing" : ""}`}>
+    <section className="admin-panel admin-blog__library" aria-labelledby="blog-library-heading">
+      <h2 id="blog-library-heading">{tr("Articles", "المقالات")}</h2>
+    {query.isPending ? <p role="status">{tr("Loading…", "جارٍ التحميل…")}</p> : query.isError ? <div role="alert"><p>{tr("Articles could not be loaded.", "تعذر تحميل المقالات.")}</p><button type="button" onClick={() => void query.refetch()}>{tr("Try again", "حاول مرة أخرى")}</button></div> : query.data.items.length ? <ul className="blog-editor__list">{query.data.items.map(article => <li key={article.id}><button type="button" onClick={() => requestEdit(article)} disabled={busy} aria-current={selected?.id === article.id ? "true" : undefined} aria-label={`${article.title} · ${article.published ? tr("Published", "منشور") : tr("Draft", "مسودة")}`}><span className="blog-editor__article-title">{article.title}</span><span className={`blog-editor__article-status${article.published ? " is-published" : ""}`}>{article.published ? tr("Published", "منشور") : tr("Draft", "مسودة")}</span></button></li>)}</ul> : <p>{tr("No articles yet. Start with a new draft.", "لا توجد مقالات بعد. ابدأ بمسودة جديدة.")}</p>}
+    </section>
+    <div className="admin-blog__detail">
+    {!editing ? <div className="admin-panel admin-blog__empty"><h2>{tr("Your writing workspace", "مساحة كتابة المقالات")}</h2><p>{tr("Select an article to edit, or create a new draft.", "اختر مقالاً لتعديله أو أنشئ مسودة جديدة.")}</p></div> : null}
     {dirty || notice ? <p role="status">{dirty ? tr("Unsaved changes", "تغييرات غير محفوظة") : notice}</p> : null}
     {pendingSelection || blocker.state === "blocked" ? <div className="blog-editor__warning" role="alertdialog" aria-labelledby="blog-unsaved-title" aria-describedby="blog-unsaved-description">
       <h2 id="blog-unsaved-title">{tr("Leave this edit?", "مغادرة التعديل؟")}</h2><p id="blog-unsaved-description">{busy ? tr("Wait for the current operation to finish.", "انتظر حتى تنتهي العملية الحالية.") : tr("Your unsaved changes will be lost.", "ستفقد التغييرات غير المحفوظة.")}</p>
@@ -103,5 +113,7 @@ export function AdminBlogPage() {
       {busy ? <p role="status">{tr("Saving…", "جارٍ الحفظ…")}</p> : null}
       {preview ? <section aria-label={tr("Private article preview", "معاينة خاصة للمقال")}><p>{tr("Private preview — only visible in admin", "معاينة خاصة — تظهر في الإدارة فقط")}</p><ArticleBody admin article={{ ...draft, id: selected?.id ?? "preview", images: selected?.images ?? [], publishedAt: selected?.publishedAt ?? null }} /></section> : null}
     </form> : null}
+    </div>
+    </div>
   </section>;
 }

@@ -13,7 +13,6 @@
 .brand-service { padding: clamp(1.3rem, 3vw, 2.5rem); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); }
 .brand-service h2 { font-size: clamp(1.5rem, 2.5vw, 2rem); }
 .brand-service__number { display: block; margin-bottom: 1.5rem; color: var(--moss); font-size: .85rem; letter-spacing: .12em; }
-.brand-enquiry { padding: clamp(1.5rem, 4vw, 3rem); border: 1px solid var(--line); border-radius: var(--radius-md); margin-block: var(--space-6); }
 .brand-page .primary-button { display: inline-flex; width: fit-content; max-width: 100%; text-align: center; text-decoration: none; }
 .brand-page .legal-page__content { width: 100%; margin: 0; padding-top: var(--space-6); border-top: 1px solid var(--line); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 .brand-page .legal-page__content > section { min-width: 0; }
@@ -24,4 +23,29 @@
   .brand-hero { gap: 1.5rem; }
   .brand-photo { aspect-ratio: 4 / 3; max-height: 330px; }
   .brand-story { gap: .5rem; }
+}
+
+/* A QLeaves enquiry panel: the same identity tile as customer stories, but a quieter,
+   asymmetric composition. The copy remains on a solid dark surface, never on an image. */
+.brand-enquiry { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); grid-template-areas: "intro guide" "contact guide"; align-items: start; align-content: center; column-gap: clamp(1.5rem, 5vw, 4rem); row-gap: 1.5rem; padding: clamp(1.5rem, 5vw, 4rem); background: var(--moss-deep); color: var(--on-dark); border: 0; border-radius: var(--radius-md); margin-block: var(--space-6); scroll-margin-top: calc(var(--header-height) + 1rem); }
+.brand-enquiry::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: url("/brand/review-pattern.svg") right bottom / 240px auto repeat; opacity: .14; -webkit-mask-image: linear-gradient(130deg, transparent 8%, #000 100%); mask-image: linear-gradient(130deg, transparent 8%, #000 100%); }
+[dir="rtl"] .brand-enquiry::before { -webkit-mask-image: linear-gradient(230deg, transparent 8%, #000 100%); mask-image: linear-gradient(230deg, transparent 8%, #000 100%); }
+.brand-enquiry__intro, .brand-enquiry__guide { min-width: 0; display: grid; gap: 1rem; }
+.brand-enquiry__intro { grid-area: intro; align-self: end; }
+.brand-enquiry__guide { grid-area: guide; align-self: center; }
+.brand-enquiry .eyebrow { color: var(--gold); }
+.brand-enquiry h2 { font-size: clamp(2rem, 4vw, 3.5rem); line-height: 1.12; max-width: 19ch; }
+.brand-enquiry p { color: var(--on-dark-muted); margin: 0; }
+.brand-enquiry .brand-enquiry__contact { grid-area: contact; justify-self: start; align-self: start; margin-block-start: .25rem; align-items: center; justify-content: center; gap: .65rem; background: var(--gold); border-color: var(--gold); color: var(--moss-deep); min-height: 48px; white-space: normal; }
+.brand-enquiry .brand-enquiry__contact:hover { background: var(--on-dark); border-color: var(--on-dark); }
+.brand-enquiry a:focus-visible { outline-color: var(--gold); }
+.brand-enquiry__guide { padding: clamp(1.1rem, 3vw, 2rem); background: var(--moss-deep); border: 1px solid rgba(246, 241, 214, .25); border-radius: var(--radius-md); }
+.brand-enquiry__guide h3 { color: var(--on-dark); font-size: clamp(1.15rem, 2vw, 1.5rem); }
+.brand-enquiry__guide ol { list-style: none; counter-reset: enquiry; display: grid; gap: .85rem; padding: 0; margin: 0; }
+.brand-enquiry__guide li { counter-increment: enquiry; display: grid; grid-template-columns: 2rem minmax(0, 1fr); align-items: start; gap: .7rem; line-height: 1.6; }
+.brand-enquiry__guide li::before { content: "0" counter(enquiry); color: var(--gold); font-size: .8rem; font-variant-numeric: tabular-nums; padding-block-start: .2rem; }
+.brand-enquiry__guide > p { padding-block-start: .85rem; border-block-start: 1px solid rgba(246, 241, 214, .18); font-size: .9rem; }
+@media (max-width: 760px) {
+  .brand-enquiry { grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "guide" "contact"; margin-block: var(--space-3); }
+  .brand-enquiry .brand-enquiry__contact { width: 100%; }
 }

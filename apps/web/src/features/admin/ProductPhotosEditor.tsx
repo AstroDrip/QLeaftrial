@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { FallbackImage } from "../../components/FallbackImage";
 import { ProductImagePlaceholder } from "../../components/ProductImagePlaceholder";
@@ -37,7 +37,7 @@ type Action =
   | { kind: "order"; keys: string[] }
   | { kind: "describe"; key: string; altText: string };
 
-export function ProductPhotosEditor({ product, onSaved, onStale }: { product: AdminProduct; onSaved: (product: AdminProduct) => void; onStale: () => void }) {
+export function ProductPhotosEditor({ product, onSaved, onStale, identity }: { product: AdminProduct; onSaved: (product: AdminProduct) => void; onStale: () => void; identity?: ReactNode }) {
   const { isArabic } = useSiteLanguage();
   const t = copy[isArabic ? "ar" : "en"];
   const photos: AdminPhoto[] = product.photos?.length ? product.photos : product.image ? [{ key: "", url: product.image.url, detailUrl: null, altText: product.image.altText, width: null, height: null, contentHash: null }] : [];
@@ -186,6 +186,12 @@ export function ProductPhotosEditor({ product, onSaved, onStale }: { product: Ad
               <button type="button" className="admin-photos__remove" disabled={busy} onClick={() => { setAsking(false); run.mutate({ kind: "remove", key: current.key }); }}>{t.yes}</button>
             </div>
           ) : null}
+        </>
+      ) : null}
+      {identity}
+      {editable ? (
+          <details className="admin-photos__description-options">
+            <summary>{isArabic ? "وصف الصورة وإمكانية الوصول" : "Photo accessibility"}</summary>
           <form
             className="admin-photos__describe"
             onSubmit={(event) => {
@@ -202,7 +208,7 @@ export function ProductPhotosEditor({ product, onSaved, onStale }: { product: Ad
             </label>
             <button type="submit" disabled={busy || altText.trim() === current.altText}>{t.save}</button>
           </form>
-        </>
+          </details>
       ) : null}
       {problem ? <p role="alert" className="admin-photos__error">{problem}</p> : null}
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { localeContent, type SiteLanguage } from "../../content/locales";
+import { type SiteLanguage } from "../../content/locales";
 import { ApiClientError } from "../../lib/api-error";
 import { useSiteLanguage } from "../../app/providers";
 import { MAX_PRODUCT_PHOTOS, adminApi, photoFingerprint, type AdminProduct, type AdminProductPatch, type CreateAdminProductFields, type PhotoProgress, type ProductPageParams, type ProductView } from "./admin-api";
@@ -66,6 +66,7 @@ function ProductDetailsEditor({ product, language }: { product: AdminProduct; la
   const [draft, setDraft] = useState(() => draftFor(product, language));
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(false);
+  const editor = useRef<HTMLDetailsElement>(null);
   const applyUpdate = useProductCacheUpdate();
   const save = useMutation({
     mutationFn: (patch: AdminProductPatch) => adminApi.updateProduct(product.id, patch),
@@ -146,14 +147,21 @@ function ProductDetailsEditor({ product, language }: { product: AdminProduct; la
   const suffix = arabic ? "Arabic" : "English";
 
   return (
-    <details className="admin-product-card__editor" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details ref={editor} className="admin-product-card__editor" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>{t.title}</summary>
       {open ? (
-        <form className="admin-product-details-form" onSubmit={submit} dir={arabic ? "rtl" : "ltr"} lang={language}>
+        <form className="admin-product-details-form" onSubmit={submit} onInvalidCapture={(event) => {
+          // Reveal invalid fields inside collapsed sections before native validation focuses them.
+          const group = (event.target as HTMLElement).closest<HTMLDetailsElement>(".admin-product-details-form__group");
+          if (group) group.open = true;
+        }} dir={arabic ? "rtl" : "ltr"} lang={language}>
           <label>{t.name}<input required={!arabic} minLength={2} maxLength={120} aria-label={`${product.name} ${suffix} name`} {...field("name")} /></label>
-          <label>{t.light}<input maxLength={160} aria-label={`${product.name} ${suffix} light`} {...field("light")} /></label>
           {arabic ? null : <label>{t.cost}<input type="number" min="0" step="1" aria-label={`${product.name} cost`} {...field("costPrice")} /></label>}
           <label className="admin-product-details-form__full">{t.description}<textarea required={!arabic} minLength={10} maxLength={2000} aria-label={`${product.name} ${suffix} description`} {...field("description")} /></label>
+          <details className="admin-product-details-form__group">
+            <summary>{isArabic ? "العناية والحجم" : "Care & size"}</summary>
+            <div className="admin-product-details-form__group-fields">
+          <label>{t.light}<input maxLength={160} aria-label={`${product.name} ${suffix} light`} {...field("light")} /></label>
           <p className="admin-product-details-form__full admin-product-details-form__hint">{t.careHint}</p>
           <label>{t.watering}<input maxLength={200} aria-label={`${product.name} ${suffix} watering`} {...field("watering")} /></label>
           <label>{t.humidity}<input maxLength={200} aria-label={`${product.name} ${suffix} humidity`} {...field("humidity")} /></label>
@@ -173,8 +181,12 @@ function ProductDetailsEditor({ product, language }: { product: AdminProduct; la
           )}
           <label>{t.sizeNote}<input maxLength={200} aria-label={`${product.name} ${suffix} size note`} {...field("sizeNote")} /></label>
           <label>{t.handlingNote}<input maxLength={300} aria-label={`${product.name} ${suffix} handling note`} {...field("handlingNote")} /></label>
+            </div>
+          </details>
           {arabic ? null : (
-            <>
+            <details className="admin-product-details-form__group">
+              <summary>{isArabic ? "خيارات المنتج المتقدمة" : "Advanced product options"}</summary>
+              <div className="admin-product-details-form__group-fields">
               <label>{t.scientific}<input maxLength={120} dir="ltr" aria-label={`${product.name} botanical name`} {...field("scientificName")} /></label>
               <label>{t.compareAt}<input type="number" min="1" step="1" aria-label={`${product.name} original price`} {...field("compareAt")} /></label>
               <label>{t.care}
@@ -193,10 +205,12 @@ function ProductDetailsEditor({ product, language }: { product: AdminProduct; la
               <label className="admin-product-details-form__check"><input type="checkbox" checked={draft.needsReview} onChange={(event) => setDraft((current) => ({ ...current, needsReview: event.target.checked }))} />{t.needsReview}</label>
               <label className="admin-product-details-form__full">{t.reviewNote}<input maxLength={500} aria-label={`${product.name} review note`} {...field("reviewNote")} /></label>
               <label className="admin-product-details-form__full">{t.aliases}<input maxLength={1000} dir="auto" aria-label={`${product.name} search words`} {...field("searchAliases")} /></label>
-            </>
+              </div>
+            </details>
           )}
           <div className="admin-product-details-form__actions">
             <button type="submit" className="primary-button" disabled={save.isPending}>{save.isPending ? t.saving : t.save}</button>
+            <button type="button" className="primary-button primary-button--secondary" disabled={save.isPending} onClick={() => { setDraft(draftFor(product, language)); setMessage(""); if (editor.current) { editor.current.open = false; editor.current.querySelector("summary")?.focus(); } setOpen(false); }}>{isArabic ? "إلغاء" : "Cancel"}</button>
             <span aria-live="polite" role={save.isError ? "alert" : undefined}>{message}</span>
           </div>
         </form>
@@ -269,15 +283,12 @@ function ProductRow({ product }: { product: AdminProduct }) {
   }
 
   const isArabic = cardLanguage === "ar";
-  const customerContent = localeContent[cardLanguage];
   const missingArabic = isArabic && !product.nameAr?.trim();
   const shownName = isArabic ? product.nameAr?.trim() || product.name : product.name;
   const shownCategory = product.assignedCategory ? categoryName(product.assignedCategory, isArabic ? "ar" : "en") : (isArabic ? "بانتظار التصنيف" : "Awaiting category");
-  const shownLight = isArabic ? product.lightAr?.trim() || product.light : product.light;
-  const shownDescription = isArabic ? product.descriptionAr?.trim() || product.description : product.description;
   const isPublished = product.published ?? true;
   const photosShort = photosShortLabel(product, adminIsArabic);
-  // 0 QAR means the price is not confirmed: such a product stays unpublished until it has a price.
+  // A zero-price product may be published but cannot be ordered.
   const unpriced = product.priceQar <= 0;
   const unpricedText = adminIsArabic ? "السعر غير محدد: يرى العملاء «السعر قريبًا» ولا يمكنهم طلبه" : "Price not set: customers see \"Price coming soon\" and cannot order it";
   const errorMessage = [fieldErrors.priceQar].filter(Boolean).join(". ");
@@ -287,11 +298,15 @@ function ProductRow({ product }: { product: AdminProduct }) {
 
   return (
     <li className={`admin-product-card${isPublished ? "" : " is-draft"}`}>
-      <ProductPhotosEditor product={product} onSaved={applyUpdate} onStale={() => void queryClient.invalidateQueries({ queryKey: ["admin", "products"] })} />
+      <ProductPhotosEditor product={product} onSaved={applyUpdate} onStale={() => void queryClient.invalidateQueries({ queryKey: ["admin", "products"] })} identity={(
+        <div className="admin-product-card__details admin-product-card__identity" dir={isArabic ? "rtl" : "ltr"} lang={cardLanguage}>
+          <h2 className="admin-product-card__name">{shownName}</h2>
+          <p className="admin-product-card__meta"><span>{shownCategory}</span></p>
+          {missingArabic ? <p className="admin-product-card__hint">{t.noArabic}</p> : null}
+        </div>
+      )} />
 
       <div className="admin-product-card__body">
-        <ProductSpacesEditor productId={product.id} />
-        <ProductCategoryEditor productId={product.id} />
         <div className="admin-product-card__top">
           <div className="segmented segmented--small" role="group" aria-label={`${product.name} ${t.cardLanguage}`}>
             <button type="button" aria-pressed={!isArabic} onClick={() => setCardLanguage("en")}>EN</button>
@@ -323,17 +338,6 @@ function ProductRow({ product }: { product: AdminProduct }) {
           </p>
         ) : null}
 
-        <div className="admin-product-card__details" dir={isArabic ? "rtl" : "ltr"} lang={cardLanguage}>
-          <h2 className="admin-product-card__name">{shownName}</h2>
-          <p className="admin-product-card__meta">
-            <span>{shownCategory}</span>
-            {shownLight ? <span>{shownLight}</span> : null}
-
-          </p>
-          <p className="admin-product-card__desc">{shownDescription}</p>
-          {missingArabic ? <p className="admin-product-card__hint">{t.noArabic}</p> : null}
-        </div>
-
         <div className="admin-product-card__controls">
 
           <label className="admin-product-card__field">
@@ -347,6 +351,11 @@ function ProductRow({ product }: { product: AdminProduct }) {
 
         <div className="admin-product-card__footer">
           <ProductDetailsEditor product={product} language={cardLanguage} />
+          <details className="admin-product-card__organisation">
+            <summary>{adminIsArabic ? "التصنيف والظهور" : "Organisation & display"}</summary>
+            <ProductCategoryEditor productId={product.id} />
+            <ProductSpacesEditor productId={product.id} />
+          </details>
           <button type="button" className="admin-product-card__delete" disabled={remove.isPending} onClick={handleDelete}>
             {remove.isPending ? t.removing : t.remove}
           </button>

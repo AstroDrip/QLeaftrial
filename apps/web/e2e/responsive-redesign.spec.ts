@@ -1,0 +1,160 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// These tests use the isolated e2e API from playwright.config.ts, never live Supabase.
+const TEST_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "taimuomar";
+async function noOverflow(page: Page) {
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+}
+async function language(page: Page, value: "en" | "ar") {
+  await page.addInitScript((lang) => localStorage.setItem("qleaves-language", lang), value);
+}
+async function login(page: Page) {
+  expect((await page.request.post("/api/v1/auth/login", { data: { password: TEST_PASSWORD } })).ok()).toBe(true);
+}
+
+for (const lang of ["en", "ar"] as const) {
+  test(`compact category menu stays inside its rounded sheet (${lang})`, async ({ page }, info) => {
+    test.skip(info.project.name !== "phone", "Desktop uses the unchanged inline navigation");
+    await page.setViewportSize({ width: 320, height: 700 });
+    await language(page, lang);
+    await page.goto("/");
+    await page.locator(".site-header__menu").click();
+    const menu = page.locator(".site-menu[data-open=true]");
+    const indoor = menu.locator('button[aria-controls="site-menu-children-indoor"]');
+    const outdoor = menu.locator('button[aria-controls="site-menu-children-outdoor"]');
+    const indoorChildren = menu.locator("#site-menu-children-indoor");
+    const outdoorChildren = menu.locator("#site-menu-children-outdoor");
+    await expect(indoor).toHaveAttribute("aria-expanded", "false");
+    await expect(outdoor).toHaveAttribute("aria-expanded", "false");
+    await expect(indoorChildren).toBeHidden();
+    await indoor.click();
+    await expect(indoorChildren).toBeVisible();
+    await outdoor.click();
+    await expect(indoorChildren).toBeHidden();
+    await expect(outdoorChildren).toBeVisible();
+    await expect(outdoor).toHaveAttribute("aria-expanded", "true");
+    const about = menu.locator('a[href="/about"]');
+    await about.scrollIntoViewIfNeeded();
+    await expect.poll(async () => {
+      const [sheet, link] = await Promise.all([menu.locator(".site-menu__scroll").boundingBox(), about.boundingBox()]);
+      return Boolean(sheet && link && link.y >= sheet.y - 1 && link.y + link.height <= sheet.y + sheet.height + 1);
+    }).toBe(true);
+    await noOverflow(page);
+    // Direct category navigation remains a link, not the accordion toggle.
+    await menu.locator('a[href="/shop?category=indoor"]').click();
+    await expect(page).toHaveURL(/\/shop\?category=indoor/);
+    await expect(menu).toHaveCount(0);
+    await page.locator(".site-header__menu").click();
+    await expect(indoor).toHaveAttribute("aria-expanded", "false");
+    await expect(outdoor).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test(`office enquiry layout and contact action (${lang})`, async ({ page }, info) => {
+    if (info.project.name === "phone") await page.setViewportSize({ width: 390, height: 844 });
+    await language(page, lang);
+    await page.goto("/services");
+    const section = page.locator("#service-enquiry");
+    const intro = section.locator(".brand-enquiry__intro");
+    const guide = section.locator(".brand-enquiry__guide");
+    const cta = section.locator(".brand-enquiry__contact");
+    await expect(cta).toHaveAttribute("href", "https://wa.me/97452040988");
+    await expect(guide.locator("li")).toHaveCount(3);
+    await expect.poll(async () => {
+      const [a, b, c] = await Promise.all([intro.boundingBox(), guide.boundingBox(), cta.boundingBox()]);
+      if (!a || !b || !c) return false;
+      return c.y >= a.y + a.height + 12 && (info.project.name !== "phone" || c.y >= b.y + b.height + 12);
+    }).toBe(true);
+    await noOverflow(page);
+  });
+
+  test(`admin product, blog and sales responsive layouts (${lang})`, async ({ page }, info) => {
+    if (info.project.name === "phone") await page.setViewportSize({ width: 390, height: 844 });
+    await language(page, lang);
+    await login(page);
+    await page.goto("/admin/products");
+    await page.locator("#admin-products-search-input").fill("E2E Care Fern");
+    const card = page.locator(".admin-product-card").filter({ has: page.getByRole("heading", { name: lang === "en" ? "E2E Care Fern" : "سرخس العناية للاختبار" }) });
+    await expect(card).toHaveCount(1);
+    await expect(card.locator(".admin-product-card__editor textarea")).toHaveCount(0);
+    await expect(card.locator(".admin-product-card__field input")).toBeVisible();
+    await expect(card.locator(".admin-product-card__organisation")).not.toHaveAttribute("open", "");
+    await card.locator(".admin-product-card__editor > summary").click();
+    await expect(card.locator(".admin-product-card__editor textarea")).toBeVisible();
+    const care = card.locator(".admin-product-details-form__group").first();
+    await expect(care).not.toHaveAttribute("open", "");
+    await care.locator("summary").click();
+    await expect(care.locator("input").first()).toBeVisible();
+    await noOverflow(page);
+    await page.goto("/admin/blog");
+    const blog = page.getByTestId("admin-blog-page");
+    await expect(blog.locator(".admin-blog__library")).toBeVisible();
+    await blog.locator(".admin-blog__header button").click();
+    await expect(blog.locator("fieldset.blog-editor")).toBeVisible();
+    await noOverflow(page);
+    await page.goto("/admin/sales");
+    const metrics = page.getByTestId("sales-metrics");
+    await expect(metrics.locator(".metric-card")).toHaveCount(8);
+    await expect.poll(() => metrics.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(/\s+/).length)).toBe(info.project.name === "phone" ? 2 : 4);
+    await noOverflow(page);
+  });
+}
+
+// Computed-style checks exercise the real application controls; native OS popup
+// appearance still needs a manual Safari/Windows check (not captured by DOM tests).
+async function expectReadableSelect(page: Page, selector: string, scheme: "light" | "dark") {
+  const select = page.locator(selector).first();
+  await expect(select).toBeVisible();
+  await expect.poll(() => select.evaluate(element => {
+    function luminance(color: string) {
+      const channels = color.match(/[\d.]+/g)?.map(Number) ?? [];
+      const [r, g, b] = channels.slice(0, 3).map(value => {
+        const s = value / 255;
+        return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
+      });
+      return .2126 * r + .7152 * g + .0722 * b;
+    }
+    const controls = [element, ...element.querySelectorAll("option")];
+    return controls.every(control => {
+      const style = getComputedStyle(control);
+      const channels = style.backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [];
+      const foreground = luminance(style.color), background = luminance(style.backgroundColor);
+      return channels.length === 3 || channels[3] === 1
+        ? (Math.max(foreground, background) + .05) / (Math.min(foreground, background) + .05) >= 4.5
+        : false;
+    });
+  })).toBe(true);
+  await expect(select).toHaveCSS("color-scheme", scheme);
+}
+
+for (const lang of ["en", "ar"] as const) {
+  test(`native form palettes follow the page theme (${lang})`, async ({ page }, info) => {
+    if (info.project.name === "phone") await page.setViewportSize({ width: 390, height: 844 });
+    // OS preference must not invert the light storefront or the dark admin.
+    await page.emulateMedia({ colorScheme: info.project.name === "phone" ? "dark" : "light" });
+    await language(page, lang);
+    await page.goto("/shop");
+    await expectReadableSelect(page, '[data-testid="sort-select"]', "light");
+    await page.locator('[data-testid="sort-select"]').selectOption("name-asc");
+    await expect(page.locator('[data-testid="sort-select"]')).toHaveValue("name-asc");
+    await login(page);
+    await page.goto("/admin/products");
+    await expectReadableSelect(page, ".admin-products-sort select", "dark");
+    const search = page.locator("#admin-products-search-input");
+    await expect(search).toBeVisible();
+    await expect(search).toHaveCSS("background-color", "rgb(32, 45, 38)");
+    await expect.poll(() => search.evaluate(element => getComputedStyle(element, "::placeholder").color)).toBe("rgb(184, 196, 185)");
+    await search.focus();
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".admin-products-sort select")).toBeFocused();
+    await expect(page.locator(".admin-products-sort select")).toHaveCSS("outline-color", "rgb(217, 189, 114)");
+    await page.goto("/admin/orders");
+    await expectReadableSelect(page, ".admin-order-filters select", "dark");
+    await page.goto("/admin/invoices");
+    await expectReadableSelect(page, ".invoice-filters select", "dark");
+    await expect(page.locator('.invoice-filters input[type="date"]').first()).toHaveCSS("color-scheme", "dark");
+    await page.goto("/admin/blog");
+    await page.locator(".admin-blog__header button").click();
+    await expectReadableSelect(page, ".blog-editor select", "dark");
+    await noOverflow(page);
+  });
+}
