@@ -23,6 +23,7 @@ type Props = {
   className?: string;
   imageClassName?: string;
   testId?: string;
+  catalogueOnly?: boolean;
 };
 
 function FadeLayer({ layer, photo, onReady, ...image }: { layer: Layer; photo: ProductMedia[]; onReady: (key: number) => void } & Omit<Props, "photos" | "index" | "className">) {
@@ -47,12 +48,10 @@ function FadeLayer({ layer, photo, onReady, ...image }: { layer: Layer; photo: P
     if (img.complete && img.naturalWidth > 0) reveal();
     else {
       img.addEventListener("load", reveal, { once: true });
-      img.addEventListener("error", reveal, { once: true });
     }
     return () => {
       cancelled = true;
       img.removeEventListener("load", reveal);
-      img.removeEventListener("error", reveal);
     };
   }, [layer.key, layer.shown, onReady]);
 
@@ -63,6 +62,7 @@ function FadeLayer({ layer, photo, onReady, ...image }: { layer: Layer; photo: P
         alt={image.alt}
         preferredPurpose={image.preferredPurpose}
         sizes={image.sizes}
+        catalogueOnly={image.catalogueOnly}
         loading={image.loading}
         fetchPriority={image.fetchPriority}
         className={image.imageClassName}
@@ -109,7 +109,7 @@ export function PhotoCrossfade({ photos, index, className, ...image }: Props) {
           {...image}
           // Only the first photograph follows the page's loading choice; a later one is wanted now.
           loading={layer.key === 0 ? image.loading : "eager"}
-          fetchPriority={layer.key === 0 ? image.fetchPriority : undefined}
+          fetchPriority={layer.key === 0 ? image.fetchPriority : image.catalogueOnly ? "low" : undefined}
           testId={layer.key === newest ? image.testId : undefined}
         />
       ))}

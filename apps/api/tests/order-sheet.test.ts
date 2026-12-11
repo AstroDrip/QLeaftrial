@@ -249,7 +249,7 @@ describe("Google Sheets in the API", () => {
     return created;
   }
 
-  it("syncs a completed paid order once and preserves it if payment reversal is refused", async () => {
+  it("reconciles payment corrections and reopened delivered orders without duplicates", async () => {
     configureSheets();
     const { state, fetchMock } = fakeGoogle();
     vi.stubGlobal("fetch", fetchMock);
@@ -267,8 +267,17 @@ describe("Google Sheets in the API", () => {
     expect(state.rows).toHaveLength(2);
     expect(state.rows[1][1]).toBe(created.body.orderNumber);
 
-    const reversal = await agent.patch(`/api/v1/admin/orders/${created.body.id}/payment`).send({ paymentStatus: "PENDING" }).expect(409);
-    expect(reversal.body.error.code).toBe("ORDER_PAYMENT_FINAL");
+    const path = `/api/v1/admin/orders/${created.body.id}`;
+    await agent.patch(`${path}/payment`).send({ paymentStatus: "PENDING" }).expect(200);
+    await settleBackgroundWork();
+    expect(state.rows).toHaveLength(1);
+    await agent.patch(`${path}/payment`).send({ paymentStatus: "PAID" }).expect(200);
+    await settleBackgroundWork();
+    expect(state.rows).toHaveLength(2);
+    await agent.patch(`${path}/status`).send({ status: "PENDING" }).expect(200);
+    await settleBackgroundWork();
+    expect(state.rows).toHaveLength(1);
+    await agent.patch(`${path}/status`).send({ status: "DELIVERED" }).expect(200);
     await settleBackgroundWork();
     expect(state.rows).toHaveLength(2);
     expect(state.rows[1][1]).toBe(created.body.orderNumber);
@@ -341,6 +350,7 @@ describe("Google Sheets in the API", () => {
 
   async function completedPaidOrder() {
     const created = await placeOrder();
+    await settleBackgroundWork();
     await prisma.order.update({ where: { id: created.body.id }, data: { status: "DELIVERED", paymentStatus: "PAID" } });
     return created.body as { id: string; orderNumber: string };
   }
@@ -348,11 +358,11 @@ describe("Google Sheets in the API", () => {
   it("records on each order when its row was written, and why it was not", async () => {
     configureSheets();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.stubGlobal("fetch", fakeGoogle({ tokenStatus: 401 }).fetchMock);
     const order = await completedPaidOrder();
     const agent = await loggedInAgent();
 
     // Google refuses the service account: the order keeps its state and is marked as not synced.
-    vi.stubGlobal("fetch", fakeGoogle({ tokenStatus: 401 }).fetchMock);
     const refused = await agent.post(`/api/v1/admin/sheets/sync/${order.id}`);
     expect(refused.status).toBe(502);
     expect(refused.body.error.code).toBe("SHEETS_AUTH_FAILED");

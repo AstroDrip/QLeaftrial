@@ -30,6 +30,12 @@ describe("ProductImage", () => {
     );
   });
 
+  it("does not offer a detail-sized download on a catalogue-only card", () => {
+    const { container } = render(<ProductImage catalogueOnly media={responsiveMedia} alt="Monstera" />);
+    expect(screen.getByRole("img")).toHaveAttribute("src", "/catalog.webp");
+    expect(container.querySelector("source")).toBeNull();
+  });
+
   it("keeps legacy media working without invented dimensions", () => {
     const { container } = render(
       <ProductImage media={[{ url: "/legacy.jpg", altText: "Legacy plant" }]} alt="Legacy plant" />,

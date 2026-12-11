@@ -58,6 +58,19 @@ export async function verifyPaidOrderArchive() {
   const { body: restored } = await admin.patch(`${path}/archive`).send({ archived: false }).expect(200);
   expect(restored).toMatchObject({ archivedAt: null, status: "DELIVERED", paymentStatus: "PAID", sheetSyncedAt: before.sheetSyncedAt });
   expect((await admin.get("/api/v1/admin/orders?page=1&tab=DELIVERED").expect(200)).body.items).toMatchObject([{ id: order.id }]);
+  const reopened = (await admin.patch(`${path}/status`).send({ status: "PENDING" }).expect(200)).body;
+  expect(reopened).toMatchObject({ status: "PENDING", paymentStatus: "PAID", paymentVerifiedAt: before.paymentVerifiedAt, invoiceToken: before.invoiceToken });
+  expect(qualifiesForSheet(reopened)).toBe(false);
+  expect((await admin.get("/api/v1/admin/sales").expect(200)).body).not.toEqual(salesBefore);
+  await request(app).get(`/api/v1/invoices/${order.orderNumber}?token=${before.invoiceToken}`).expect(200);
+  await admin.patch(`${path}/status`).send({ status: "DELIVERED" }).expect(200);
+  await admin.patch(`${path}/payment`).send({ paymentStatus: "PENDING" }).expect(200);
+  // Even without a Sheet timestamp, the paid history must prohibit deleting this order.
+  await prisma.order.update({ where: { id: order.id }, data: { sheetSyncedAt: null } });
+  await admin.delete(path).expect(409);
+  expect((await admin.get(path).expect(200)).body.hasFinancialHistory).toBe(true);
+  await admin.patch(`${path}/payment`).send({ paymentStatus: "PAID" }).expect(200);
+  expect((await admin.get("/api/v1/admin/sales").expect(200)).body).toEqual(salesBefore);
   const logs = await prisma.adminAuditLog.findMany({ where: { orderId: order.id, action: { in: ["order.archive", "order.unarchive"] } } });
   expect(logs.map(entry => entry.action).sort()).toEqual(["order.archive", "order.unarchive"]);
   expect(logs.every(entry => Boolean(entry.adminUserId))).toBe(true);

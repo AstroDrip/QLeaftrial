@@ -161,7 +161,7 @@ export interface AdminDeliveryLocation {
 
 export interface OrderNotification {
   id: string;
-  eventType: "ORDER_CREATED" | "PAYMENT_VERIFIED" | "PAYMENT_FAILED" | "ORDER_CANCELLED";
+  eventType: "ORDER_CREATED" | "PAYMENT_VERIFIED" | "PAYMENT_FAILED" | "ORDER_CANCELLED" | "SHEET_SYNC";
   /** DISABLED: order emails were not set up when the order was placed. */
   status: "PENDING" | "SENDING" | "SENT" | "FAILED" | "DISABLED";
   attempts: number;
@@ -190,6 +190,7 @@ export interface AdminOrder {
   deliveryFeeConfirmedAt?: string | null;
   sheetSyncedAt?: string | null;
   archivedAt?: string | null;
+  hasFinancialHistory?: boolean;
   sheetSyncError?: string | null;
   /** Emails to the shop about this order, oldest first. */
   notifications?: OrderNotification[];

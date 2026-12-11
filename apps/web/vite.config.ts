@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { auditClientBundle } from "./build/client-bundle-audit";
 import { isHomeBootstrap } from "../api/src/lib/home-bootstrap";
+import { SHOP_CATEGORIES } from "../api/src/lib/shop-categories";
 
 // Puts the homepage bootstrap inside index.html as a JSON data block (data, not script: it is never executed), so
 // the homepage has its categories and first products with the page itself. Freshest source first: the file the
@@ -67,8 +68,20 @@ function clientBundleAudit(): Plugin {
   };
 }
 
+function categoryImageGate(): Plugin {
+  return {
+    name: "qleaves-category-image-gate", apply: "build",
+    buildStart() {
+      const missing = SHOP_CATEGORIES.filter(category => category.parent || category.key === "garden-materials")
+        .flatMap(category => [480, 640, 960].map(size => `${category.image}-${size}.webp`))
+        .filter(path => !existsSync(fileURLToPath(new URL(`./public${path}`, import.meta.url))));
+      if (missing.length) this.error(`Missing category photos: ${missing.join(", ")}. Run node scripts/prepare-category-images.mjs from the repository root.`);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), homeBootstrap(), preloadFonts(), clientBundleAudit()],
+  plugins: [react(), homeBootstrap(), preloadFonts(), clientBundleAudit(), categoryImageGate()],
   server: {
     port: 5173,
     proxy: {

@@ -3,9 +3,8 @@ import { ApiError } from "../../middleware/error-handler.js";
 import { requireAdmin } from "../auth/auth.middleware.js";
 import { listOrders } from "../orders/order.service.js";
 import { SheetsError } from "./google-auth.js";
-import { qualifiesForSheet, recordSheetSync, sheetUrl, sheetsConfig, syncAllOrders, syncOrder } from "./order-sheet.js";
+import { qualifiesForSheet, requiresSheetReconciliation, recordSheetSync, sheetUrl, sheetsConfig, syncAllOrders, syncOrder } from "./order-sheet.js";
 import { prisma } from "../../lib/prisma.js";
-import { markSheetSynced } from "../notifications/outbox.js";
 
 export const sheetsRouter = Router();
 
@@ -28,8 +27,8 @@ sheetsRouter.post("/admin/sheets/sync/:orderId", async (request, response) => {
   response.setHeader("Cache-Control", "no-store");
   try {
     const written = await syncOrder(order, config);
-    if (written) await recordSheetSync([orderId], null);
-    await markSheetSynced(orderId);
+    if (written || await requiresSheetReconciliation(order)) await recordSheetSync([orderId], null, written);
+    // Leave the durable job eligible: a concurrent order correction must not be marked sent by a manual retry.
     response.json({ written, qualifies: qualifiesForSheet(order) });
   } catch (error) {
     const code = error instanceof SheetsError ? error.code : "SHEETS_SYNC_FAILED";
@@ -43,7 +42,7 @@ sheetsRouter.post("/admin/sheets/sync", async (_request, response) => {
   const config = sheetsConfig();
   if (!config) throw new ApiError(409, "SHEETS_NOT_CONFIGURED", "Google Sheets is not set up yet");
   try {
-    const synced = await syncAllOrders(await listOrders(true), config);
+    const synced = await syncAllOrders(() => listOrders(true), config);
     response.setHeader("Cache-Control", "no-store");
     response.json({ synced });
   } catch (error) {

@@ -9,6 +9,7 @@ import type { OrderChange } from "./order-changes.js";
 import { deliveryChargeToConfirm } from "../../lib/delivery.js";
 import { isInQatar, municipalityAt, reverseGeocode } from "../../lib/geo/qatar.js";
 import { isQatarContactPhone } from "./qatar-phone.js";
+import { financiallyProtectedIds } from "./order-financial-history.js";
 import { auditRow, type Actor } from "../admin/audit.js";
 import { recordNotification, requestSheetSync } from "../notifications/outbox.js";
 
@@ -95,11 +96,10 @@ const activeOrderTransitions: PersistedOrderStatus[] = [
 ];
 
 const allowedTransitions: Record<PersistedOrderStatus, PersistedOrderStatus[]> = {
-  // Preserve QLeaves' existing flexible status endpoint while preventing a
-  // completed order from being reopened after financial finalization.
+  // Reopening is a correction, not deletion. Archived orders must be unarchived first.
   PENDING: activeOrderTransitions,
   CONFIRMED: activeOrderTransitions,
-  DELIVERED: [],
+  DELIVERED: ["PENDING"],
   CANCELLED: [],
 };
 
@@ -309,7 +309,9 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
 }
 
 export async function listOrders(includeArchived = false) {
-  return db.order.findMany({ where: includeArchived ? {} : { archivedAt: null }, orderBy: { createdAt: "desc" }, include: ADMIN_ORDER_INCLUDE });
+  const orders = await db.order.findMany({ where: includeArchived ? {} : { archivedAt: null }, orderBy: { createdAt: "desc" }, include: ADMIN_ORDER_INCLUDE });
+  const protectedIds = includeArchived ? new Set<string>() : await financiallyProtectedIds(orders.map(order => order.id));
+  return orders.map(order => ({ ...order, hasFinancialHistory: protectedIds.has(order.id) }));
 }
 
 export async function updateOrderStatus(id: string, status: OrderStatusInput, actor: Actor, restore = false, keepPayment = false) {
@@ -321,6 +323,7 @@ export async function updateOrderStatus(id: string, status: OrderStatusInput, ac
 
     if (order.status === persistedStatus && !restore) return order;
 
+    if (order.archivedAt) throw new ApiError(409, "ORDER_ARCHIVED", "Unarchive this order before changing its status");
     const currentStatus = order.status as PersistedOrderStatus;
     if (restore ? currentStatus !== "CANCELLED" || persistedStatus !== "PENDING" :
         !allowedTransitions[currentStatus]?.includes(persistedStatus)) {
@@ -345,7 +348,7 @@ export async function updateOrderStatus(id: string, status: OrderStatusInput, ac
     // The status is changed only if it is still what was just read. Two requests arriving together (a double tap,
     // two admins) cannot both win or produce duplicate state changes.
     const written = await tx.order.updateMany({
-      where: { id, status: currentStatus, ...(restore ? { paymentStatus: order.paymentStatus, refundRequiredAt: order.refundRequiredAt, sheetSyncedAt: order.sheetSyncedAt } : {}) },
+      where: { id, status: currentStatus, archivedAt: null, ...(restore ? { paymentStatus: order.paymentStatus, refundRequiredAt: order.refundRequiredAt, sheetSyncedAt: order.sheetSyncedAt } : {}) },
       data: { status: persistedStatus, ...(restore ? (keepPayment ? { refundRequiredAt: null } : { paymentStatus: "PENDING", transactionReference: null, paymentVerifiedAt: null, paymentVerifiedBy: null }) : {}) },
     });
     if (written.count !== 1) throw new ApiError(409, "ORDER_CHANGED", "This order was just changed by someone else. Reload and try again");
@@ -357,7 +360,7 @@ export async function updateOrderStatus(id: string, status: OrderStatusInput, ac
       refundRequired = latest.paymentStatus === "PAID";
       if (refundRequired) await tx.order.update({ where: { id }, data: { refundRequiredAt: new Date() } });
     }
-    await tx.adminAuditLog.create({ data: auditRow(actor, "order.status", order, { from: currentStatus, to: persistedStatus, ...(restore ? { restored: true, ...(keepPayment ? { paymentRetained: true, refundFollowUp: "WITHDRAWN_ORDER_RESTORED", previousRefundRequiredAt: order.refundRequiredAt } : {}) } : {}), ...(refundRequired ? { refundFollowUp: "REQUIRED" } : {}) }) });
+    await tx.adminAuditLog.create({ data: auditRow(actor, "order.status", order, { from: currentStatus, to: persistedStatus, ...(currentStatus === "DELIVERED" ? { reopened: true, paymentRetained: order.paymentStatus === "PAID" } : {}), ...(restore ? { restored: true, ...(keepPayment ? { paymentRetained: true, refundFollowUp: "WITHDRAWN_ORDER_RESTORED", previousRefundRequiredAt: order.refundRequiredAt } : {}) } : {}), ...(refundRequired ? { refundFollowUp: "REQUIRED" } : {}) }) });
     await requestSheetSync(tx, id);
     return tx.order.findUniqueOrThrow({ where: { id }, include: ADMIN_ORDER_INCLUDE });
   });
@@ -517,11 +520,12 @@ export async function updatePaymentStatus(
   return db.$transaction(async (tx: any) => {
     const order = await tx.order.findUnique({
       where: { id },
-      select: { id: true, orderNumber: true, status: true, paymentMethod: true, paymentStatus: true, deliveryChargePending: true, subtotalQar: true, deliveryFeeQar: true },
+      select: { id: true, orderNumber: true, status: true, paymentMethod: true, paymentStatus: true, deliveryChargePending: true, subtotalQar: true, deliveryFeeQar: true, archivedAt: true, paymentVerifiedAt: true, paymentVerifiedBy: true },
     });
     if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
     if (order.paymentStatus === paymentStatus) return tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
-    if (order.paymentStatus === "PAID" && (order.status === "CANCELLED" || order.status === "DELIVERED")) {
+    if (order.archivedAt) throw new ApiError(409, "ORDER_ARCHIVED", "Unarchive this order before correcting payment");
+    if (order.paymentStatus === "PAID" && order.status === "CANCELLED") {
       throw new ApiError(409, "ORDER_PAYMENT_FINAL", "A closed order's verified payment record is final");
     }
     if (paymentStatus === "PAID") {
@@ -534,9 +538,10 @@ export async function updatePaymentStatus(
       where: {
         id,
         paymentStatus: order.paymentStatus,
+        archivedAt: null,
         ...(paymentStatus === "PAID"
           ? { status: { not: "CANCELLED" }, deliveryChargePending: false }
-          : { status: { notIn: ["CANCELLED", "DELIVERED"] } }),
+          : { status: { not: "CANCELLED" } }),
       },
       data: {
         paymentStatus,
@@ -546,7 +551,7 @@ export async function updatePaymentStatus(
       }
     });
     if (written.count !== 1) throw new ApiError(409, "ORDER_CHANGED", "This order was just changed by someone else. Reload and try again");
-    await tx.adminAuditLog.create({ data: auditRow(actor, "order.payment", order, { from: order.paymentStatus, to: paymentStatus }) });
+    await tx.adminAuditLog.create({ data: auditRow(actor, "order.payment", order, { from: order.paymentStatus, to: paymentStatus, ...(paymentStatus === "PENDING" ? { previousVerifiedAt: order.paymentVerifiedAt, previousVerifiedBy: order.paymentVerifiedBy } : {}) }) });
     await requestSheetSync(tx, id);
     return tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
   });
@@ -586,14 +591,15 @@ export async function deleteOrders(ids: string[], actor: Actor, tab?: "CANCELLED
   return db.$transaction(async (transaction) => {
     const orders = await transaction.order.findMany({
       where: { id: { in: ids } },
-      select: { id: true, orderNumber: true, status: true, paymentStatus: true },
+      select: { id: true, orderNumber: true, status: true, paymentStatus: true, updatedAt: true },
     });
     if (!tab && orders.length !== ids.length) {
       throw new ApiError(404, "ORDER_NOT_FOUND", "One or more orders were not found");
     }
+    const protectedIds = await financiallyProtectedIds(orders.map(order => order.id), transaction);
     let deleted = 0;
     for (const order of orders.sort((a, b) => a.id.localeCompare(b.id))) {
-      const result = await transaction.order.deleteMany({ where: { ...deletableOrdersWhere(tab), id: order.id } });
+      const result = protectedIds.has(order.id) ? { count: 0 } : await transaction.order.deleteMany({ where: { ...deletableOrdersWhere(tab), id: order.id, updatedAt: order.updatedAt } });
       if (!result.count) {
         if (tab) continue;
         throw new ApiError(409, "ORDER_NOT_DELETABLE", "Only declined or completed orders without payment or accounting follow-up can be deleted");

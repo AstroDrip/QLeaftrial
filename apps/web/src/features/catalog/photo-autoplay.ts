@@ -3,7 +3,7 @@ import { useEffect, useRef, type RefObject } from "react";
 // One timer for every slideshow on the page. Each slideshow registers only while it is on screen (and the visitor
 // has not asked for reduced motion); the timer runs only while something is registered and the tab is visible.
 // Slideshows are given different starting delays so a row of cards never changes all at once.
-type Subscriber = { due: number; period: number; advance: () => void };
+type Subscriber = { due: number; period: number; advance: () => void; prepare?: () => void; prepared: boolean };
 
 const subscribers = new Set<Subscriber>();
 const TICK_MS = 200;
@@ -13,7 +13,14 @@ function run() {
   if (typeof document !== "undefined" && document.hidden) return;
   const now = performance.now();
   for (const subscriber of subscribers) {
-    if (now < subscriber.due) continue;
+    if (now < subscriber.due) {
+      if (!subscriber.prepared && subscriber.prepare && subscriber.due - now <= 800) {
+        subscriber.prepared = true;
+        subscriber.prepare();
+      }
+      continue;
+    }
+    subscriber.prepared = false;
     subscriber.due = now + subscriber.period;
     subscriber.advance();
   }
@@ -29,7 +36,7 @@ if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
     const now = performance.now();
-    for (const subscriber of subscribers) subscriber.due = now + subscriber.period * (0.5 + Math.random() * 0.5);
+    for (const subscriber of subscribers) { subscriber.prepared = false; subscriber.due = now + subscriber.period * (0.5 + Math.random() * 0.5); }
   });
 }
 
@@ -44,17 +51,20 @@ export function activeSlideshowCount(): number {
  */
 export function useAutoAdvance(
   element: RefObject<Element | null>,
-  { enabled, periodMs, threshold = 0.6, advance }: { enabled: boolean; periodMs: number; threshold?: number; advance: () => void },
+  { enabled, periodMs, threshold = 0.6, advance, prepare }: { enabled: boolean; periodMs: number; threshold?: number; advance: () => void; prepare?: () => void },
 ) {
   const latest = useRef(advance);
   latest.current = advance;
+  const latestPrepare = useRef(prepare);
+  latestPrepare.current = prepare;
 
   useEffect(() => {
     const target = element.current;
     if (!enabled || !target) return;
-    const subscriber: Subscriber = { due: 0, period: periodMs, advance: () => latest.current() };
+    const subscriber: Subscriber = { due: 0, period: periodMs, advance: () => latest.current(), prepare: () => latestPrepare.current?.(), prepared: false };
     const join = () => {
       if (subscribers.has(subscriber)) return;
+      subscriber.prepared = false;
       subscriber.due = performance.now() + periodMs * (0.6 + Math.random() * 0.6);
       subscribers.add(subscriber);
       sync();

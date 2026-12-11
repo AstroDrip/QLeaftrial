@@ -2,6 +2,7 @@ import { z } from "zod";
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { containsText, pageOf, pageQuerySchema, qatarDayOf, qatarDayStart, skipFor, type Page } from "../../lib/paging.js";
+import { financiallyProtectedIds } from "./order-financial-history.js";
 import { ADMIN_ORDER_INCLUDE_FOR_LISTS } from "./order.service.js";
 import type { Prisma } from "../../../generated/sqlite/index.js";
 
@@ -42,19 +43,22 @@ export async function listOrdersPage(query: z.infer<typeof orderPageSchema>): Pr
     const tab = (Object.keys(ORDER_TABS) as OrderTab[]).find((key) => (ORDER_TABS[key] as readonly string[]).includes(row.status));
     if (tab) counts[tab] += row._count._all;
   }
-  return { ...pageOf(items, query.page, query.pageSize, totalItems), counts };
+  const protectedIds = await financiallyProtectedIds(items.map((order: { id: string }) => order.id));
+  return { ...pageOf(items.map((order: { id: string }) => ({ ...order, hasFinancialHistory: protectedIds.has(order.id) })), query.page, query.pageSize, totalItems), counts };
 }
 
 /** Every order id in a finished tab (declined or completed), for "Clear" (deleted in chunks of 100). */
 export async function orderIdsInTab(where: Prisma.OrderWhereInput): Promise<string[]> {
   const rows = await db.order.findMany({ where, select: { id: true } });
-  return rows.map((row: { id: string }) => row.id);
+  const ids: string[] = rows.map((row: { id: string }) => row.id);
+  const protectedIds = await financiallyProtectedIds(ids);
+  return ids.filter(id => !protectedIds.has(id));
 }
 
 export async function getAdminOrder(id: string) {
   const order = await db.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE_FOR_LISTS });
   if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
-  return order;
+  return { ...order, hasFinancialHistory: (await financiallyProtectedIds([id])).has(id) };
 }
 
 export const invoicePageSchema = pageQuerySchema.extend({

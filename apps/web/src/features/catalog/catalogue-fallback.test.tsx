@@ -115,8 +115,8 @@ describe("the saved catalogue", () => {
     expect(await screen.findByRole("heading", { name: "Pothos" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Monstera" })).toBeInTheDocument();
     // Category tiles show no counts; the saved catalogue still leads to the right category.
-    const indoor = screen.getAllByRole("link", { name: /^Indoor Plants$/ })[0];
-    expect(indoor).toHaveAttribute("href", "/shop?category=indoor");
+    const indoor = screen.getByRole("link", { name: /^Indoor Premium/ });
+    expect(indoor).toHaveAttribute("href", "/shop?category=indoor-premium");
     expect(indoor).not.toHaveTextContent(/product/);
     expect(screen.queryByText(/briefly unavailable/i)).not.toBeInTheDocument();
   });

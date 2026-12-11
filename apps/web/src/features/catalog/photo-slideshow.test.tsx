@@ -105,6 +105,29 @@ describe("product photo slideshows", () => {
       expect(activeSlideshowCount()).toBe(0);
     });
 
+    it("warms only the next catalogue photograph shortly before its transition", () => {
+      vi.spyOn(Math, "random").mockReturnValue(0.5);
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+      const warmed: HTMLImageElement[] = [];
+      vi.stubGlobal("Image", function () {
+        const image = document.createElement("img");
+        warmed.push(image);
+        return image;
+      });
+      const { container } = renderCard([...photo("a"), ...photo("b"), ...photo("c")]);
+      expect(container.querySelectorAll("picture")).toHaveLength(0);
+      setVisible(true);
+      act(() => { vi.advanceTimersByTime(2000); });
+      expect(warmed).toHaveLength(0);
+      act(() => { vi.advanceTimersByTime(600); });
+      expect(warmed).toHaveLength(1);
+      expect(warmed[0]).toHaveAttribute("src", "/media/b-640.webp");
+      expect(container.querySelectorAll("img")).toHaveLength(1);
+      setVisible(false);
+      act(() => { vi.advanceTimersByTime(8000); });
+      expect(warmed).toHaveLength(1);
+    });
+
     it("shows a picture only once, and no slideshow at all for a single photograph", () => {
       const { container } = renderCard([...photo("a"), ...photo("a")]);
       expect(container.querySelector("[data-photos]")).toBeNull();

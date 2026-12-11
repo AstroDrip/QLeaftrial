@@ -15,6 +15,7 @@ export function FallbackImage({
     onError?.(event);
     const image = event.currentTarget;
     if (image.getAttribute("src") === fallbackSrc) return;
+    image.parentElement?.querySelectorAll("source").forEach(source => source.removeAttribute("srcset"));
     image.src = fallbackSrc;
   }
 

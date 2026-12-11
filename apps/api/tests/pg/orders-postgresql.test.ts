@@ -1,3 +1,5 @@
+import pg from "pg";
+import { withSheetWrite } from "../../src/modules/sheets/sheet-write-lock";
 import { verifyPaidOrderArchive } from "../order-archive-scenario";
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
@@ -33,6 +35,18 @@ describe("orders on PostgreSQL", () => {
   const place = (body: unknown, key: string) => request(app).post("/api/v1/orders").set("Idempotency-Key", key).send(body as object);
 
   it("archives paid delivered orders without losing invoices, sales or Sheets eligibility", verifyPaidOrderArchive);
+
+  it("refuses a competing sheet writer and releases the lock", async () => {
+    const other = new pg.Client({ connectionString: PG_TEST_URL });
+    await other.connect();
+    try {
+      await other.query("BEGIN");
+      await other.query("SELECT pg_advisory_xact_lock(20812, 81209)");
+      await expect(withSheetWrite(async () => "written")).rejects.toMatchObject({ code: "SHEETS_BUSY" });
+      await other.query("ROLLBACK");
+      await expect(withSheetWrite(async () => "written")).resolves.toBe("written");
+    } finally { await other.end(); }
+  });
 
   it("runs on PostgreSQL 17 with every current migration and the inventoryless schema", async () => {
     const [{ version }] = await db.$queryRawUnsafe<{ version: string }[]>("select version()");

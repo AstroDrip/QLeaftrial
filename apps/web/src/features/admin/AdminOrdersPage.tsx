@@ -104,8 +104,8 @@ function OrderCard({
   const isPending = order.status === "PENDING";
   const isAccepted = acceptedStatuses.has(order.status);
   const canArchive = order.status === "DELIVERED" && isPaid && !order.refundRequiredAt && !order.deliveryChargePending;
-  const canDelete = !order.archivedAt && !isPaid && !order.paymentVerifiedAt && !order.refundRequiredAt && !order.sheetSyncedAt;
-  const canRestore = order.status === "CANCELLED" && !order.sheetSyncedAt && (isPaid ? !!order.refundRequiredAt : canDelete);
+  const canDelete = !order.hasFinancialHistory && !order.archivedAt && !isPaid && !order.paymentVerifiedAt && !order.refundRequiredAt && !order.sheetSyncedAt;
+  const canRestore = order.status === "CANCELLED" && !order.sheetSyncedAt && (isPaid ? !!order.refundRequiredAt : !order.paymentVerifiedAt && !order.refundRequiredAt);
   const decline = () => {
     if (!isPaid || window.confirm(isArabic ? "رفض الطلب المدفوع يتطلب متابعة رد المبلغ. هل تريد المتابعة؟" :
       "Declining this paid order records a refund follow-up. Continue?")) onStatusChange(order.id, "CANCELLED");
@@ -367,6 +367,11 @@ function OrderCard({
             {isArabic ? "إعادة إلى المعلق" : "Restore to Pending"}
           </button>
         ) : null}
+        {order.status === "DELIVERED" && !order.archivedAt ? (
+          <button type="button" className="primary-button primary-button--secondary" onClick={() => {
+            if (window.confirm(isArabic ? "إعادة الطلب إلى المعلق؟ يبقى الدفع مسجلاً وتُحدّث المبيعات وجدول البيانات." : "Return this delivered order to Pending? Payment is retained; completed sales and Google Sheets will be reconciled.")) onStatusChange(order.id, "PENDING");
+          }}>{isArabic ? "إعادة إلى المعلق" : "Back to Pending"}</button>
+        ) : null}
         {canArchive ? (
           <button type="button" className="primary-button primary-button--secondary" disabled={archiving}
             onClick={() => onArchive(order.id, !order.archivedAt)}>
@@ -390,11 +395,11 @@ function OrderCard({
           type="button"
           className={`admin-product-status-pill admin-product-status-pill--${isPaid ? "published" : "draft"}`}
           aria-pressed={isPaid}
-          disabled={order.status === "CANCELLED" || (isPaid && order.status === "DELIVERED") || (!isPaid && order.deliveryChargePending)}
+          disabled={order.status === "CANCELLED" || Boolean(order.archivedAt) || (!isPaid && order.deliveryChargePending)}
           aria-label={`${t.payment} ${order.orderNumber}: ${isPaid ? t.paid : t.notPaid}`}
           title={!isPaid && order.deliveryChargePending ? (isArabic ? "أكد رسوم التوصيل أولاً" : "Confirm delivery charge first") : isPaid ? t.markNotPaid : t.markPaid}
           onClick={() => {
-            if (isPaid && !window.confirm(isArabic ? "هل تريد تصحيح حالة الدفع إلى غير مدفوع؟ هذا لا يرد أي مبلغ." : "Correct the payment record to Not paid? This does not issue a refund.")) return;
+            if (isPaid && !window.confirm(isArabic ? "هل تريد تصحيح حالة الدفع إلى غير مدفوع؟ هذا لا يرد أي مبلغ." : "Correct the payment record to Not paid? This does not issue a refund. Sales and Google Sheets will be reconciled.")) return;
             onPaymentChange(order.id, isPaid ? "PENDING" : "PAID");
           }}
         >{isPaid ? t.paid : t.notPaid}</button>
@@ -473,6 +478,7 @@ export function AdminOrdersPage() {
     queryClient.invalidateQueries({ queryKey: ["admin", "products"] });
     queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
     queryClient.invalidateQueries({ queryKey: ["admin", "sales"] });
+    queryClient.invalidateQueries({ queryKey: ["admin", "invoices"] });
     queryClient.invalidateQueries({ queryKey: ["products"] });
     queryClient.invalidateQueries({ queryKey: ["product"] });
     queryClient.invalidateQueries({ queryKey: ["catalog-filters"] });
@@ -517,6 +523,7 @@ export function AdminOrdersPage() {
       queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "sales"] });
+    queryClient.invalidateQueries({ queryKey: ["admin", "invoices"] });
     },
   });
 
@@ -536,6 +543,7 @@ export function AdminOrdersPage() {
       queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "sales"] });
+    queryClient.invalidateQueries({ queryKey: ["admin", "invoices"] });
     },
   });
 

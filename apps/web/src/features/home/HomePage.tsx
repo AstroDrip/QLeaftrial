@@ -24,7 +24,18 @@ import { startPhotos } from "./start-photos";
 // Each category's photograph is set in lib/shop-categories.ts; unlisted categories fall back to a leaf drawing.
 function categoryImage(category: string): { image: string; srcSet?: string } {
   const found = findShopCategory(category);
-  return found ? { image: `${found.image}-640.webp`, srcSet: `${found.image}-640.webp 640w, ${found.image}-960.webp 960w` } : { image: "/images/hero/leaf-1.svg" };
+  return found ? { image: `${found.image}-640.webp`, srcSet: `${found.image}-480.webp 480w, ${found.image}-640.webp 640w, ${found.image}-960.webp 960w` } : { image: "/images/hero/leaf-1.svg" };
+}
+
+function railLabel(key: string, ar: boolean) {
+  const labels: Record<string, [string, string]> = {
+    "hanging-plants-succulents": ["Hanging & succulents", "معلقات وعصاريات"],
+    "outdoor-flowering-plants": ["Flowering plants", "نباتات مزهرة"],
+    "jasmine-varieties-climbers": ["Jasmine & climbers", "ياسمين ومتسلقات"],
+    "fruits-herbs": ["Fruits & herbs", "فواكه وأعشاب"],
+    "garden-materials": ["Garden tools & materials", "مستلزمات الحديقة"],
+  };
+  return labels[key]?.[ar ? 1 : 0];
 }
 
 type Shelf = { id: string; title: string; link: string; items: ProductSummary[] };
@@ -106,7 +117,7 @@ export function HomePage() {
   // Every category in the shop's order (lib/shop-categories.ts), empty ones included, once real counts are known.
   const counts: Record<string, number> | null = filters.data?.categoryCounts
     ?? (savedCategories.length ? Object.fromEntries(savedCategories.map((entry) => [entry.category, entry.count])) : null);
-  const categories: Array<[string, number]> = counts ? orderedCategoryCounts(counts, filters.data?.categoryOrder ?? (useBootstrap ? bootstrap?.categoryOrder : catalogue.data?.categoryOrder)).filter(entry => !findShopCategory(entry.category)?.parent).map((entry) => [entry.category, entry.count]) : [];
+  const categories: Array<[string, number]> = orderedCategoryCounts(counts ?? {}, filters.data?.categoryOrder ?? (useBootstrap ? bootstrap?.categoryOrder : catalogue.data?.categoryOrder)).filter(entry => Boolean(findShopCategory(entry.category)?.parent) || entry.category === "garden-materials").map((entry) => [entry.category, entry.count]);
   const categoryLabel = (category: string) =>
     categoryName(category, isArabic ? "ar" : "en", filters.data?.categoryLabels?.[category] || savedCategories.find((entry) => entry.category === category)?.categoryAr);
 
@@ -146,9 +157,9 @@ export function HomePage() {
               key: category,
               to: `/shop?category=${encodeURIComponent(category)}`,
               ...categoryImage(category),
-              name: categoryLabel(category),
+              name: railLabel(category, isArabic) ?? categoryLabel(category),
               // No product counts on the tiles; only an empty category says it is coming.
-              count: count ? undefined : (isArabic ? "قريبًا" : "Coming soon"),
+              count: !counts || count ? undefined : (isArabic ? "قريبًا" : "Coming soon"),
             }))}
             headingId="home-categories"
             title={t.categoriesTitle}

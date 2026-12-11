@@ -6,8 +6,8 @@ services:
     plan: 0.5c-512mb
     autoDeployTrigger: "off"
     healthCheckPath: /api/v1/ready
-    buildCommand: npm ci --include=dev && npm run prisma:generate -w @qleaves/api && npm run supabase:status && npm run catalog:generate -w @qleaves/api && npm run build
-    startCommand: node apps/api/dist/server.js
+    buildCommand: node scripts/verify-render-staging.mjs && node scripts/verify-vercel-env.mjs && npm ci --include=dev && npm run prisma:generate -w @qleaves/api && node apps/api/scripts/check-migrations.mjs && npm run typecheck && npm run catalog:generate:release -w @qleaves/api && npm run build
+    startCommand: node scripts/verify-render-staging.mjs && node apps/api/dist/server.js
     envVars:
       - key: NODE_VERSION
         value: 24.23.0
@@ -19,8 +19,22 @@ services:
         value: apps/web/dist
       - key: QLEAVES_STAGING
         value: "1"
+      - key: QLEAVES_STAGING_ORIGIN
+        sync: false
+      - key: QLEAVES_STAGING_PROJECT_REF
+        sync: false
+      - key: QLEAVES_LIVE_PROJECT_REF
+        sync: false
       - key: QLEAVES_REQUIRE_CATALOGUE
         value: "1"
+      - key: QLEAVES_DATABASE_CA
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_PRODUCT_IMAGE_BUCKET
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: DIRECT_URL
@@ -40,10 +54,14 @@ services:
     autoDeployTrigger: "off"
     schedule: "*/5 * * * *"
     buildCommand: node --check scripts/run-render-cron.mjs
-    startCommand: node scripts/run-render-cron.mjs
+    startCommand: node scripts/verify-render-staging.mjs --worker && node scripts/run-render-cron.mjs
     envVars:
       - key: NODE_VERSION
         value: 24.23.0
+      - key: QLEAVES_STAGING
+        value: "1"
+      - key: QLEAVES_STAGING_ORIGIN
+        sync: false
       - key: QLEAVES_WORKER_URL
         sync: false
       - fromGroup: qleaves-staging-worker
@@ -56,10 +74,14 @@ services:
     autoDeployTrigger: "off"
     schedule: "0 3 * * *"
     buildCommand: node --check scripts/run-render-cron.mjs
-    startCommand: node scripts/run-render-cron.mjs --cleanup
+    startCommand: node scripts/verify-render-staging.mjs --worker && node scripts/run-render-cron.mjs --cleanup
     envVars:
       - key: NODE_VERSION
         value: 24.23.0
+      - key: QLEAVES_STAGING
+        value: "1"
+      - key: QLEAVES_STAGING_ORIGIN
+        sync: false
       - key: QLEAVES_WORKER_URL
         sync: false
       - fromGroup: qleaves-staging-worker

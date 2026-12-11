@@ -34,7 +34,10 @@ export function OrderDeliveryAndSheet({ order, isArabic }: { order: AdminOrder; 
   }
 
   const showDelivery = order.deliveryChargePending || Boolean(order.deliveryFeeConfirmedAt);
-  const showSheet = Boolean(order.sheetSyncError) || Boolean(order.sheetSyncedAt);
+  const sheetEligible = order.status === "DELIVERED" && order.paymentStatus === "PAID";
+  const sheetJob = order.notifications?.find(notification => notification.eventType === "SHEET_SYNC");
+  const sheetWaiting = sheetJob?.status === "PENDING" || sheetJob?.status === "SENDING";
+  const showSheet = Boolean(order.sheetSyncError) || Boolean(order.sheetSyncedAt) || (sheetEligible && sheetWaiting);
   if (!showDelivery && !showSheet && !email) return null;
 
   return (
@@ -56,11 +59,13 @@ export function OrderDeliveryAndSheet({ order, isArabic }: { order: AdminOrder; 
       ) : null}
       {order.sheetSyncError ? (
         <div className="admin-order-sheet" role="status">
-          <span>{t.sheetFailed}</span>
+          <span>{isArabic ? "تعذر تحديث جدول Google لهذا الطلب." : "Google Sheets reconciliation failed."}</span>
           <button type="button" className="admin-order-extras__button" onClick={() => retry.mutate()} disabled={retry.isPending}>{retry.isPending ? t.retrying : t.retry}</button>
         </div>
+      ) : sheetWaiting && showSheet ? (
+        <p className="admin-order-sheet">{isArabic ? "بانتظار تحديث جدول Google" : "Google Sheets update pending"}</p>
       ) : order.sheetSyncedAt ? (
-        <p className="admin-order-sheet admin-order-sheet--ok">{t.sheetDone}</p>
+        <p className="admin-order-sheet admin-order-sheet--ok">{sheetEligible ? t.sheetDone : isArabic ? "تمت المزامنة سابقًا؛ الطلب ليس بيعًا مكتملًا مدفوعًا" : "Previously synced; not a completed paid sale"}</p>
       ) : null}
       {email?.status === "FAILED" ? (
         <div className="admin-order-sheet" role="status" data-testid="order-email-status">

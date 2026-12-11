@@ -25,7 +25,7 @@ describe("HomePage", () => {
     vi.mocked(productApi.filters).mockResolvedValue({
       categories: ["Indoor Plants", "Outdoor Plants"],
       lights: [],
-      categoryCounts: { "Indoor Plants": 8, "Outdoor Plants": 4 },
+      categoryCounts: { "indoor-premium": 8, "outdoor-flowering-plants": 4 },
     });
     vi.mocked(productApi.list).mockResolvedValue({
       items: [{
@@ -65,7 +65,7 @@ describe("HomePage", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: /for the love of art and plants/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /shop plants/i })).toHaveAttribute("href", "/shop");
-    expect(await screen.findByRole("link", { name: /^indoor plants$/i })).toHaveAttribute("href", "/shop?category=indoor");
+    expect(await screen.findByRole("link", { name: /^indoor premium$/i })).toHaveAttribute("href", "/shop?category=indoor-premium");
     expect(await screen.findByText("215 QAR")).toBeInTheDocument();
     expect(productApi.list).toHaveBeenCalledWith(expect.objectContaining({ sort: "owner" }));
   });
@@ -121,8 +121,8 @@ describe("HomePage", () => {
       // No waiting: these are on screen in the very first render.
       expect(screen.getByRole("heading", { name: "ZZ Plant" })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Peace Lily" })).toBeInTheDocument();
-      expect(screen.getAllByText("Indoor Plants").length).toBeGreaterThan(0);
-      expect(screen.getAllByText("Garden Tools and Materials").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Indoor Premium").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Garden tools & materials").length).toBeGreaterThan(0);
       // Garden accessories stay out of New Arrivals here too.
       expect(screen.queryByRole("heading", { name: "Potting Soil" })).not.toBeInTheDocument();
       expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();

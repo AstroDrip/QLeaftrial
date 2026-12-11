@@ -27,10 +27,25 @@ function CardPhotos({ photos, alt, eager, startPhoto = 0 }: { photos: ProductMed
   const box = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const [index, setIndex] = useState(() => startPhoto % photos.length);
-  useAutoAdvance(box, { enabled: photos.length > 1 && !reduced, periodMs: CARD_PHOTO_MS, advance: () => setIndex((current) => (current + 1) % photos.length) });
+  // Save-data connections keep one photograph. Other visitors get at most one speculative fetch per transition.
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  const conserve = Boolean(connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType ?? ""));
+  const warmed = useRef<{ url: string; image: HTMLImageElement } | null>(null);
+  useAutoAdvance(box, { enabled: photos.length > 1 && !reduced && !conserve, periodMs: CARD_PHOTO_MS,
+    prepare: () => {
+      const next = photos[(index + 1) % photos.length];
+      const url = (next.find(item => item.purpose === "catalog") ?? next[0])?.url;
+      if (!url || warmed.current?.url === url) return;
+      const image = new Image();
+      image.fetchPriority = "low";
+      image.decoding = "async";
+      image.src = url;
+      warmed.current = { url, image };
+    },
+    advance: () => setIndex((current) => (current + 1) % photos.length) });
   return (
     <div ref={box} className="product-card__photos" data-photos={photos.length}>
-      <PhotoCrossfade photos={photos} index={index} alt={alt} loading={eager ? "eager" : "lazy"} sizes={CARD_SIZES} />
+      <PhotoCrossfade catalogueOnly photos={photos} index={index} alt={alt} loading={eager ? "eager" : "lazy"} sizes={CARD_SIZES} />
     </div>
   );
 }
@@ -73,7 +88,7 @@ export function ProductCard({
         {photos.length > 1 ? (
           <CardPhotos photos={photos} alt={alt} eager={eager} startPhoto={startPhoto} />
         ) : (
-          <ProductImage media={photos[0] ?? product.image} alt={alt} loading={eager ? "eager" : "lazy"} sizes={CARD_SIZES} />
+          <ProductImage catalogueOnly media={photos[0] ?? product.image} alt={alt} loading={eager ? "eager" : "lazy"} sizes={CARD_SIZES} />
         )}
         {orderingEnabled && forSale(product) && product.compareAtPriceQar && product.compareAtPriceQar > product.priceQar ? (
           <span className="product-card__badge product-card__badge--offer">{isArabic ? "عرض" : "Offer"}</span>

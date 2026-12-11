@@ -9,8 +9,9 @@
 /* A scrolling row's own width must never count toward its parent's minimum width, or on a phone the whole page lays out as wide as the row. */
 .home > * { min-width: 0; }
 /* The rail shows whole cards only: each card is sized from the rail's own width (container units), so a fixed number
-   fits exactly, two on phones and tablets, three on wider screens. The native scroll snap keeps resting positions aligned to a card edge, without autonomous movement. The rail stays inside the page margins. */
+   fits exactly, two on phones and tablets, three on wider screens. The native scroll snap keeps resting positions aligned to a card edge, with native scrolling, plus a progressively enhanced automatic advance. The rail stays inside the page margins. */
 .rail__scroller { --rail-cols: 3; --rail-gap: var(--space-4); container-type: inline-size; margin: -6px 0; padding: 6px 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding-inline: 0; }
+.rail__scroller[data-gliding] { scroll-snap-type: none; }
 .rail__scroller::-webkit-scrollbar { display: none; }
 .home-categories { display: flex; width: max-content; gap: var(--rail-gap); margin: 0; padding: 0; list-style: none; }
 .home-categories li { --rail-card: calc((100cqi - (var(--rail-cols) - 1) * var(--rail-gap)) / var(--rail-cols)); flex: 0 0 var(--rail-card); width: var(--rail-card); min-width: 0; scroll-snap-align: start; }

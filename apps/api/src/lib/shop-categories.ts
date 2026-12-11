@@ -17,10 +17,16 @@ export type ShopCategoryDefinition = {
 };
 
 const ARABIC: Record<string, string> = { indoor: "نباتات داخلية", "indoor-premium": "نباتات داخلية مميزة", "office-plants": "نباتات المكاتب", "gift-plants": "نباتات للإهداء", "hanging-plants-succulents": "نباتات معلقة وعصاريات", outdoor: "نباتات خارجية", "outdoor-flowering-plants": "نباتات خارجية مزهرة", "jasmine-varieties-climbers": "أصناف الياسمين والنباتات المتسلقة", trees: "أشجار", "fruits-herbs": "فواكه وأعشاب", "garden-materials": "مستلزمات الحديقة" };
+const CATEGORY_IMAGES: Record<string, string> = {
+  indoor: "indoor-plants", "indoor-premium": "indoor-plants", "office-plants": "office-plants",
+  "gift-plants": "gift-plants", "hanging-plants-succulents": "hanging-plants", outdoor: "outdoor-plants",
+  "outdoor-flowering-plants": "outdoor-plants", "jasmine-varieties-climbers": "jasmine-climbers",
+  trees: "trees", "fruits-herbs": "fruits-herbs", "garden-materials": "garden-accessories",
+};
 export const SHOP_CATEGORIES: readonly ShopCategoryDefinition[] = CATEGORY_TREE.map(category => ({
   key: category.slug, en: category.name, ar: ARABIC[category.slug], parent: category.parentSlug,
   aliases: category.slug === "indoor" ? ["Indoor Plants"] : category.slug === "outdoor" ? ["Outdoor Plants"] : category.slug === "garden-materials" ? ["Garden Accessories", "Pots", "Pots & Planters"] : [],
-  image: `/media/categories/${category.slug === "garden-materials" ? "garden-accessories" : (category.parentSlug ?? category.slug) === "outdoor" ? "outdoor-plants" : category.slug === "gift-plants" ? "gift-plants" : "indoor-plants"}`,
+  image: `/media/categories/${CATEGORY_IMAGES[category.slug]}`,
 }));
 
 const fold = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");

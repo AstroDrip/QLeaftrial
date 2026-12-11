@@ -3,7 +3,7 @@ import { ApiError } from "../../middleware/error-handler.js";
 import { emailSettings, sendEmail } from "./email-provider.js";
 import { renderOrderEmail, type NotificationEvent } from "./email-templates.js";
 import { SheetsError } from "../sheets/google-auth.js";
-import { qualifiesForSheet, recordSheetSync, sheetsConfig, syncOrder } from "../sheets/order-sheet.js";
+import { requiresSheetReconciliation, recordSheetSync, sheetsConfig, syncOrder } from "../sheets/order-sheet.js";
 
 // The outbox: work that must happen after an order or an order change is saved, kept in the database until it is done.
 //   ORDER_CREATED (and the payment events): the shop's email about the order, sent once.
@@ -113,12 +113,12 @@ async function syncOrderRow(row: any): Promise<Result | "disabled"> {
   try {
     const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new SheetsError("SHEETS_TIMEOUT")), SHEET_TIMEOUT_MS); });
     const written = await Promise.race([syncOrder(row.order, config), limit]);
-    if (written) await recordSheetSync([row.order.id], null);
+    if (written || await requiresSheetReconciliation(row.order)) await recordSheetSync([row.order.id], null, written);
     return { ok: true };
   } catch (error) {
     const code = error instanceof SheetsError ? error.code : "SHEETS_SYNC_FAILED";
     // Shown on the order in admin (with its retry button) only for orders that belong in the sheet.
-    if (qualifiesForSheet(row.order) || row.order.status === "DELIVERED") await recordSheetSync([row.order.id], code);
+    if (await requiresSheetReconciliation(row.order).catch(() => true)) await recordSheetSync([row.order.id], code);
     return { ok: false, code, retryable: true };
   } finally {
     clearTimeout(timer);
@@ -227,12 +227,4 @@ export async function retryNotification(id: string) {
   });
   if (reset.count === 1) await deliverNotification(id, now);
   return db.notificationOutbox.findUnique({ where: { id }, select: PUBLIC_FIELDS });
-}
-
-/** After an admin's direct sheet sync (the per-order retry button) succeeded: nothing is left for the worker. */
-export async function markSheetSynced(orderId: string): Promise<void> {
-  await db.notificationOutbox.updateMany({
-    where: { dedupeKey: `sheet-sync:${orderId}`, status: { in: ["PENDING", "FAILED", "DISABLED"] } },
-    data: { status: "SENT", sentAt: new Date(), lastErrorCode: null, leaseExpiresAt: null },
-  });
 }

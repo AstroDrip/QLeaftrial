@@ -59,7 +59,12 @@ describe("fake orders, from the catalogue to delivery", () => {
     expect(final).toMatchObject({ status: "DELIVERED", paymentStatus: "PAID" });
     // Delivery does not change the originally recorded order lines or prices.
     expect(await prisma.orderItem.findUniqueOrThrow({ where: { id: lineA.id } })).toEqual(lineA);
-    expect((await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "pending" })).status).toBe(409);
+    const reopened = await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "pending" }).expect(200);
+    expect(reopened.body).toMatchObject({ status: "PENDING", paymentStatus: "PAID" });
+    expect(await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).toMatchObject({
+      status: "PENDING", paymentStatus: "PAID", paymentVerifiedAt: final.paymentVerifiedAt
+    });
+    expect(await prisma.orderItem.findUniqueOrThrow({ where: { id: lineA.id } })).toEqual(lineA);
     expect(await prisma.orderItem.count({ where: { orderId: { not: order.id } } })).toBe(0);
   });
 

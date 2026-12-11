@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { localeContent as content } from "../../content/locales";
@@ -50,8 +50,9 @@ describe("home page shelves", () => {
 
   it("shows category tiles without product counts, and marks an empty category as coming soon", async () => {
     renderHome([plant("p1"), plant("p2", { category: "outdoor-flowering-plants", categoryParent: "outdoor" })]);
-    const indoor = await screen.findByRole("link", { name: /^Indoor Plants$/ });
+    const indoor = await screen.findByRole("link", { name: /^Indoor Premium/ });
     expect(indoor).not.toHaveTextContent(/product/);
+    await waitFor(() => expect(document.querySelectorAll(".home-categories__count").length).toBeGreaterThan(0));
     const counts = [...document.querySelectorAll(".home-categories li:not([aria-hidden]) .home-categories__count")].map((node) => node.textContent);
     expect(counts.every((text) => text === "Coming soon")).toBe(true);
     expect(counts.length).toBeGreaterThan(0);

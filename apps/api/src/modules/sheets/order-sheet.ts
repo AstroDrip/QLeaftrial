@@ -1,4 +1,5 @@
 import { getAccessToken, normalizePrivateKey, SheetsError, type ServiceAccount } from "./google-auth.js";
+import { withSheetWrite } from "./sheet-write-lock.js";
 import { prisma } from "../../lib/prisma.js";
 
 const API = "https://sheets.googleapis.com/v4/spreadsheets";
@@ -17,6 +18,7 @@ const READ_ALL = "A:Z";
 
 export type SheetOrder = {
   id?: string;
+  sheetSyncedAt?: Date | string | null;
   orderNumber: string;
   createdAt: Date | string;
   customerName: string;
@@ -142,10 +144,25 @@ function deleteRows(config: SheetsConfig, sheetId: number, indexes: number[]) {
 // Writes or updates one order's row and says whether the sheet was written. The order number (column B) is the
 // row's key, so a retry updates the same row instead of adding a second one. The sheet lists completed, paid orders
 // only, so an order that stops being one (marked unpaid, reopened) has its row removed.
+export async function requiresSheetReconciliation(order: SheetOrder): Promise<boolean> {
+  if (order.status === "DELIVERED" || order.sheetSyncedAt) return true;
+  if (!order.id) return false;
+  // A reopened order may have been written to Sheets before its last-sync marker was saved.
+  return Boolean(await (prisma as any).adminAuditLog.findFirst({ where: { orderId: order.id, action: "order.status", detail: { contains: '"reopened":true' } }, select: { id: true } }));
+}
+
 export async function syncOrder(order: SheetOrder, config: SheetsConfig): Promise<boolean> {
+  if (!await requiresSheetReconciliation(order)) return false;
+  return withSheetWrite(async () => {
+    // Read again inside the lock so a queued manual or background job cannot write a stale snapshot.
+    const current = order.id ? await prisma.order.findUnique({ where: { id: order.id }, include: { items: true } }) : order;
+    if (!current || !await requiresSheetReconciliation(current)) return false;
+    return syncOrderUnlocked(current, config);
+  });
+}
+
+async function syncOrderUnlocked(order: SheetOrder, config: SheetsConfig): Promise<boolean> {
   const qualifies = qualifiesForSheet(order);
-  // Only a completed order can be in the sheet; anything else needs no call to Google.
-  if (!qualifies && order.status !== "DELIVERED") return false;
   const sheetId = await ensureSheet(config);
   const index = (await orderNumberColumn(config)).indexOf(order.orderNumber);
   if (!qualifies) {
@@ -165,12 +182,12 @@ export async function syncOrder(order: SheetOrder, config: SheetsConfig): Promis
 // Remembers on the order whether its row is in the sheet, so admin can see failures and retry them. Best effort:
 // recording never turns a sync result into an error.
 // errorCode: null when the row was written, otherwise the failure code (never Google's own message).
-export async function recordSheetSync(orderIds: string[], errorCode: string | null): Promise<void> {
+export async function recordSheetSync(orderIds: string[], errorCode: string | null, written = true): Promise<void> {
   if (orderIds.length === 0) return;
   try {
     await (prisma.order as unknown as { updateMany(args: unknown): Promise<unknown> }).updateMany({
       where: { id: { in: orderIds } },
-      data: errorCode === null ? { sheetSyncedAt: new Date(), sheetSyncError: null } : { sheetSyncError: errorCode },
+      data: errorCode === null ? { ...(written ? { sheetSyncedAt: new Date() } : {}), sheetSyncError: null } : { sheetSyncError: errorCode },
     });
   } catch {
     // The order may have been deleted meanwhile; nothing to record.
@@ -180,7 +197,11 @@ export async function recordSheetSync(orderIds: string[], errorCode: string | nu
 // Updates rows of completed, paid orders, appends the missing ones and removes rows of orders that are no longer
 // completed and paid. Orders deleted from the shop admin are left in the sheet as a record. Returns how many
 // orders it wrote or removed.
-export async function syncAllOrders(orders: SheetOrder[], config: SheetsConfig): Promise<number> {
+export async function syncAllOrders(source: SheetOrder[] | (() => Promise<SheetOrder[]>), config: SheetsConfig): Promise<number> {
+  return withSheetWrite(async () => syncAllOrdersUnlocked(typeof source === "function" ? await source() : source, config));
+}
+
+async function syncAllOrdersUnlocked(orders: SheetOrder[], config: SheetsConfig): Promise<number> {
   const sheetId = await ensureSheet(config);
   const existing = await orderNumberColumn(config);
   const updates: Array<{ range: string; values: Array<Array<string | number>> }> = [];
@@ -196,7 +217,7 @@ export async function syncAllOrders(orders: SheetOrder[], config: SheetsConfig):
   if (additions.length) await call(config, `/values/${range(config, `A:${LAST_COLUMN}`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { method: "POST", body: { values: additions } });
   // Removals last: they shift the rows below them, and the updates above were addressed by position.
   await deleteRows(config, sheetId, removals);
-  const written = orders.filter((order) => qualifiesForSheet(order)).flatMap((order) => (order.id ? [order.id] : []));
+  const written = orders.filter((order) => qualifiesForSheet(order) || existing.includes(order.orderNumber) || order.sheetSyncedAt).flatMap((order) => (order.id ? [order.id] : []));
   await recordSheetSync(written, null);
   return updates.length + additions.length + removals.length;
 }

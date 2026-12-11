@@ -11,6 +11,8 @@ type ProductImageProps = Omit<
   alt: string;
   preferredPurpose?: "catalog" | "detail";
   fallbackSrc?: string;
+  /** Cards use the bounded catalogue asset; detail pages keep responsive selection. */
+  catalogueOnly?: boolean;
 };
 
 function hasDimensions(media: ProductMedia | undefined): media is ProductMedia & { width: number; height: number } {
@@ -29,13 +31,14 @@ export function ProductImage({
   preferredPurpose = "catalog",
   fallbackSrc,
   sizes,
+  catalogueOnly = false,
   ...imageProps
 }: ProductImageProps) {
   const items = (Array.isArray(media) ? media : media ? [media] : []);
-  const preferred = items.find((item) => item.purpose === preferredPurpose) ?? items[0];
+  const preferred = items.find((item) => item.purpose === (catalogueOnly ? "catalog" : preferredPurpose)) ?? items[0];
   const catalog = items.find((item) => item.purpose === "catalog");
   const detail = items.find((item) => item.purpose === "detail");
-  const responsive = hasDimensions(catalog) && hasDimensions(detail);
+  const responsive = !catalogueOnly && hasDimensions(catalog) && hasDimensions(detail) && catalog.width !== detail.width;
   const sourceSet = responsive
     ? `${catalog.url} ${catalog.width}w, ${detail.url} ${detail.width}w`
     : undefined;
