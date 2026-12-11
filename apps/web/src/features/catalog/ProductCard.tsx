@@ -111,8 +111,7 @@ export function ProductCard({
         {orderingEnabled && forSale(product) ? <AddToCartButton product={product} className="product-card__cart" /> : null}
       </div>
       {hasDetails ? <>
-        <button type="button" className="product-card__disclosure" aria-expanded={details.open} aria-controls={detailsId} onClick={details.toggle}>
-          {isArabic ? "تفاصيل النبات" : "Plant details"}
+        <button type="button" className="product-card__disclosure" aria-expanded={details.open} aria-controls={detailsId} onClick={details.toggle} aria-label={isArabic ? "تفاصيل النبات" : "Plant details"}>
           <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
         <div id={detailsId} className="product-card__details" role="region" aria-label={isArabic ? "تفاصيل النبات" : "Plant details"} hidden={!details.open}>
