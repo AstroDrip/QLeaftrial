@@ -153,10 +153,6 @@ export function HomePage() {
             headingId="home-categories"
             title={t.categoriesTitle}
             viewAll={t.viewAll}
-            previousLabel={t.categoriesPrevious}
-            nextLabel={t.categoriesNext}
-            pauseLabel={isArabic ? "إيقاف عرض الفئات مؤقتاً" : "Pause category slideshow"}
-            resumeLabel={isArabic ? "استئناف عرض الفئات" : "Resume category slideshow"}
             onIntent={() => prefetchRoute("/shop")}
           />
         </section>
@@ -165,7 +161,7 @@ export function HomePage() {
 
       <ProductShelf shelf={featuredShelf} orderingEnabled={orderingEnabled} viewAll={t.viewAll} start={start} />
 
-      {/* Owner selection keeps its own loading and error states: they are the shelf that must never be empty. */}
+      {/* The curated plant shelf keeps its own loading and error states: they are the shelf that must never be empty. */}
       {products.isError && !showingSaved ? (
         <section className="home-section container" aria-labelledby="home-new">
           <div className="section-head"><h2 id="home-new">{t.featuredTitle}</h2><Link to="/shop">{t.viewAll}</Link></div>

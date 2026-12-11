@@ -41,18 +41,18 @@ for (const language of ["en", "ar"] as const) {
       });
     }
 
-    test("comes to rest on whole cards between automatic glides", async ({ page }) => {
+    test("stays still without playback controls and can be scrolled manually", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await openHome(page, language);
-      const rests: Array<{ whole: number; partial: number[]; position: number }> = [];
-      for (let sample = 0; sample < 40; sample += 1) {
-        await page.waitForTimeout(250);
-        const state = await visibleCards(page);
-        if (!state.gliding) rests.push(state);
-      }
-      expect(rests.length).toBeGreaterThan(10);
-      expect(new Set(rests.map(({ position }) => position)).size).toBeGreaterThan(1);
-      for (const state of rests) expect(state).toMatchObject({ whole: 2, partial: [] });
+      const frame = page.locator(".rail__scroller");
+      await expect(page.locator(".rail__controls, .rail__arrow")).toHaveCount(0);
+      await expect(page.locator(".home-categories li")).toHaveCount(3);
+      const start = await visibleCards(page);
+      await page.waitForTimeout(3200);
+      expect(await visibleCards(page)).toEqual(start);
+      await frame.evaluate((el, dir) => el.scrollTo({ left: dir * el.scrollWidth, behavior: "auto" }), language === "ar" ? -1 : 1);
+      await expect.poll(() => visibleCards(page)).toMatchObject({ whole: 2, partial: [] });
+      expect((await visibleCards(page)).position).not.toBe(start.position);
     });
 
     test("settles on a card edge after a scroll that stops between cards", async ({ page }) => {

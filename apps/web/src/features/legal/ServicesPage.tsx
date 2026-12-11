@@ -1,3 +1,4 @@
+import { DirectionArrow } from "../../components/DirectionArrow";
 import { useSiteLanguage } from "../../app/providers";
 import { Seo } from "../../components/Seo";
 import { WHATSAPP_URL } from "../../content/contact";
@@ -49,7 +50,7 @@ export function ServicesPage() {
         </ol>
         <p>{isArabic ? "اسأل الفريق عن المواعيد والتكلفة قبل الاتفاق على الخدمة." : "Ask the team about scheduling and cost before agreeing to the service."}</p>
       </div>
-      <a className="primary-button brand-enquiry__contact" href={WHATSAPP_URL} target="_blank" rel="noreferrer">{isArabic ? "تواصل مع QLeaves عبر واتساب" : "Contact QLeaves on WhatsApp"}<span aria-hidden="true">{isArabic ? "↖" : "↗"}</span></a>
+      <a className="primary-button brand-enquiry__contact" href={WHATSAPP_URL} target="_blank" rel="noreferrer">{isArabic ? "تواصل مع QLeaves عبر واتساب" : "Contact QLeaves on WhatsApp"}<DirectionArrow external rtl={isArabic} /></a>
     </section>
   </section>;
 }

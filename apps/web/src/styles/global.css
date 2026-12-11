@@ -490,10 +490,14 @@ body.has-floating-cart .main-content { padding-bottom: 150px; }
 .site-menu__subcount { flex: 0 0 auto; }
 .site-menu__expand { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border: 0; background: transparent; color: var(--gold); border-radius: var(--radius-md); }
 .site-menu__expand:hover, .site-menu__expand[aria-expanded="true"] { background: rgba(246, 241, 214, .08); }
+.site-menu__expand svg { transition: transform 280ms cubic-bezier(.22,.61,.36,1); }
 .site-menu__expand[aria-expanded="true"] svg { transform: rotate(180deg); }
 .site-menu__expand:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 .site-menu ul.site-menu__children { margin-inline-start: var(--space-4); border-inline-start: 1px solid rgba(246, 241, 214, .15); }
-.site-menu ul.site-menu__children[hidden] { display: none; }
+.site-menu__child-slide { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 280ms cubic-bezier(.22,.61,.36,1), opacity 220ms ease, visibility 0s linear 280ms; }
+.site-menu__child-slide[data-expanded="true"] { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition-delay: 0s; }
+.site-menu__child-clip { min-height: 0; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .site-menu__child-slide, .site-menu__expand svg { transition: none; } }
 .site-menu__children .site-menu__sublink { min-height: 44px; padding-inline: var(--space-3); }
 
 
@@ -643,3 +647,12 @@ html[lang="ar"] .checkout-payment-segment span { font-family: var(--arabic); }
 .category-child > a, .category-child > button { padding-inline-start: 1.75rem !important; }
 .category-parent > a, .category-parent > button { font-weight: 700; }
 .shop-menu__panel { max-height: min(70dvh, 38rem); overflow-y: auto; }
+
+.checkout-phone { display: flex; align-items: center; gap: .65rem; min-width: 0; }
+.checkout-phone > span { flex: 0 0 auto; font-weight: 600; }
+.checkout-phone > input { flex: 1; min-width: 0; width: 100%; }
+.checkout-address-details { margin-block-start: 1rem; padding: .8rem; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.checkout-address-details > summary { cursor: pointer; font-weight: 600; min-height: 44px; padding-block: .5rem; }
+.checkout-address-details > label { margin-block-start: .65rem; }
+
+.direction-arrow { display: inline-block; flex: 0 0 auto; vertical-align: middle; width: 1.1em; height: 1.1em; }

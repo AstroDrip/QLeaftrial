@@ -228,6 +228,7 @@ function ProductRow({ product }: { product: AdminProduct }) {
   const applyUpdate = useProductCacheUpdate();
   const [cardLanguage, setCardLanguage] = useState<SiteLanguage>(adminLanguage);
   const [price, setPrice] = useState(String(product.priceQar));
+  const [expanded, setExpanded] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<"priceQar", string>>>({});
   const timers = useRef<Partial<Record<"priceQar", ReturnType<typeof setTimeout>>>>({});
 
@@ -298,20 +299,15 @@ function ProductRow({ product }: { product: AdminProduct }) {
 
   return (
     <li className={`admin-product-card${isPublished ? "" : " is-draft"}`}>
-      <ProductPhotosEditor product={product} onSaved={applyUpdate} onStale={() => void queryClient.invalidateQueries({ queryKey: ["admin", "products"] })} identity={(
+      <ProductPhotosEditor product={product} onSaved={applyUpdate} onStale={() => void queryClient.invalidateQueries({ queryKey: ["admin", "products"] })} showDescription={expanded} identity={(
         <div className="admin-product-card__details admin-product-card__identity" dir={isArabic ? "rtl" : "ltr"} lang={cardLanguage}>
           <h2 className="admin-product-card__name">{shownName}</h2>
           <p className="admin-product-card__meta"><span>{shownCategory}</span></p>
           {missingArabic ? <p className="admin-product-card__hint">{t.noArabic}</p> : null}
-        </div>
-      )} />
-
-      <div className="admin-product-card__body">
         <div className="admin-product-card__top">
-          <div className="segmented segmented--small" role="group" aria-label={`${product.name} ${t.cardLanguage}`}>
-            <button type="button" aria-pressed={!isArabic} onClick={() => setCardLanguage("en")}>EN</button>
-            <button type="button" aria-pressed={isArabic} onClick={() => setCardLanguage("ar")} lang="ar">عربي</button>
-          </div>
+          <button type="button" className="admin-product-card__expand" aria-expanded={expanded} aria-controls={`product-controls-${product.id}`} aria-label={`${adminIsArabic ? (expanded ? "طي خيارات" : "توسيع خيارات") : (expanded ? "Collapse options for" : "Expand options for")} ${product.name}`} onClick={() => setExpanded(value => !value)}>
+            <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="m4 7 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
           {/* The badge is the publish switch: Published ⇄ Unpublished. */}
           <button
             type="button"
@@ -324,7 +320,15 @@ function ProductRow({ product }: { product: AdminProduct }) {
             {isPublished ? t.published : t.draft}
           </button>
         </div>
+        </div>
+      )} />
 
+      <div className="admin-product-card__body" hidden={!expanded}>
+        <div id={`product-controls-${product.id}`} className="admin-product-card__expanded" hidden={!expanded}>
+          <div className="segmented segmented--small" role="group" aria-label={`${product.name} ${t.cardLanguage}`}>
+            <button type="button" aria-pressed={!isArabic} onClick={() => setCardLanguage("en")}>EN</button>
+            <button type="button" aria-pressed={isArabic} onClick={() => setCardLanguage("ar")} lang="ar">عربي</button>
+          </div>
         {product.featured || product.needsReview || photosShort || unpriced ? (
           <p className="admin-product-card__flags">
             {unpriced ? <span className="admin-flag admin-flag--warning" role="note">{unpricedText}</span> : null}
@@ -359,6 +363,7 @@ function ProductRow({ product }: { product: AdminProduct }) {
           <button type="button" className="admin-product-card__delete" disabled={remove.isPending} onClick={handleDelete}>
             {remove.isPending ? t.removing : t.remove}
           </button>
+        </div>
         </div>
       </div>
     </li>

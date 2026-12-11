@@ -52,7 +52,7 @@ async function readyCheckout(page: Page, request: APIRequestContext, phone: stri
   await fields.nth(3).fill("21");
   await page.click(".location-picker__confirm-button");
   await page.fill("input[name=name]", "Journey Test");
-  await page.fill("input[name=phone]", phone);
+  await page.fill("input[name=phone]", phone.slice(-8));
   await page.fill("input[name=email]", "journey@example.test");
 }
 
@@ -210,11 +210,11 @@ test.describe("checkout", () => {
     await card.getByRole("button", { name: "Accept", exact: true }).click();
     await expect.poll(async () => (await (await admin.get(`/api/v1/admin/orders/${order.id}`)).json()).status).toBe("CONFIRMED");
     await page.getByRole("tab", { name: /Confirmed/ }).click();
-    await expect(card.getByLabel("Order status")).toHaveValue("CONFIRMED");
+    await expect(card.getByRole("button", { name: "Back to Pending" })).toBeVisible();
     const payment = card.getByRole("button", { name: /Payment status.*Not paid/i });
     await payment.click();
     await expect(card.getByRole("button", { name: /Payment status.*: Paid$/i })).toHaveAttribute("aria-pressed", "true");
-    await card.getByLabel("Order status").selectOption("DELIVERED");
+    await card.getByRole("button", { name: "Mark delivered" }).click();
     await expect.poll(async () => (await (await admin.get(`/api/v1/admin/orders/${order.id}`)).json()).status).toBe("DELIVERED");
     await page.getByRole("tab", { name: /Delivered/ }).click();
     await expect(card).toBeVisible();
@@ -238,11 +238,11 @@ test.describe("checkout", () => {
     const admin = await adminRequest(page.request);
     await page.goto("/admin/orders");
     const card = page.getByTestId(`order-${order.orderNumber}`);
-    await expect(card.getByRole("button", { name: "Confirm payment received" })).toBeDisabled();
+    await expect(card.getByRole("button", { name: /Payment status.*Not paid/i })).toBeDisabled();
     const fee = await admin.patch(`/api/v1/admin/orders/${order.id}/delivery-fee`, { data: { deliveryFeeQar: 15 } });
     expect(fee.ok()).toBe(true);
     await page.reload();
-    await card.getByRole("button", { name: "Confirm payment received" }).click();
+    await card.getByRole("button", { name: /Payment status.*Not paid/i }).click();
     await expect(card.getByText(/Verified by/)).toBeVisible();
     expect((await (await admin.get(`/api/v1/admin/orders/${order.id}`)).json()).status).toBe("PENDING");
     await page.setViewportSize({ width: 320, height: 900 });
@@ -355,6 +355,7 @@ test.describe("admin", () => {
     await page.locator("#admin-products-search-input").fill("E2E Care Fern");
     const card = page.locator(".admin-product-card").filter({ hasText: "E2E Care Fern" });
     await expect(card).toHaveCount(1);
+    await card.locator(".admin-product-card__expand").click();
     await card.getByRole("spinbutton", { name: /price/i }).fill("90");
     await card.getByRole("spinbutton", { name: /price/i }).blur();
     await expect(card.locator(".admin-product-save-status")).toContainText(/Saved/i, { timeout: 10_000 });

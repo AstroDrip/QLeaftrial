@@ -448,7 +448,7 @@ export const adminApi = {
     request(`/admin/orders/clear-count?tab=${tab}`),
   clearOrderTab: (tab: "CANCELLED" | "DELIVERED", expectedCount?: number): Promise<{ deleted: number }> =>
     request(`/admin/orders/clear-tab`, { method: "POST", body: JSON.stringify({ tab, expectedCount }) }),
-  restoreOrder: (id: string) => request<AdminOrder>(`/admin/orders/${encodeURIComponent(id)}/restore`, { method: "POST" }),
+  restoreOrder: (id: string, keepPayment = false) => request<AdminOrder>(`/admin/orders/${encodeURIComponent(id)}/restore`, { method: "POST", body: JSON.stringify({ keepPayment }) }),
   invoicesPage: (params: InvoicePageParams): Promise<AdminPage<AdminOrder> & { totals: InvoiceTotals; dayTotals: Record<string, number> }> =>
     request(`/admin/invoices?${listQuery(params)}`),
   updateOrderStatus: (id: string, status: string) =>

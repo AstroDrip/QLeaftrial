@@ -38,6 +38,12 @@ function fillNewPlantForm(altText = "Fern in a pot") {
   return form;
 }
 
+async function expandProduct(name = "Monstera") {
+  const button = await screen.findByRole("button", { name: `Expand options for ${name}` });
+  fireEvent.click(button);
+  expect(button).toHaveAttribute("aria-expanded", "true");
+}
+
 function openGroup(label: string) {
   const details = screen.getByText(label).parentElement as HTMLDetailsElement;
   details.open = true;
@@ -63,6 +69,7 @@ describe("AdminProductsPage", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
 
+    await expandProduct();
     const price = await screen.findByRole("spinbutton", { name: /monstera price/i });
     await user.clear(price);
     await user.type(price, "205");
@@ -76,6 +83,7 @@ describe("AdminProductsPage", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
+    await expandProduct();
     const price = await screen.findByRole("spinbutton", { name: /monstera price/i });
     vi.mocked(adminApi.updateProduct).mockClear();
     await user.clear(price);
@@ -96,6 +104,7 @@ describe("AdminProductsPage", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
+    await expandProduct();
     const price = await screen.findByRole("spinbutton", { name: /monstera price/i });
     await user.clear(price); await user.type(price, "210");
     await act(async () => { await vi.advanceTimersByTimeAsync(800); });
@@ -115,6 +124,9 @@ describe("AdminProductsPage", () => {
     expect(screen.queryByLabelText(/monstera english description/i)).not.toBeInTheDocument();
     expect(screen.queryByText("A lovely plant for your home.")).not.toBeInTheDocument();
     expect(screen.getByText("Published")).toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton", { name: /monstera price/i })).not.toBeInTheDocument();
+    await expandProduct();
+    expect(screen.getByRole("spinbutton", { name: /monstera price/i })).toBeVisible();
     const summary = screen.getByText("Edit details");
     (summary.parentElement as HTMLDetailsElement).open = true;
     fireEvent(summary.parentElement!, new Event("toggle"));
@@ -170,6 +182,7 @@ describe("AdminProductsPage", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
 
+    await expandProduct();
     const summary = await screen.findByText("Edit details");
     (summary.parentElement as HTMLDetailsElement).open = true;
     fireEvent(summary.parentElement!, new Event("toggle"));
@@ -187,6 +200,7 @@ describe("AdminProductsPage", () => {
 
   it("cancels detail changes without saving, leaving the quick price and photos available", async () => {
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AdminProductsPage /></QueryClientProvider>);
+    await expandProduct();
     await screen.findByText("Edit details");
     openGroup("Edit details");
     fireEvent.change(screen.getByRole("textbox", { name: /monstera english name/i }), { target: { value: "Unsaved name" } });
@@ -341,6 +355,7 @@ describe("AdminProductsPage", () => {
     await act(async () => { fireEvent.change(screen.getByLabelText("Monstera: Replace"), { target: { files: [file] } }); });
     await waitFor(() => expect(adminApi.replacePhoto).toHaveBeenCalledWith("plant-1", "b", file, "Monstera b", expect.any(Function)));
 
+    await expandProduct();
     openGroup("Photo accessibility");
     const description = await screen.findByLabelText("Photo description");
     fireEvent.change(description, { target: { value: "Monstera leaf close-up" } });
@@ -356,6 +371,7 @@ describe("AdminProductsPage", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
 
+    await expandProduct();
     const toggle = await screen.findByRole("group", { name: /monstera card language/i });
     fireEvent.click(within(toggle).getByRole("button", { name: "عربي" }));
 
@@ -367,6 +383,7 @@ describe("AdminProductsPage", () => {
   it("edits humidity, soil and temperature in English and in Arabic", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
+    await expandProduct();
     const summary = await screen.findByText("Edit details");
     (summary.parentElement as HTMLDetailsElement).open = true;
     fireEvent(summary.parentElement!, new Event("toggle"));
@@ -392,6 +409,7 @@ describe("AdminProductsPage", () => {
   it("edits height, pot and size notes, and refuses an impossible height", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
+    await expandProduct();
     const summary = await screen.findByText("Edit details");
     (summary.parentElement as HTMLDetailsElement).open = true;
     fireEvent(summary.parentElement!, new Event("toggle"));
@@ -413,6 +431,7 @@ describe("AdminProductsPage", () => {
     vi.mocked(adminApi.products).mockResolvedValue([{ ...product, priceQar: 0, published: false }]);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
+    await expandProduct();
     expect(await screen.findByText(/price not set: customers see "price coming soon" and cannot order it/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Unpublished" })).toBeEnabled();
 
@@ -425,6 +444,7 @@ describe("AdminProductsPage", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
 
+    await expandProduct();
     const toggle = await screen.findByRole("group", { name: /monstera card language/i });
     fireEvent.click(within(toggle).getByRole("button", { name: "عربي" }));
     expect(screen.getByText(/no arabic copy yet/i)).toBeInTheDocument();
@@ -501,13 +521,15 @@ describe("AdminProductsPage", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
 
-    expect(await screen.findByText(/needs review: confirm the variety/i)).toBeInTheDocument();
+    await expandProduct("Calathea Ornata");
+    expect(await screen.findByText(/needs review: confirm the variety/i)).toBeVisible();
     await user.click(screen.getByRole("button", { name: /needs review 1/i }));
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toContain("Calathea Ornata");
     expect(screen.queryByRole("heading", { name: "Monstera" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^all 2/i }));
 
     const card = screen.getByRole("heading", { name: "Monstera" }).closest("li")!;
+    await expandProduct();
     await user.click(within(card).getByText("Edit details"));
     await user.click(within(card).getByText("Advanced product options"));
     await user.click(within(card).getByLabelText(/featured on the home page/i));

@@ -11,6 +11,7 @@ import { DeliveryLines } from "./DeliveryLines";
 import { LocationPicker, type ResolvedPlace } from "./LocationPicker";
 import { emptyLocation, isConfirmed, locationPayload, unconfirm, type DeliveryLocationState, type LocationDetails } from "./delivery-location";
 import { deliveryChargeToConfirm } from "../cart/delivery-rules";
+import { qatarPhoneInput } from "./qatar-phone";
 import { friendlyError } from "../../lib/friendly-error";
 
 const initialForm = {
@@ -55,6 +56,7 @@ export function CheckoutPage() {
   const [mapAvailable, setMapAvailable] = useState(true);
   const [writtenOnly, setWrittenOnly] = useState(false);
   const [locationError, setLocationError] = useState("");
+  const addressDetails = useRef<HTMLDetailsElement>(null);
   const locationSection = useRef<HTMLDivElement>(null);
   const locationConfirmed = isConfirmed(location);
   const useWrittenAddress = !locationConfirmed && !mapAvailable && writtenOnly;
@@ -69,7 +71,7 @@ export function CheckoutPage() {
   const movedHandled = useRef<ResolvedPlace | null>(null);
   useEffect(() => {
     if (!location.selection) return;
-    const line = composeAddressLine(location.details, place, isArabic);
+    const line = composeAddressLine(location.details, place, isArabic) || location.selection.formattedAddress.slice(0, 240);
     const areaKey = place?.municipality?.key;
     const areaLabel = areaKey ? content.checkout.deliveryAreas[areaKey] : "";
     // A pin in a different neighbourhood makes a hand-edited address line stale too: it is written afresh.
@@ -96,8 +98,8 @@ export function CheckoutPage() {
     event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
   ) {
     const { name, value } = event.target;
-    setForm((current) => ({ ...current, [name]: value }));
-    if (name === "address" || name === "area") setLocation(current => unconfirm(current));
+    setForm((current) => ({ ...current, [name]: name === "phone" ? qatarPhoneInput(value, current.phone) : value }));
+    // The written address is supplemental; changing it does not move the confirmed map pin.
   }
 
   function handlePaymentChange(event: ChangeEvent<HTMLInputElement>) {
@@ -127,13 +129,23 @@ export function CheckoutPage() {
     if (!locationConfirmed && !useWrittenAddress) {
       setLocationError(isArabic ? "يرجى تحديد موقع التوصيل على الخريطة وتأكيده." : "Please find your delivery location on the map and confirm it.");
       locationSection.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-      locationSection.current?.querySelector<HTMLInputElement>("input[role='combobox']")?.focus({ preventScroll: true });
+      // The map is equally valid; do not redirect the customer into the optional search.
+      return;
+    }
+    if (!/^[0-9]{8}$/.test(form.phone)) {
+      setError(isArabic ? "أدخل رقم هاتف قطريًا من ثمانية أرقام." : "Enter an eight-digit Qatar phone number.");
+      return;
+    }
+    if (!form.area || form.address.trim().length < 3) {
+      if (addressDetails.current) addressDetails.current.open = true;
+      setLocationError(isArabic ? "أكمل البلدية والعنوان أدناه." : "Complete the municipality and address below.");
+      locationSection.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
       return;
     }
     setLocationError("");
     const payload = {
       customerName: form.name,
-      phone: form.phone,
+      phone: `+974${form.phone}`,
       email: form.email,
       addressLine1: form.address,
       area: form.area,
@@ -223,16 +235,13 @@ export function CheckoutPage() {
 
           <label>
             <span>{content.checkout.phone}</span>
-            <input
-              name="phone"
-              type="tel"
-              required
-              minLength={5}
-              maxLength={40}
-              value={form.phone}
-              onChange={handleChange}
-              placeholder="+974 5555 1234"
-            />
+            <div className="checkout-phone" dir="ltr">
+              <span aria-hidden="true">+974</span>
+              <input name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" required
+                pattern="[0-9]{8}" minLength={8} maxLength={8} value={form.phone} onChange={handleChange}
+                onPaste={(event) => { event.preventDefault(); const raw = event.clipboardData.getData("text"); setForm(current => ({ ...current, phone: qatarPhoneInput(raw, current.phone) })); }}
+                placeholder="55551234" aria-label={isArabic ? "رقم هاتف قطر (ثمانية أرقام)" : "Qatar phone (eight digits)"} />
+            </div>
           </label>
 
           <label>
@@ -248,44 +257,19 @@ export function CheckoutPage() {
             />
           </label>
 
-          <label className="checkout-form__full">
-            <span>{isArabic ? "عنوان التوصيل الكامل" : "Full delivery address"}</span>
-            <input
-              name="address"
-              required
-              minLength={3}
-              maxLength={240}
-              value={form.address}
-              onChange={handleChange}
-              placeholder={isArabic ? "فيلا 12، شارع 30" : "Villa 12, Street 30"}
-            />
-          </label>
-
-          <details className="checkout-form__full checkout-address-details" open={!location.selection || !form.area}>
-            <summary>{isArabic ? "بلدية التوصيل" : "Delivery municipality"}</summary>
-          <label>
-            <span>{content.checkout.area}</span>
-            <select
-              name="area"
-              value={form.area}
-              onChange={handleChange}
-              required
-            >
-              <option value="">{content.checkout.selectDeliveryArea}</option>
-              {Object.entries(content.checkout.deliveryAreas).map(([key, label]) => (
-                <option key={key} value={label}>{label}</option>
-              ))}
-            </select>
-          </label>
-          </details>
-
           <div className="checkout-form__full" ref={locationSection}>
             <LocationPicker
               language={isArabic ? "ar" : "en"}
               value={location}
               onChange={(next) => { setLocation(next); if (isConfirmed(next)) setLocationError(""); }}
               onAvailabilityChange={setMapAvailable}
-              onResolved={setPlace}
+              onResolved={(resolved) => {
+                setPlace(resolved);
+                if (!resolved?.municipality && autoArea.current && formNow.current.area === autoArea.current) {
+                  autoArea.current = "";
+                  setForm(current => ({ ...current, area: "" }));
+                }
+              }}
               error={locationError}
             />
             {!mapAvailable && !locationConfirmed ? (
@@ -294,6 +278,34 @@ export function CheckoutPage() {
                 <span>{isArabic ? "الخريطة لا تعمل الآن. أكمل الطلب بعنواني المكتوب، وسيتواصل الفريق للتأكد من الموقع." : "The map is not working right now. Continue with my written address; the team will contact me to confirm the location."}</span>
               </label>
             ) : null}
+            <details ref={addressDetails} className="checkout-address-details" open={useWrittenAddress || (locationConfirmed && (!form.area || form.address.trim().length < 3)) ? true : undefined}>
+              <summary>{isArabic ? "تفاصيل العنوان والبلدية" : "Address and municipality details"}</summary>
+              <p>{isArabic ? "يتم تعبئة هذه الحقول من الخريطة عند توفرها." : "These fields are filled from the map when available."}</p>
+              <label>
+                <span>{isArabic ? "عنوان التوصيل الكامل" : "Full delivery address"}</span>
+                <input
+                  name="address"
+                  maxLength={240}
+                  value={form.address}
+                  onChange={handleChange}
+                  placeholder={isArabic ? "فيلا 12، شارع 30" : "Villa 12, Street 30"}
+                />
+              </label>
+
+              <label>
+                <span>{content.checkout.area}</span>
+                <select
+                  name="area"
+                  value={form.area}
+                  onChange={handleChange}
+                >
+                  <option value="">{content.checkout.selectDeliveryArea}</option>
+                  {Object.entries(content.checkout.deliveryAreas).map(([key, label]) => (
+                    <option key={key} value={label}>{label}</option>
+                  ))}
+                </select>
+              </label>
+            </details>
           </div>
 
           <div className="checkout-form__full">

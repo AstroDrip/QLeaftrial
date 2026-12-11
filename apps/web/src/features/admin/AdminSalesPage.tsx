@@ -63,8 +63,8 @@ function rangeLabel(range: { from?: string; to?: string }, language: "en" | "ar"
 export function AdminSalesPage() {
   const { content, language, isArabic } = useSiteLanguage();
   const t = isArabic
-    ? { range: "الفترة", modes: { all: "الكل", day: "يوم", week: "أسبوع", month: "شهر" }, reference: "التاريخ المرجعي", allTime: "كل الفترات", loading: "جارٍ تحميل المبيعات…", error: "تعذر تحميل تقرير المبيعات.", orders: "الطلبات التي تم توصيلها", revenue: "قيمة المنتجات", paid: "المنتجات المدفوعة", unpaid: "المنتجات غير المدفوعة", delivery: "رسوم التوصيل", total: "الإجمالي مع التوصيل", paidTotal: "الإجمالي المدفوع", unpaidTotal: "الإجمالي غير المدفوع", byDay: "المبيعات حسب اليوم", date: "التاريخ", count: "الطلبات", top: "الأكثر مبيعًا", noDays: "لا توجد طلبات تم توصيلها في هذه الفترة.", noItems: "لا توجد مبيعات لطلبات تم توصيلها في هذه الفترة.", note: "تُحتسب الطلبات التي تم توصيلها فقط. قيمة المنتجات ورسوم التوصيل معروضة كلٌّ على حدة، والإجمالي يجمعهما." }
-    : { range: "Range", modes: { all: "All", day: "Day", week: "Week", month: "Month" }, reference: "Reference date", allTime: "All time", loading: "Loading sales…", error: "Could not load the sales report.", orders: "Delivered orders", revenue: "Merchandise", paid: "Merchandise paid", unpaid: "Merchandise unpaid", delivery: "Delivery charges", total: "Total with delivery", paidTotal: "Total paid", unpaidTotal: "Total unpaid", byDay: "Sales by day", date: "Date", count: "Orders", top: "Top plants sold", noDays: "No delivered orders in this range.", noItems: "No sales of delivered plants in this range.", note: "Only delivered orders are counted. Merchandise and delivery charges are shown separately; the total adds them together." };
+    ? { range: "الفترة", modes: { all: "الكل", day: "يوم", week: "أسبوع", month: "شهر" }, reference: "التاريخ المرجعي", allTime: "كل الفترات", loading: "جارٍ تحميل المبيعات…", error: "تعذر تحميل تقرير المبيعات.", orders: "الطلبات التي تم توصيلها", revenue: "قيمة المنتجات", paid: "المنتجات المدفوعة", unpaid: "المنتجات غير المدفوعة", delivery: "رسوم التوصيل", total: "الإجمالي مع التوصيل", paidTotal: "الإجمالي المدفوع", unpaidTotal: "الإجمالي غير المدفوع", byDay: "المبيعات حسب اليوم", date: "التاريخ", count: "الطلبات", top: "الأكثر مبيعًا", noDays: "لا توجد طلبات تم توصيلها في هذه الفترة.", noItems: "لا توجد مبيعات لطلبات تم توصيلها في هذه الفترة.", note: "تُحتسب الطلبات التي تم توصيلها فقط. تشمل الإجماليات رسوم التوصيل، ويعرض التقرير اليومي قيمة المنتجات والتوصيل بشكل منفصل." }
+    : { range: "Range", modes: { all: "All", day: "Day", week: "Week", month: "Month" }, reference: "Reference date", allTime: "All time", loading: "Loading sales…", error: "Could not load the sales report.", orders: "Delivered orders", revenue: "Product sales", paid: "Merchandise paid", unpaid: "Merchandise unpaid", delivery: "Delivery charges", total: "Total with delivery", paidTotal: "Total paid", unpaidTotal: "Total unpaid", byDay: "Sales by day", date: "Date", count: "Orders", top: "Top plants sold", noDays: "No delivered orders in this range.", noItems: "No sales of delivered plants in this range.", note: "Only delivered orders are counted. Totals include delivery charges. The daily breakdown shows product sales and delivery separately." };
   const [mode, setMode] = useState<RangeMode>("all");
   const [referenceDate, setReferenceDate] = useState(qatarToday);
   const range = useMemo(() => reportRange(mode, referenceDate), [mode, referenceDate]);
@@ -74,10 +74,6 @@ export function AdminSalesPage() {
   });
   const metrics = report.data ? [
     [t.orders, String(report.data.orders)],
-    [t.revenue, `QAR ${report.data.revenueQar}`],
-    [t.paid, `QAR ${report.data.paidRevenueQar}`],
-    [t.unpaid, `QAR ${report.data.unpaidRevenueQar}`],
-    [t.delivery, `QAR ${report.data.deliveryQar ?? 0}`],
     [t.total, `QAR ${report.data.totalQar ?? report.data.revenueQar}`],
     [t.paidTotal, `QAR ${report.data.paidTotalQar ?? report.data.paidRevenueQar}`],
     [t.unpaidTotal, `QAR ${report.data.unpaidTotalQar ?? report.data.unpaidRevenueQar}`],

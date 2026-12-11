@@ -8,7 +8,7 @@ import { adminApi, type AdminOrder } from "./admin-api";
 import { installPagedFakes } from "./test-pages";
 
 vi.mock("./admin-api", () => ({
-  adminApi: { orders: vi.fn(), products: vi.fn(), updateOrderStatus: vi.fn(), updatePaymentStatus: vi.fn(), acceptEditedOrder: vi.fn(), deleteOrder: vi.fn(), deleteOrders: vi.fn(), productsPage: vi.fn(), ordersPage: vi.fn(), invoicesPage: vi.fn(), order: vi.fn(), orderClearCount: vi.fn(), clearOrderTab: vi.fn() },
+  adminApi: { orders: vi.fn(), products: vi.fn(), updateOrderStatus: vi.fn(), updatePaymentStatus: vi.fn(), acceptEditedOrder: vi.fn(), deleteOrder: vi.fn(), restoreOrder: vi.fn(), deleteOrders: vi.fn(), productsPage: vi.fn(), ordersPage: vi.fn(), invoicesPage: vi.fn(), order: vi.fn(), orderClearCount: vi.fn(), clearOrderTab: vi.fn() },
 }));
 
 function order(orderNumber: string, status: string): AdminOrder {
@@ -44,9 +44,9 @@ describe("AdminOrdersPage", () => {
 
     for (const id of ["QL-1", "QL-2", "QL-3"]) {
       const card = within(await screen.findByTestId(`order-${id}`));
-      const status = card.getByRole("combobox", { name: "Order status" });
-      expect(status).toHaveValue("CONFIRMED");
-      expect(within(status).getAllByRole("option").map(option => (option as HTMLOptionElement).value)).toEqual(["CONFIRMED", "DELIVERED", "CANCELLED"]);
+      expect(card.getByRole("button", { name: "Back to Pending" })).toBeVisible();
+      expect(card.getByRole("button", { name: "Mark delivered" })).toBeVisible();
+      expect(card.queryByRole("combobox", { name: "Order status" })).not.toBeInTheDocument();
       expect(card.queryByRole("button", { name: /^(start preparing|out for delivery|complete)$/i })).not.toBeInTheDocument();
     }
     expect(screen.queryByTestId("order-QL-4")).not.toBeInTheDocument();
@@ -91,13 +91,41 @@ describe("AdminOrdersPage", () => {
 
     await userEvent.click(await screen.findByRole("tab", { name: /Confirmed/ }));
     const card = within(screen.getByTestId("order-QL-1"));
-    expect(card.getAllByRole("combobox")).toHaveLength(1);
-    expect(card.getByRole("combobox", { name: "Order status" })).toHaveValue("CONFIRMED");
+    expect(card.queryByRole("combobox", { name: "Order status" })).not.toBeInTheDocument();
+    expect(card.getByRole("button", { name: "Back to Pending" })).toBeVisible();
     const toggle = card.getByRole("button", { name: "Payment status for QL-1: Not paid" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(toggle);
 
     expect(vi.mocked(adminApi.updatePaymentStatus).mock.calls[0]).toEqual(["QL-1", "PAID"]);
+  });
+
+  it.each(["COD", "FAWRAN"] as const)("uses the same payment toggle and charge guard for %s", async (paymentMethod) => {
+    vi.mocked(adminApi.orders).mockResolvedValue([{ ...order("QL-1", "PENDING"), paymentMethod, deliveryChargePending: true }]);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
+    const card = within(await screen.findByTestId("order-QL-1"));
+    expect(card.getByRole("button", { name: /Payment status.*Not paid/ })).toBeDisabled();
+    expect(card.queryByRole("button", { name: "Confirm payment received" })).not.toBeInTheDocument();
+  });
+
+  it("offers a paid declined order restore without offering deletion", async () => {
+    const declined = { ...order("QL-1", "CANCELLED"), paymentStatus: "PAID", paymentVerifiedAt: "2026-12-11T00:00:00Z", refundRequiredAt: "2026-12-11T00:01:00Z" };
+    vi.mocked(adminApi.orders).mockResolvedValue([declined]);
+    vi.mocked(adminApi.restoreOrder).mockResolvedValue({ ...declined, status: "PENDING", refundRequiredAt: null });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
+      await userEvent.click(await screen.findByRole("tab", { name: /Declined/ }));
+      const card = within(await screen.findByTestId("order-QL-1"));
+      expect(card.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+      expect(card.getByRole("button", { name: /Payment status.*Paid/ })).toBeDisabled();
+      const restore = card.getByRole("button", { name: "Restore to Pending" });
+      await userEvent.click(restore);
+      expect(adminApi.restoreOrder).not.toHaveBeenCalled();
+      confirm.mockReturnValue(true);
+      await userEvent.click(restore);
+      expect(adminApi.restoreOrder).toHaveBeenCalledWith("QL-1", true);
+    } finally { confirm.mockRestore(); }
   });
 
   it("sends the customer a thank-you with their invoice link, and says what changed in an edited order", async () => {

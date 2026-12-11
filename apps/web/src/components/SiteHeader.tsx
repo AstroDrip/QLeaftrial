@@ -194,13 +194,13 @@ export function SiteHeader() {
                         <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><path d="m5 7 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
                       </button> : null}
                     </div>
-                    {children.length ? <ul id={childId} className="site-menu__children" hidden={!expanded}>
+                    {children.length ? <div id={childId} className="site-menu__child-slide" data-expanded={expanded} inert={!expanded} aria-hidden={!expanded}><div className="site-menu__child-clip"><ul className="site-menu__children">
                       {children.map((child) => <li key={child.category}>
                         <Link to={child.to} className="site-menu__sublink" onClick={() => closeMenu()}>
                           <span>{child.label}</span><span className="site-menu__subcount">{child.count || (isArabic ? "قريبًا" : "Soon")}</span>
                         </Link>
                       </li>)}
-                    </ul> : null}
+                    </ul></div></div> : null}
                   </li>;
                 })}
               </ul>

@@ -12,16 +12,16 @@ const LOW_ACCURACY_METRES = 100;
 const copy = {
   en: {
     title: "Delivery location",
-    intro: "Find your address, use your current location, or tap the map, then check the pin and confirm. We use it only to deliver this order.",
-    searchLabel: "Search for your area, street or a nearby landmark",
+    intro: "Tap the map, use your current location, or search (optional). Check the pin and confirm.",
+    searchLabel: "Search for your area, street or a nearby landmark (optional)",
     searchPlaceholder: "e.g. Lusail, Al Sadd, Villaggio",
     searching: "Searching…",
     noResults: "No places in Qatar match that. Try an area or landmark name.",
     searchFailed: "Search is not available right now. Please try again.",
     useLocation: "Use my current location",
     locating: "Finding you…",
-    insecure: "Your browser only shares your location on a secure (https) page. Please search for your address instead.",
-    unsupported: "This browser cannot share your location. Please search for your address instead.",
+    insecure: "Your browser only shares your location on a secure (https) page. Search for your address or tap the map instead.",
+    unsupported: "This browser cannot share your location. Search for your address or tap the map instead.",
     denied: "Location permission was not given. You can search for your address or tap the map instead.",
     unavailable: "Your location could not be found. Please search for your address or tap the map instead.",
     timeout: "Finding your location took too long. Please try again, search for your address or tap the map.",
@@ -53,16 +53,16 @@ const copy = {
   },
   ar: {
     title: "موقع التوصيل",
-    intro: "ابحث عن عنوانك أو استخدم موقعك الحالي أو انقر على الخريطة، ثم تحقّق من الدبوس وأكّده. نستخدمه فقط لتوصيل هذا الطلب.",
-    searchLabel: "ابحث عن منطقتك أو شارعك أو معلم قريب",
+    intro: "انقر على الخريطة أو استخدم موقعك الحالي أو ابحث (اختياري). تحقّق من الدبوس وأكّده.",
+    searchLabel: "ابحث عن منطقتك أو شارعك أو معلم قريب (اختياري)",
     searchPlaceholder: "مثال: لوسيل، السد، فيلاجيو",
     searching: "جارٍ البحث…",
     noResults: "لا توجد أماكن في قطر تطابق ذلك. جرّب اسم منطقة أو معلم.",
     searchFailed: "البحث غير متاح الآن. يرجى المحاولة مرة أخرى.",
     useLocation: "استخدم موقعي الحالي",
     locating: "جارٍ تحديد موقعك…",
-    insecure: "لا يشارك متصفحك موقعك إلا على صفحة آمنة (https). يرجى البحث عن عنوانك بدلًا من ذلك.",
-    unsupported: "لا يستطيع هذا المتصفح مشاركة موقعك. يرجى البحث عن عنوانك بدلًا من ذلك.",
+    insecure: "لا يشارك متصفحك موقعك إلا على صفحة آمنة (https). يمكنك البحث عن عنوانك أو النقر على الخريطة.",
+    unsupported: "لا يستطيع هذا المتصفح مشاركة موقعك. يمكنك البحث عن عنوانك أو النقر على الخريطة.",
     denied: "لم يتم منح إذن الموقع. يمكنك البحث عن عنوانك أو النقر على الخريطة بدلًا من ذلك.",
     unavailable: "تعذر تحديد موقعك. يرجى البحث عن عنوانك أو النقر على الخريطة بدلًا من ذلك.",
     timeout: "استغرق تحديد موقعك وقتًا طويلًا. حاول مرة أخرى أو ابحث عن عنوانك أو انقر على الخريطة.",
@@ -113,8 +113,6 @@ type PlaceExtra = { accuracyMeters?: number; label?: string; precision?: Precisi
 export function LocationPicker({ language, value, onChange, onResolved, onAvailabilityChange, error }: Props) {
   const t = copy[language];
   const ids = useId();
-  const section = useRef<HTMLElement>(null);
-  const [showMap, setShowMap] = useState(typeof IntersectionObserver === "undefined");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlaceSuggestion[]>([]);
   const [searchState, setSearchState] = useState<"idle" | "loading" | "done" | "error">("idle");
@@ -146,15 +144,6 @@ export function LocationPicker({ language, value, onChange, onResolved, onAvaila
   // (zone, building, flat and any edited street or landmark) no longer describe the location and are cleared.
   const pinArea = useRef<string | null>(null);
   const confirmed = isConfirmed(value);
-
-  // The map is only loaded when the location step comes near the screen (or is used).
-  useEffect(() => {
-    const element = section.current;
-    if (showMap || !element) return;
-    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { setShowMap(true); observer.disconnect(); } }, { rootMargin: "300px 0px" });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [showMap]);
 
   // Search as you type: debounced, cancelled when the text changes, never letting an older answer overwrite a newer one.
   useEffect(() => {
@@ -283,7 +272,7 @@ export function LocationPicker({ language, value, onChange, onResolved, onAvaila
   function onSearchKey(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "ArrowDown" && results.length) { event.preventDefault(); setOpen(true); setActive((current) => (current + 1) % results.length); }
     else if (event.key === "ArrowUp" && results.length) { event.preventDefault(); setOpen(true); setActive((current) => (current <= 0 ? results.length - 1 : current - 1)); }
-    else if (event.key === "Enter" && open && results[active]) { event.preventDefault(); choose(results[active]); }
+    else if (event.key === "Enter") { event.preventDefault(); if (open && results[active]) choose(results[active]); }
     else if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); setOpen(false); }
   }
 
@@ -338,7 +327,7 @@ export function LocationPicker({ language, value, onChange, onResolved, onAvaila
   );
 
   return (
-    <section ref={section} className={`location-picker${confirmed ? " is-confirmed" : ""}`} aria-labelledby={`${ids}-title`} data-testid="location-picker">
+    <section className={`location-picker${confirmed ? " is-confirmed" : ""}`} aria-labelledby={`${ids}-title`} data-testid="location-picker">
       <div className="location-picker__head">
         <h2 id={`${ids}-title`}>{t.title}</h2>
         <p>{t.intro}</p>
@@ -399,7 +388,7 @@ export function LocationPicker({ language, value, onChange, onResolved, onAvaila
       {gps.message ? <p className={`location-picker__note${gps.state === "error" ? " location-picker__note--error" : ""}`} role={gps.state === "error" ? "alert" : "status"}>{gps.message}</p> : null}
 
       <div className="location-picker__map">
-        {showMap ? (
+        {/* Lazy code-split map mounts on checkout entry, regardless of search or scroll observer. */}
           <Suspense fallback={<div className="location-picker__map-placeholder" />}>
             <QatarMap
               language={language}
@@ -417,7 +406,6 @@ export function LocationPicker({ language, value, onChange, onResolved, onAvaila
               onError={() => onAvailabilityChange?.(false)}
             />
           </Suspense>
-        ) : <div className="location-picker__map-placeholder" />}
       </div>
       <p className="location-picker__note" role="note">{selection ? t.hintPlaced : t.hintEmpty}</p>
       {notice ? <p className="location-picker__note location-picker__note--error" role="alert">{notice}</p> : null}

@@ -28,8 +28,11 @@ for (const lang of ["en", "ar"] as const) {
     await expect(outdoor).toHaveAttribute("aria-expanded", "false");
     await expect(indoorChildren).toBeHidden();
     await indoor.click();
+    await expect(indoorChildren).toHaveAttribute("data-expanded", "true");
     await expect(indoorChildren).toBeVisible();
+    await expect(indoorChildren).toHaveCSS("transition-property", /grid-template-rows/);
     await outdoor.click();
+    await expect(indoorChildren).toHaveAttribute("aria-hidden", "true");
     await expect(indoorChildren).toBeHidden();
     await expect(outdoorChildren).toBeVisible();
     await expect(outdoor).toHaveAttribute("aria-expanded", "true");
@@ -76,6 +79,8 @@ for (const lang of ["en", "ar"] as const) {
     const card = page.locator(".admin-product-card").filter({ has: page.getByRole("heading", { name: lang === "en" ? "E2E Care Fern" : "سرخس العناية للاختبار" }) });
     await expect(card).toHaveCount(1);
     await expect(card.locator(".admin-product-card__editor textarea")).toHaveCount(0);
+    await expect(card.locator(".admin-product-card__field input")).toBeHidden();
+    await card.locator(".admin-product-card__expand").click();
     await expect(card.locator(".admin-product-card__field input")).toBeVisible();
     await expect(card.locator(".admin-product-card__organisation")).not.toHaveAttribute("open", "");
     await card.locator(".admin-product-card__editor > summary").click();
@@ -84,6 +89,8 @@ for (const lang of ["en", "ar"] as const) {
     await expect(care).not.toHaveAttribute("open", "");
     await care.locator("summary").click();
     await expect(care.locator("input").first()).toBeVisible();
+    await card.locator(".admin-product-card__expand").click();
+    await expect(card.locator(".admin-product-card__field input")).toBeHidden();
     await noOverflow(page);
     await page.goto("/admin/blog");
     const blog = page.getByTestId("admin-blog-page");
@@ -93,7 +100,7 @@ for (const lang of ["en", "ar"] as const) {
     await noOverflow(page);
     await page.goto("/admin/sales");
     const metrics = page.getByTestId("sales-metrics");
-    await expect(metrics.locator(".metric-card")).toHaveCount(8);
+    await expect(metrics.locator(".metric-card")).toHaveCount(4);
     await expect.poll(() => metrics.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(/\s+/).length)).toBe(info.project.name === "phone" ? 2 : 4);
     await noOverflow(page);
   });

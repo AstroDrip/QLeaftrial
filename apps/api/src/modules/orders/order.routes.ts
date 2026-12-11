@@ -148,7 +148,9 @@ orderRouter.patch("/admin/orders/:id/status", async (req, res) => {
 });
 
 orderRouter.post("/admin/orders/:id/restore", async (req, res) => {
-  const order = await updateOrderStatus(req.params.id, "PENDING", actorFrom(res.locals), true);
+  const parsed = z.object({ keepPayment: z.boolean().optional() }).strict().safeParse(req.body ?? {});
+  if (!parsed.success) throw new ApiError(400, "VALIDATION_ERROR", "Invalid restore options");
+  const order = await updateOrderStatus(req.params.id, "PENDING", actorFrom(res.locals), true, parsed.data.keepPayment === true);
   res.setHeader("Cache-Control", "no-store");
   res.json(toAdminOrder(order));
 });

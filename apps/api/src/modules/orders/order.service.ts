@@ -8,6 +8,7 @@ import type { PrismaClient as SqlitePrismaClient } from "../../../generated/sqli
 import type { OrderChange } from "./order-changes.js";
 import { deliveryChargeToConfirm } from "../../lib/delivery.js";
 import { isInQatar, municipalityAt, reverseGeocode } from "../../lib/geo/qatar.js";
+import { isQatarContactPhone } from "./qatar-phone.js";
 import { auditRow, type Actor } from "../admin/audit.js";
 import { recordNotification, requestSheetSync } from "../notifications/outbox.js";
 
@@ -203,6 +204,8 @@ export async function createOrder(
 ): Promise<{ order: CreatedOrder; replayed: boolean }> {
   const existing = await findOrderForKey(idempotencyKey, fingerprint);
   if (existing) return { order: existing, replayed: true };
+  // Validate new orders after replay lookup, so historical saved requests remain recoverable.
+  if (!isQatarContactPhone(input.phone)) throw new ApiError(400, "VALIDATION_ERROR", "Enter a Qatar phone number with eight digits");
   if (input.paymentMethod === "FAWRAN" && !fawranRecipient()) {
     throw new ApiError(409, "FAWRAN_UNAVAILABLE", "Account Transfer is currently unavailable");
   }
@@ -309,7 +312,7 @@ export async function listOrders() {
   return db.order.findMany({ orderBy: { createdAt: "desc" }, include: ADMIN_ORDER_INCLUDE });
 }
 
-export async function updateOrderStatus(id: string, status: OrderStatusInput, actor: Actor, restore = false) {
+export async function updateOrderStatus(id: string, status: OrderStatusInput, actor: Actor, restore = false, keepPayment = false) {
   const persistedStatus = normalizeStatus(status);
 
   return db.$transaction(async (tx) => {
@@ -328,7 +331,7 @@ export async function updateOrderStatus(id: string, status: OrderStatusInput, ac
       );
     }
     if (restore) {
-      if (order.paymentStatus === "PAID" || order.refundRequiredAt || order.sheetSyncedAt) {
+      if (order.sheetSyncedAt || (order.paymentStatus === "PAID" ? !keepPayment || !order.refundRequiredAt : !!order.refundRequiredAt || !!order.paymentVerifiedAt || keepPayment)) {
         throw new ApiError(409, "ORDER_PAYMENT_FINAL", "Resolve this order's financial follow-up before restoring it");
       }
       const orderable = await tx.product.count({
@@ -342,8 +345,8 @@ export async function updateOrderStatus(id: string, status: OrderStatusInput, ac
     // The status is changed only if it is still what was just read. Two requests arriving together (a double tap,
     // two admins) cannot both win or produce duplicate state changes.
     const written = await tx.order.updateMany({
-      where: { id, status: currentStatus },
-      data: { status: persistedStatus, ...(restore ? { paymentStatus: "PENDING", transactionReference: null, paymentVerifiedAt: null, paymentVerifiedBy: null } : {}) },
+      where: { id, status: currentStatus, ...(restore ? { paymentStatus: order.paymentStatus, refundRequiredAt: order.refundRequiredAt, sheetSyncedAt: order.sheetSyncedAt } : {}) },
+      data: { status: persistedStatus, ...(restore ? (keepPayment ? { refundRequiredAt: null } : { paymentStatus: "PENDING", transactionReference: null, paymentVerifiedAt: null, paymentVerifiedBy: null }) : {}) },
     });
     if (written.count !== 1) throw new ApiError(409, "ORDER_CHANGED", "This order was just changed by someone else. Reload and try again");
 
@@ -354,7 +357,7 @@ export async function updateOrderStatus(id: string, status: OrderStatusInput, ac
       refundRequired = latest.paymentStatus === "PAID";
       if (refundRequired) await tx.order.update({ where: { id }, data: { refundRequiredAt: new Date() } });
     }
-    await tx.adminAuditLog.create({ data: auditRow(actor, "order.status", order, { from: currentStatus, to: persistedStatus, ...(restore ? { restored: true } : {}), ...(refundRequired ? { refundFollowUp: "REQUIRED" } : {}) }) });
+    await tx.adminAuditLog.create({ data: auditRow(actor, "order.status", order, { from: currentStatus, to: persistedStatus, ...(restore ? { restored: true, ...(keepPayment ? { paymentRetained: true, refundFollowUp: "WITHDRAWN_ORDER_RESTORED", previousRefundRequiredAt: order.refundRequiredAt } : {}) } : {}), ...(refundRequired ? { refundFollowUp: "REQUIRED" } : {}) }) });
     await requestSheetSync(tx, id);
     return tx.order.findUniqueOrThrow({ where: { id }, include: ADMIN_ORDER_INCLUDE });
   });

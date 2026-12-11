@@ -21,7 +21,7 @@ import { resetOrderSubmissionForTests } from "./order-submission";
 const plant = (priceQar: number, quantity = 1) => ({ id: "plant-1", slug: "plant", name: "Plant", priceQar, stock: 20, image: null, quantity });
 
 // Geo requests get a fixed Qatar answer; everything else goes to the test's own fetch mock.
-const reverseAnswer: Record<string, unknown> = { inQatar: true, formattedAddress: "Ali Bin Abdulla Street, Souq Waqif, Qatar", area: "Souq Waqif", street: "Ali Bin Abdulla Street", landmark: null, precision: "street" };
+const reverseAnswer: Record<string, unknown> = { inQatar: true, formattedAddress: "Ali Bin Abdulla Street, Souq Waqif, Qatar", area: "Souq Waqif", street: "Ali Bin Abdulla Street", landmark: null, precision: "street", municipality: { key: "doha", en: "Doha", ar: "الدوحة", label: "Doha", labelAr: "الدوحة" } };
 function renderCheckout(fetchMock = vi.fn(), settings = {}) {
   vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input).includes("/api/v1/geo/")) return Promise.resolve({ ok: true, status: 200, json: async () => reverseAnswer } as Response);
@@ -55,7 +55,7 @@ describe("CheckoutPage", () => {
     useCartStore.setState({ items: [plant(20)] });
     renderCheckout();
 
-    expect(await screen.findByRole("option", { name: "Al Khor" })).toBeInTheDocument();
+    expect(await screen.findByText("Al Khor", { selector: "option" })).toBeInTheDocument();
     expect(screen.getByTestId("delivery-line")).toHaveTextContent("Delivery available");
     const summary = screen.getByRole("heading", { name: "Order summary" }).parentElement!;
     expect(summary).toHaveTextContent("Delivery available");
@@ -92,7 +92,7 @@ describe("CheckoutPage", () => {
 
     useCartStore.setState({ items: [plant(75, 2)] });
     renderCheckout();
-    await screen.findByRole("option", { name: "Al Khor" });
+    await screen.findByText("Al Khor", { selector: "option" });
     expect(screen.getByTestId("delivery-line")).toBeInTheDocument();
     const summary = screen.getByRole("heading", { name: "Order summary" }).parentElement!;
     expect(summary).toHaveTextContent("Delivery available");
@@ -125,15 +125,15 @@ describe("CheckoutPage", () => {
     renderCheckout(fetchMock);
 
     fireEvent.change(screen.getByPlaceholderText("Aisha Rahman"), { target: { value: "Aisha Rahman" } });
-    fireEvent.change(screen.getByPlaceholderText("+974 5555 1234"), { target: { value: "+974 5555 1234" } });
+    fireEvent.change(screen.getByPlaceholderText("55551234"), { target: { value: "55551234" } });
     fireEvent.change(screen.getByPlaceholderText("hello@example.com"), { target: { value: "aisha@example.com" } });
-    fireEvent.change(screen.getByPlaceholderText("Villa 12, Street 30"), { target: { value: "Villa 12, Street 30" } });
-    fireEvent.change(screen.getByRole("combobox", { name: /area or town/i }), { target: { value: "Al Khor" } });
     await confirmPin();
     await userEvent.click(screen.getByRole("button", { name: "Place order" }));
 
     await waitFor(() => expect(screen.getByText("Order placed")).toBeInTheDocument());
     const body = JSON.parse(fetchMock.mock.calls[0][1].body as string) as Record<string, unknown>;
+    expect(body.phone).toBe("+97455551234");
+    expect(body.area).toBe("Doha");
     expect(body).not.toHaveProperty("deliveryFeeQar");
     expect(body.deliveryLocation).toMatchObject({ latitude: 25.2867, longitude: 51.5333, source: "pin", formattedAddress: "Ali Bin Abdulla Street, Souq Waqif, Qatar", street: "Ali Bin Abdulla Street" });
     expect(body.items).toEqual([{ productId: "plant-1", quantity: 1 }]);
@@ -147,10 +147,8 @@ describe("CheckoutPage", () => {
 
   async function fillForm() {
     await userEvent.type(screen.getByPlaceholderText("Aisha Rahman"), "Aisha Rahman");
-    await userEvent.type(screen.getByPlaceholderText("+974 5555 1234"), "+974 5555 1234");
+    await userEvent.type(screen.getByPlaceholderText("55551234"), "55551234");
     await userEvent.type(screen.getByPlaceholderText("hello@example.com"), "aisha@example.com");
-    await userEvent.type(screen.getByPlaceholderText("Villa 12, Street 30"), "Villa 12, Street 30");
-    fireEvent.change(screen.getByRole("combobox", { name: /area or town/i }), { target: { value: "Al Khor" } });
     await confirmPin();
   }
 
@@ -212,10 +210,8 @@ describe("CheckoutPage", () => {
     const fetchMock = vi.fn();
     renderCheckout(fetchMock);
     await userEvent.type(screen.getByPlaceholderText("Aisha Rahman"), "Aisha Rahman");
-    await userEvent.type(screen.getByPlaceholderText("+974 5555 1234"), "+974 5555 1234");
+    await userEvent.type(screen.getByPlaceholderText("55551234"), "55551234");
     await userEvent.type(screen.getByPlaceholderText("hello@example.com"), "aisha@example.com");
-    await userEvent.type(screen.getByPlaceholderText("Villa 12, Street 30"), "Villa 12, Street 30");
-    fireEvent.change(screen.getByRole("combobox", { name: /area or town/i }), { target: { value: "Al Khor" } });
     await userEvent.click(screen.getByRole("button", { name: "Place order" }));
     expect(await screen.findByText("Please find your delivery location on the map and confirm it.")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -233,11 +229,11 @@ describe("CheckoutPage", () => {
       const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ orderNumber: "QL-20261113-MANUAL", subtotalQar: 20, items: [{ productId: "plant-1", productName: "Plant", quantity: 1, unitPriceQar: 20 }] }) });
       renderCheckout(fetchMock);
       await userEvent.type(screen.getByPlaceholderText("Aisha Rahman"), "Aisha Rahman");
-      await userEvent.type(screen.getByPlaceholderText("+974 5555 1234"), "+974 5555 1234");
+      await userEvent.type(screen.getByPlaceholderText("55551234"), "55551234");
       await userEvent.type(screen.getByPlaceholderText("hello@example.com"), "aisha@example.com");
+      await userEvent.click(await screen.findByRole("checkbox", { name: /continue with my written address/i }));
       await userEvent.type(screen.getByPlaceholderText("Villa 12, Street 30"), "Villa 12, Street 30");
       fireEvent.change(screen.getByRole("combobox", { name: /area or town/i }), { target: { value: "Al Khor" } });
-      await userEvent.click(await screen.findByRole("checkbox", { name: /continue with my written address/i }));
       await userEvent.click(screen.getByRole("button", { name: "Place order" }));
       await waitFor(() => expect(screen.getByText("Order placed")).toBeInTheDocument());
       const body = JSON.parse(fetchMock.mock.calls[0][1].body as string) as Record<string, unknown>;
@@ -264,10 +260,12 @@ describe("CheckoutPage", () => {
       useCartStore.setState({ items: [plant(20)] });
       renderCheckout(vi.fn());
       await userEvent.click(await screen.findByRole("button", { name: "Test: drop pin" }));
+      await userEvent.click(screen.getByText("Address and municipality details"));
       const address = screen.getByPlaceholderText("Villa 12, Street 30");
       await waitFor(() => expect(address).toHaveValue("Ali Bin Abdulla Street, Souq Waqif"));
       expect(screen.getByRole("combobox", { name: /area or town/i })).toHaveValue("Doha");
 
+      await userEvent.click(screen.getByText("Additional address details (optional)"));
       await userEvent.type(screen.getByLabelText(/^Building/), "7");
       await userEvent.type(screen.getByLabelText(/^Zone/), "3");
       await waitFor(() => expect(address).toHaveValue("Building 7, Ali Bin Abdulla Street, Zone 3, Souq Waqif"));
@@ -277,7 +275,7 @@ describe("CheckoutPage", () => {
       await userEvent.type(screen.getByLabelText("Floor / flat"), "Flat 2");
       expect(address).toHaveValue("Villa 9, my own words");
     } finally {
-      delete reverseAnswer.municipality;
+      reverseAnswer.municipality = { key: "doha", en: "Doha", ar: "الدوحة", label: "Doha", labelAr: "الدوحة" };
     }
   });
 
@@ -286,13 +284,14 @@ describe("CheckoutPage", () => {
     try {
       useCartStore.setState({ items: [plant(20)] });
       renderCheckout(vi.fn());
+      await userEvent.click(screen.getByText("Address and municipality details"));
       const area = screen.getByRole("combobox", { name: /area or town/i });
       const options = [...area.querySelectorAll("option")].map((option) => option.textContent);
       expect(options).toEqual(["Select a delivery area", "Doha", "Al Rayyan", "Al Wakrah", "Al Khor", "Umm Salal", "Al Daayen", "Al Shamal", "Al Shahaniya"]);
       await userEvent.click(await screen.findByRole("button", { name: "Test: drop pin" }));
       await waitFor(() => expect(area).toHaveValue("Al Daayen"));
     } finally {
-      delete reverseAnswer.municipality;
+      reverseAnswer.municipality = { key: "doha", en: "Doha", ar: "الدوحة", label: "Doha", labelAr: "الدوحة" };
     }
   });
 

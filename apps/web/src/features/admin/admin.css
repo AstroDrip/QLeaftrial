@@ -523,7 +523,7 @@ html[lang="ar"] .admin-location__title { letter-spacing: 0; }
 .admin-photos__description-options { margin-inline: var(--a-3); border-block-start: 1px solid var(--admin-border); }
 .admin-photos__description-options > summary { color: var(--admin-muted); font-size: .75rem; }
 .admin-photos__description-options .admin-photos__describe { padding-inline: 0; }
-/* Eight metrics fill every row; no empty six-column grid tail. */
+/* Four summary metrics fill each row; detailed daily accounting stays in the report. */
 .admin-shell .admin-sales-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .admin-sales-metrics .metric-card { min-width: 0; }
 .admin-sales-metrics .metric-card strong { font-size: clamp(1.25rem, 2.3vw, 1.75rem); overflow-wrap: anywhere; }
@@ -537,3 +537,29 @@ html[lang="ar"] .admin-location__title { letter-spacing: 0; }
   .admin-shell .admin-sales-metrics .metric-card { padding: .85rem; }
   .admin-sales-metrics .metric-card p { overflow-wrap: anywhere; }
 }
+
+/* Compact card and consistent action grids. */
+.admin-product-card__expanded { display: grid; gap: var(--a-3); min-width: 0; }
+.admin-product-card__body[hidden], .admin-product-card__expanded[hidden], .admin-photos__description-options[hidden] { display: none; }
+.admin-product-card__top { justify-content: flex-end; }
+.admin-product-card__expand { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; color: var(--admin-text); background: transparent; border: 1px solid var(--admin-border-strong); border-radius: var(--admin-radius); cursor: pointer; }
+.admin-product-card__expand[aria-expanded="true"] svg { transform: rotate(180deg); }
+.admin-product-card__expand svg { transition: transform 220ms ease; }
+.admin-location__actions, .admin-order-card .admin-actions.admin-order-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--a-2); align-items: stretch; }
+.admin-location__actions > *, .admin-order-actions > :is(button, a) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 0; text-align: center; white-space: normal; overflow-wrap: anywhere; padding-block: .45rem; }
+.admin-order-actions > p { grid-column: 1 / -1; }
+.admin-order-refund { border-inline-start: 3px solid #d9bd72; padding: .6rem .8rem; color: var(--admin-text); background: rgba(217,189,114,.09); }
+.admin-order-card .admin-actions.admin-order-actions > :is(button, a) { min-height: 44px; padding-block: .45rem; }
+.admin-order-card .admin-actions.admin-order-actions > .admin-product-status-pill { border-radius: var(--admin-radius); font-size: .75rem; }
+.admin-order-actions > a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.admin-order-delivery__row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: end; }
+.admin-order-delivery__row input { width: 100%; }
+.admin-order-delivery__row button { min-height: 44px; white-space: normal; }
+.admin-product-card__identity .admin-product-card__top { margin-block-start: .65rem; }
+.admin-location__details { grid-template-columns: repeat(auto-fit,minmax(min(100%, 135px),1fr)); }
+@media (prefers-reduced-motion: reduce) { .admin-product-card__expand svg { transition: none; } }
+
+
+.admin-order-card .admin-order-actions > .admin-product-status-pill:disabled { opacity: 1; cursor: default; }
+.admin-order-card .admin-actions.admin-order-actions { grid-auto-rows: minmax(44px, auto); }
+.admin-shell .admin-product-card__top .admin-product-card__expand { min-height: 44px; }

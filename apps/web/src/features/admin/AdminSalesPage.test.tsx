@@ -20,7 +20,7 @@ describe("AdminSalesPage", () => {
     expect(await screen.findByText("No delivered orders in this range.")).toBeInTheDocument();
     expect(screen.getByText("No sales of delivered plants in this range.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(screen.getByTestId("sales-metrics").children).toHaveLength(8);
+    expect(screen.getByTestId("sales-metrics").children).toHaveLength(4);
   });
 
   it("switches range with a pressed-state control and shows the covered dates", async () => {
@@ -43,8 +43,8 @@ describe("AdminSalesPage", () => {
       topItems: [], byDay: [{ date: "2026-11-15", orders: 2, revenueQar: 320, deliveryQar: 15, totalQar: 335 }],
     });
     renderPage();
-    expect(await screen.findByText("Delivery charges", { selector: "p, span, dt, strong, div" })).toBeInTheDocument();
-    for (const figure of ["QAR 320", "QAR 15", "QAR 335", "QAR 135"]) expect(screen.getAllByText(figure).length).toBeGreaterThan(0);
+    expect(await screen.findByRole("columnheader", { name: "Delivery charges" })).toBeInTheDocument();
+    for (const figure of ["QAR 335", "QAR 135", "QAR 200"]) expect(screen.getAllByText(figure).length).toBeGreaterThan(0);
     expect(screen.getByRole("columnheader", { name: "Total with delivery" })).toBeInTheDocument();
   });
 });

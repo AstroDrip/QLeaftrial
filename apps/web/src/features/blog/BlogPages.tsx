@@ -1,3 +1,4 @@
+import { DirectionArrow } from "../../components/DirectionArrow";
 import { Fragment } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -28,7 +29,7 @@ export function ArticleBody({ article, admin = false }: { article: BlogArticle; 
 }
 function Advice() {
   const { isArabic } = useSiteLanguage();
-  return <aside className="blog-advice"><p className="eyebrow">{isArabic ? "مساحة للنمو" : "Room to grow"}</p><h2>{isArabic ? "لديك سؤال عن نبات؟" : "A question about your plant?"}</h2><p>{isArabic ? "راجع معلومات العناية في صفحة النبات، أو تواصل مع QLeaves." : "Read the care notes on the plant’s page, or ask QLeaves."}</p><a href={WHATSAPP_URL} target="_blank" rel="noreferrer">{isArabic ? "تحدث معنا عبر واتساب" : "Ask on WhatsApp"} →</a></aside>;
+  return <aside className="blog-advice"><p className="eyebrow">{isArabic ? "مساحة للنمو" : "Room to grow"}</p><h2>{isArabic ? "لديك سؤال عن نبات؟" : "A question about your plant?"}</h2><p>{isArabic ? "راجع معلومات العناية في صفحة النبات، أو تواصل مع QLeaves." : "Read the care notes on the plant’s page, or ask QLeaves."}</p><a href={WHATSAPP_URL} target="_blank" rel="noreferrer">{isArabic ? "تحدث معنا عبر واتساب" : "Ask on WhatsApp"} <DirectionArrow external rtl={isArabic} /></a></aside>;
 }
 export function BlogPage() {
   const { isArabic, language } = useSiteLanguage();
@@ -42,7 +43,7 @@ export function BlogPage() {
         {article.coverId ? <Link to={`/blog/${article.slug}`} tabIndex={-1} aria-hidden="true"><img src={blogImageUrl(article.coverId)} alt="" loading="lazy" /></Link> : null}
         <p className="eyebrow">{article.topic}</p><h2><Link to={`/blog/${article.slug}`}>{article.title}</Link></h2>
         {article.publishedAt ? <time dateTime={article.publishedAt}>{new Date(article.publishedAt).toLocaleDateString(language, { dateStyle: "medium" })}</time> : null}
-        <p>{article.excerpt}</p><Link to={`/blog/${article.slug}`}>{isArabic ? "اقرأ المقال" : "Read the story"} →</Link>
+        <p>{article.excerpt}</p><Link to={`/blog/${article.slug}`}>{isArabic ? "اقرأ المقال" : "Read the story"} <DirectionArrow rtl={isArabic} /></Link>
       </article>)}</div></>}
     <Advice />
   </section>;

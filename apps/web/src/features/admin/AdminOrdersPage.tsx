@@ -91,7 +91,7 @@ function OrderCard({
   onPaymentChange: (id: string, paymentStatus: string) => void;
   onAcceptEdited: (id: string, items: EditedOrderLine[]) => void;
   onDelete: (id: string) => void;
-  onRestore: (id: string) => void;
+  onRestore: (id: string, keepPayment: boolean) => void;
   acceptingEdited: boolean;
 }) {
   const { content, language, isArabic } = useSiteLanguage();
@@ -100,6 +100,7 @@ function OrderCard({
   const isPending = order.status === "PENDING";
   const isAccepted = acceptedStatuses.has(order.status);
   const canDelete = !isPaid && !order.paymentVerifiedAt && !order.refundRequiredAt && !order.sheetSyncedAt;
+  const canRestore = order.status === "CANCELLED" && !order.sheetSyncedAt && (isPaid ? !!order.refundRequiredAt : canDelete);
   const decline = () => {
     if (!isPaid || window.confirm(isArabic ? "رفض الطلب المدفوع يتطلب متابعة رد المبلغ. هل تريد المتابعة؟" :
       "Declining this paid order records a refund follow-up. Continue?")) onStatusChange(order.id, "CANCELLED");
@@ -167,10 +168,10 @@ function OrderCard({
           <span>{paymentMethodLabel(order.paymentMethod, isArabic)}</span>
           {order.transactionReference ? <span>{isArabic ? "مرجع التحويل" : "Transfer reference"}: <bdi>{order.transactionReference}</bdi></span> : null}
           {order.paymentVerifiedAt ? <span>{isArabic ? "تم التحقق بواسطة" : "Verified by"} {order.paymentVerifiedBy} · {new Date(order.paymentVerifiedAt).toLocaleString(language, { timeZone: "Asia/Qatar" })}</span> : null}
-          {order.refundRequiredAt ? <strong>{isArabic ? "يتطلب متابعة رد المبلغ" : "Refund follow-up required"}</strong> : null}
         </div>
       </div>
 
+      {order.refundRequiredAt ? <p className="admin-order-note admin-order-refund" role="status">{isArabic ? "يتطلب متابعة رد المبلغ" : "Refund follow-up required"}</p> : null}
       <ul className="admin-order-summary-lines">
         {order.items.map((item) => (
           <li key={item.id}>
@@ -189,7 +190,7 @@ function OrderCard({
         <p className="admin-order-note"><strong>Customer note:</strong> {order.deliveryNotes}</p>
       ) : null}
 
-      {isPending ? (
+      {isPending && !isPaid ? (
         <div className="admin-order-options">
           <button
             type="button"
@@ -197,7 +198,7 @@ function OrderCard({
             aria-expanded={expanded}
             onClick={() => setExpanded((current) => !current)}
           >
-            <span>{expanded ? "Hide order options" : "Order options"}</span>
+            <span>{isArabic ? (expanded ? "إخفاء خيارات الطلب" : "خيارات الطلب") : (expanded ? "Hide order options" : "Order options")}</span>
             <span aria-hidden="true" className={expanded ? "admin-order-expand__icon is-open" : "admin-order-expand__icon"} />
           </button>
 
@@ -325,7 +326,7 @@ function OrderCard({
         </div>
       ) : null}
 
-      <div className="admin-actions">
+      <div className="admin-actions admin-order-actions">
         {isPending ? (
           <>
             <button
@@ -333,7 +334,7 @@ function OrderCard({
               className="primary-button"
               onClick={() => onStatusChange(order.id, "CONFIRMED")}
             >
-              {expanded ? (isArabic ? "قبول الطلب بالكامل" : "Accept full order") : t.accept}
+              {expanded && !isPaid ? (isArabic ? "قبول الطلب بالكامل" : "Accept full order") : t.accept}
             </button>
             <button
               type="button"
@@ -346,19 +347,17 @@ function OrderCard({
         ) : null}
 
         {isAccepted ? (
-          <label>{isArabic ? "حالة الطلب" : "Order status"}
-            <select aria-label={isArabic ? "حالة الطلب" : "Order status"} value={order.status}
-              onChange={event => { if (event.target.value === "CANCELLED") decline(); else onStatusChange(order.id, event.target.value); }}>
-              <option value="CONFIRMED">{isArabic ? "مؤكد" : "Confirmed"}</option>
-              <option value="DELIVERED">{isArabic ? "تم التوصيل" : "Delivered"}</option>
-              <option value="CANCELLED">{isArabic ? "مرفوض" : "Declined"}</option>
-            </select>
-          </label>
+          <>
+            <button type="button" className="primary-button primary-button--secondary" onClick={() => onStatusChange(order.id, "PENDING")}>{isArabic ? "إعادة إلى المعلق" : "Back to Pending"}</button>
+            <button type="button" className="primary-button" onClick={() => onStatusChange(order.id, "DELIVERED")}>{isArabic ? "تحديد الطلب كمُسلَّم" : "Mark delivered"}</button>
+          </>
         ) : null}
 
-        {order.status === "CANCELLED" && canDelete ? (
+        {canRestore ? (
           <button type="button" className="primary-button primary-button--secondary"
-            onClick={() => { if (window.confirm(isArabic ? "إعادة الطلب إلى المعلق؟" : "Restore this order to Pending?")) onRestore(order.id); }}>
+            onClick={() => { if (window.confirm(isPaid
+              ? (isArabic ? "هل المبلغ لا يزال مستلمًا ولم يُرد للعميل؟ ستتم إعادة الطلب مع إبقاء الدفع وإلغاء متابعة الاسترداد." : "Only continue if the payment is still held and no refund has been issued. Restore the order, keep its payment and withdraw the refund follow-up?")
+              : (isArabic ? "إعادة الطلب إلى المعلق؟" : "Restore this order to Pending?"))) onRestore(order.id, isPaid); }}>
             {isArabic ? "إعادة إلى المعلق" : "Restore to Pending"}
           </button>
         ) : null}
@@ -372,35 +371,18 @@ function OrderCard({
           </button>
         ) : null}
 
-        {order.paymentMethod === "FAWRAN" ? (
-          <>
-            <span>{isPaid ? t.paid : t.notPaid}</span>
-            {order.transactionReference ? (
-              <span style={{ marginLeft: 8 }}>
-                {isArabic ? "مرجع: " : "Reference: "}
-                <bdi>{order.transactionReference}</bdi>
-              </span>
-            ) : null}
-            {!isPaid && order.status !== "CANCELLED" ? (
-              <button
-                type="button"
-                className="primary-button"
-                disabled={order.deliveryChargePending}
-                onClick={() => onPaymentChange(order.id, "PAID")}
-              >{isArabic ? "تأكيد استلام التحويل" : "Confirm payment received"}</button>
-            ) : null}
-          </>
-        ) : <button
+        <button
           type="button"
           className={`admin-product-status-pill admin-product-status-pill--${isPaid ? "published" : "draft"}`}
           aria-pressed={isPaid}
-          disabled={isPaid && (order.status === "CANCELLED" || order.status === "DELIVERED")}
+          disabled={order.status === "CANCELLED" || (isPaid && order.status === "DELIVERED") || (!isPaid && order.deliveryChargePending)}
           aria-label={`${t.payment} ${order.orderNumber}: ${isPaid ? t.paid : t.notPaid}`}
-          title={isPaid ? t.markNotPaid : t.markPaid}
-          onClick={() => onPaymentChange(order.id, isPaid ? "PENDING" : "PAID")}
-        >
-          {isPaid ? t.paid : t.notPaid}
-        </button>}
+          title={!isPaid && order.deliveryChargePending ? (isArabic ? "أكد رسوم التوصيل أولاً" : "Confirm delivery charge first") : isPaid ? t.markNotPaid : t.markPaid}
+          onClick={() => {
+            if (isPaid && !window.confirm(isArabic ? "هل تريد تصحيح حالة الدفع إلى غير مدفوع؟ هذا لا يرد أي مبلغ." : "Correct the payment record to Not paid? This does not issue a refund.")) return;
+            onPaymentChange(order.id, isPaid ? "PENDING" : "PAID");
+          }}
+        >{isPaid ? t.paid : t.notPaid}</button>
 
         <a
           href={`https://wa.me/${phone}?text=${whatsappMessage}`}
@@ -543,7 +525,7 @@ export function AdminOrdersPage() {
   // A status change can move an order to another tab after the server answers; until then it stays in place.
   const filteredOrders = useMemo(() => orders.data?.items ?? [], [orders.data]);
 
-  const restoreOrder = useMutation({ mutationFn: adminApi.restoreOrder, onSettled: reconcileCommerceData });
+  const restoreOrder = useMutation({ mutationFn: ({ id, keepPayment }: { id: string; keepPayment: boolean }) => adminApi.restoreOrder(id, keepPayment), onSettled: reconcileCommerceData });
   const deleteVisibleOrders = useMutation({
     mutationFn: async (tab: "CANCELLED" | "DELIVERED") => {
       const { count } = await adminApi.orderClearCount(tab);
@@ -656,7 +638,7 @@ export function AdminOrdersPage() {
             onPaymentChange={(id, paymentStatus) =>
               updatePayment.mutate({ id, paymentStatus })}
             onAcceptEdited={(id, items) => acceptEdited.mutate({ id, items })}
-            onRestore={(id) => restoreOrder.mutate(id)}
+            onRestore={(id, keepPayment) => restoreOrder.mutate({ id, keepPayment })}
             acceptingEdited={
               acceptEdited.isPending && acceptEdited.variables?.id === order.id
             }

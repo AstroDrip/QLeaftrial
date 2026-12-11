@@ -37,7 +37,7 @@ type Action =
   | { kind: "order"; keys: string[] }
   | { kind: "describe"; key: string; altText: string };
 
-export function ProductPhotosEditor({ product, onSaved, onStale, identity }: { product: AdminProduct; onSaved: (product: AdminProduct) => void; onStale: () => void; identity?: ReactNode }) {
+export function ProductPhotosEditor({ product, onSaved, onStale, identity, showDescription = true }: { product: AdminProduct; onSaved: (product: AdminProduct) => void; onStale: () => void; identity?: ReactNode; showDescription?: boolean }) {
   const { isArabic } = useSiteLanguage();
   const t = copy[isArabic ? "ar" : "en"];
   const photos: AdminPhoto[] = product.photos?.length ? product.photos : product.image ? [{ key: "", url: product.image.url, detailUrl: null, altText: product.image.altText, width: null, height: null, contentHash: null }] : [];
@@ -190,7 +190,7 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity }: { p
       ) : null}
       {identity}
       {editable ? (
-          <details className="admin-photos__description-options">
+          <details className="admin-photos__description-options" hidden={!showDescription}>
             <summary>{isArabic ? "وصف الصورة وإمكانية الوصول" : "Photo accessibility"}</summary>
           <form
             className="admin-photos__describe"
