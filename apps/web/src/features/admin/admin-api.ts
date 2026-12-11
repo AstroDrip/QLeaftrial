@@ -117,7 +117,7 @@ export type AdminProductPatch = Partial<{
 export interface StagedProductImage {
   stagingPath: string;
   purpose: "catalog" | "detail";
-  contentType: "image/webp";
+  contentType: ProductImageVariant["contentType"];
   byteSize: number;
   width: number;
   height: number;
@@ -324,7 +324,8 @@ async function uploadVariant(variant: ProductImageVariant): Promise<StagedProduc
   const authorization = await authorizeVariant(variant);
   const form = new FormData();
   form.append("cacheControl", "31536000");
-  form.append("", variant.blob);
+  const extension = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" }[variant.contentType];
+  form.append("", variant.blob, `${variant.purpose}.${extension}`);
   const response = await fetch(authorization.uploadUrl, {
     method: "PUT",
     headers: { "x-upsert": "false" },

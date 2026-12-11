@@ -63,3 +63,13 @@
 .service-copy .brand-service__number { margin: 0; }
 .service-copy p { margin: 0; }
 @media (min-width: 600px) and (max-width: 860px) { .services-page .services-gallery { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+
+/* Calm, brand-specific background motifs. No new image or JS dependency. */
+.brand-page .brand-hero { position: relative; isolation: isolate; overflow: hidden; padding: clamp(1.25rem, 4vw, 3rem); border-radius: var(--radius-lg); background: linear-gradient(145deg, var(--surface), var(--surface-sunk)); }
+.brand-page .brand-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: url("/brand/review-pattern.svg") right bottom / 220px auto repeat; opacity: .085; mask-image: linear-gradient(125deg, transparent 20%, #000); }
+[dir="rtl"] .brand-page .brand-hero::before { mask-image: linear-gradient(235deg, transparent 20%, #000); }
+.brand-page .brand-hero h1 { margin-block: .6rem 1rem; }
+.services-page .services-hero > div { display: grid; justify-items: center; gap: .8rem; }
+.services-page .services-hero h1, .services-page .services-hero p { margin-block: 0; }
+.services-page .services-hero .brand-copy { margin-block: .25rem .6rem; }
+.brand-page .brand-story, .brand-page .legal-page__content { background: radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--moss) 6%, transparent), transparent 60%); }

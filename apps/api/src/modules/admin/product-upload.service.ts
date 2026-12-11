@@ -49,7 +49,7 @@ function invalidImage(message: string): ApiError {
 }
 
 function validateMetadata(metadata: ProductUploadMetadata): void {
-  if (!(metadata.contentType in extensionFor)) {
+  if (!Object.hasOwn(extensionFor, metadata.contentType)) {
     throw invalidImage("Use a JPEG, PNG, or WebP product image");
   }
   if (!Number.isInteger(metadata.byteSize) || metadata.byteSize < 1 || metadata.byteSize > MAX_IMAGE_BYTES) {
@@ -198,15 +198,18 @@ export async function validateStagedImage(image: StagedProductImage): Promise<Va
   const detected = detectedImageType(bytes);
   const responseType = response.headers.get("Content-Type")?.split(";", 1)[0]?.trim();
   const dimensions = imageDimensions(bytes, image.contentType);
-  if (
-    bytes.length !== image.byteSize ||
-    detected?.mimeType !== image.contentType ||
-    (responseType && responseType !== image.contentType) ||
-    !dimensions ||
-    dimensions.width !== image.width ||
-    dimensions.height !== image.height
-  ) {
-    throw invalidImage("Staged product image metadata does not match its contents");
+  const mismatches = [
+    bytes.length !== image.byteSize ? "byte size" : null,
+    detected?.mimeType !== image.contentType ? "encoded format" : null,
+    responseType && responseType !== image.contentType ? "storage content type" : null,
+    !dimensions || dimensions.width !== image.width || dimensions.height !== image.height ? "dimensions" : null,
+  ].filter(Boolean);
+  if (mismatches.length || !detected) {
+    // No paths, tokens, photographs, filenames or customer information in diagnostics.
+    console.warn(JSON.stringify({ event: "product-image-metadata-mismatch", purpose: image.purpose,
+      mismatches, expected: { type: image.contentType, bytes: image.byteSize, width: image.width, height: image.height },
+      actual: { type: detected?.mimeType ?? null, storageType: responseType && Object.hasOwn(extensionFor, responseType) ? responseType : responseType ? "unexpected" : null, bytes: bytes.length, dimensions } }));
+    throw invalidImage(`Staged product image metadata does not match its contents (${mismatches.join(", ")})`);
   }
 
   return { ...image, bytes, extension: detected.extension as "png" | "jpg" | "webp" };

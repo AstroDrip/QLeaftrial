@@ -15,9 +15,9 @@ const services = [
 export function ServicesPage() {
   const { isArabic } = useSiteLanguage();
   const title = isArabic ? "العناية بنباتات المكاتب" : "Office plant maintenance";
-  const description = isArabic ? "العناية بنباتات مكتبك، من الري والتقليم إلى تنظيف الأوراق والتسميد." : "Care for your office plants, from watering and pruning to leaf cleaning and fertilizing.";
+  const description = isArabic ? "العناية بنباتات مكتبك في قطر، من الري والتقليم إلى تنظيف الأوراق والتسميد." : "Care for your office plants in Qatar, from watering and pruning to leaf cleaning and fertilizing.";
   return <section className="page-shell brand-page services-page">
-    <Seo title={title} description={description} path="/services" />
+    <Seo title={isArabic ? `${title} في قطر` : `${title} in Qatar`} description={description} path="/services" structuredData={{ "@context": "https://schema.org", "@type": "Service", name: title, description, provider: { "@type": "Organization", name: "QLeaves", url: "https://qleaves.qa" }, areaServed: { "@type": "Country", name: "Qatar" }, url: "https://qleaves.qa/services" }} />
     <header className="brand-hero services-hero">
       <div>
         <p className="eyebrow">{isArabic ? "خدمات QLeaves" : "QLeaves services"}</p>

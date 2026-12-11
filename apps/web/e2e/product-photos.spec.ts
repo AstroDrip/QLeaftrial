@@ -63,6 +63,99 @@ for (const language of ["en", "ar"] as const) {
       expect(await slideshow.boundingBox()).toEqual(boxBefore);
     });
 
+    test("product details expand below the picture and leave it unobstructed", async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width: info.project.name === "phone" ? 390 : 1280, height: 900 });
+      await page.goto("/shop", { waitUntil: "domcontentloaded" });
+      const tile = card(page, "three-photos");
+      const media = tile.locator(".product-card__media");
+      const details = tile.locator(".product-card__details");
+      const disclosure = tile.locator(".product-card__disclosure");
+      await media.scrollIntoViewIfNeeded();
+      const before = await media.boundingBox();
+      if (info.project.name === "phone") await disclosure.tap();
+      else await tile.hover({
+          position: await media.evaluate(element => {
+            const image = element.getBoundingClientRect();
+            const parent = element.closest(".product-card");
+            if (!parent) throw new Error("Product card not found");
+            const card = parent.getBoundingClientRect();
+            return {
+              x: image.left - card.left + image.width / 2,
+              y: image.top - card.top + image.height / 2
+            };
+          })
+        });
+      await expect(details).toBeVisible();
+      const after = await media.boundingBox();
+      const panel = await details.boundingBox();
+      expect(before && after && panel).toBeTruthy();
+      expect(after!.width).toBeCloseTo(before!.width, 0);
+      expect(after!.height).toBeCloseTo(before!.height, 0);
+      expect(panel!.y).toBeGreaterThanOrEqual(after!.y + after!.height - 1);
+      if (info.project.name === "phone") await disclosure.tap();
+      else await page.mouse.move(1, 1);
+      await expect(details).toBeHidden();
+    });
+
+    test("desktop hover reveals details without moving adjacent product cards", async ({ browser, baseURL }) => {
+      const context = await browser.newContext({
+        baseURL,
+        viewport: { width: 1280, height: 900 },
+        screen: { width: 1280, height: 900 },
+        isMobile: false,
+        hasTouch: false,
+        deviceScaleFactor: 1,
+        reducedMotion: "reduce"
+      });
+      try {
+        const page = await context.newPage();
+
+        const capabilities = await page.evaluate(() => ({
+          hover: matchMedia("(hover: hover)").matches,
+          finePointer: matchMedia("(pointer: fine)").matches,
+          touchPoints: navigator.maxTouchPoints
+        }));
+
+        expect(capabilities).toEqual({
+          hover: true,
+          finePointer: true,
+          touchPoints: 0
+        });
+        await page.addInitScript(value => localStorage.setItem("qleaves-language", value), language);
+        await serveProducts(page);
+        await page.goto("/shop", { waitUntil: "domcontentloaded" });
+        const tile = card(page, "three-photos");
+        const neighbor = card(page, "two-photos");
+        const media = tile.locator(".product-card__media");
+        await media.scrollIntoViewIfNeeded();
+        const before = await neighbor.boundingBox();
+        await tile.hover({
+          position: await media.evaluate(element => {
+            const image = element.getBoundingClientRect();
+            const parent = element.closest(".product-card");
+            if (!parent) throw new Error("Product card not found");
+            const card = parent.getBoundingClientRect();
+            return {
+              x: image.left - card.left + image.width / 2,
+              y: image.top - card.top + image.height / 2
+            };
+          })
+        });
+        const panel = tile.locator(".product-card__details");
+        await expect(panel).toBeVisible();
+        await expect(panel).toHaveCSS("position", "absolute");
+        expect(await neighbor.boundingBox()).toEqual(before);
+        const image = (await media.boundingBox())!;
+        const detail = (await panel.boundingBox())!;
+        expect(detail.y).toBeGreaterThanOrEqual(image.y + image.height - 1);
+        await panel.hover();
+        await expect(panel).toBeVisible();
+        await page.mouse.move(1, 1);
+        await expect(panel).toBeHidden();
+      } finally { await context.close(); }
+    });
+
     test("uses each product's own number of photographs, and none twice", async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.goto("/shop", { waitUntil: "domcontentloaded" });

@@ -15,13 +15,14 @@ function upsertMeta(selector: string, attributes: Record<string, string>) {
   Object.entries(attributes).forEach(([key, value]) => element!.setAttribute(key, value));
 }
 
-export function Seo({ title, description, path, image = "/brand/qleaves-share.png", noIndex = false, structuredData }: {
+export function Seo({ title, description, path, image = "/brand/qleaves-share.png", noIndex = false, structuredData, pageLanguage }: {
   title: string;
   description: string;
   path: string;
   image?: string;
   noIndex?: boolean;
   structuredData?: StructuredData;
+  pageLanguage?: "en" | "ar";
 }) {
   const { language } = useSiteLanguage();
   useEffect(() => {
@@ -32,10 +33,15 @@ export function Seo({ title, description, path, image = "/brand/qleaves-share.pn
     upsertMeta('meta[name="robots"]', { name: "robots", content: noIndex ? "noindex, follow" : "index, follow" });
     upsertMeta('meta[property="og:title"]', { property: "og:title", content: document.title });
     upsertMeta('meta[property="og:description"]', { property: "og:description", content: description });
-    upsertMeta('meta[property="og:type"]', { property: "og:type", content: structuredData && !Array.isArray(structuredData) && structuredData["@type"] === "Product" ? "product" : "website" });
+    upsertMeta('meta[property="og:type"]', { property: "og:type", content: structuredData && !Array.isArray(structuredData) && structuredData["@type"] === "Product" ? "product" : structuredData && !Array.isArray(structuredData) && structuredData["@type"] === "BlogPosting" ? "article" : "website" });
     upsertMeta('meta[property="og:url"]', { property: "og:url", content: canonicalUrl });
     upsertMeta('meta[property="og:image"]', { property: "og:image", content: imageUrl });
-    upsertMeta('meta[property="og:locale"]', { property: "og:locale", content: language === "ar" ? "ar_QA" : "en_QA" });
+    upsertMeta('meta[property="og:locale"]', { property: "og:locale", content: (pageLanguage ?? language) === "ar" ? "ar_QA" : "en_QA" });
+    // The default share image dimensions must not describe every product/article photograph.
+    for (const [property, value] of [["og:image:width", "1200"], ["og:image:height", "630"]]) {
+      if (image === "/brand/qleaves-share.png") upsertMeta(`meta[property="${property}"]`, { property, content: value });
+      else document.head.querySelector(`meta[property="${property}"]`)?.remove();
+    }
 
     let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (!canonical) {
@@ -54,7 +60,7 @@ export function Seo({ title, description, path, image = "/brand/qleaves-share.pn
       script.textContent = JSON.stringify(structuredData);
       document.head.appendChild(script);
     }
-  }, [description, image, language, noIndex, path, structuredData, title]);
+  }, [description, image, language, noIndex, path, structuredData, title, pageLanguage]);
   return null;
 }
 

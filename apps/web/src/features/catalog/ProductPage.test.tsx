@@ -63,8 +63,9 @@ describe("ProductPage cart action", () => {
     );
   });
 
-  it("publishes live Product and Offer structured data", async () => {
+  it("publishes live Product and Offer structured data without inventing stock status", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["storefront-settings"], { orderingEnabled: true });
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/plants/house-plant"]}><Routes><Route path="/plants/:slug" element={<ProductPage />} /></Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByRole("heading", { name: "House Plant" });
     await waitFor(() => expect(document.head.querySelector('script[data-qleaves-seo][type="application/ld+json"]')).toBeInTheDocument());
@@ -72,6 +73,7 @@ describe("ProductPage cart action", () => {
     expect(jsonLd).toContain('"@type":"Product"');
     expect(jsonLd).toContain('"priceCurrency":"QAR"');
     expect(jsonLd).toContain('"price":180');
+    expect(jsonLd).not.toContain('"availability"');
     expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
       "href",
       "https://qleaves.qa/plants/house-plant",

@@ -1,49 +1,45 @@
-import { useEffect, useRef, useState, type PointerEvent, type MouseEvent } from "react";
+import { useEffect, useState, type PointerEvent, type FocusEvent, type KeyboardEvent } from "react";
 
-export const CARD_HOLD_MS = 450;
-export const CARD_MOVE_PX = 10;
+const DETAIL_EVENT = "qleaves-card-details-open";
 
-/** One pointer gesture: scrolling cancels it; only a completed hold consumes a click. */
-export function useCardDetails(enabled: boolean) {
+/** Mouse/keyboard preview and an explicit, persistent touch disclosure. No long-press or click interception. */
+export function useCardDetails(enabled: boolean, id: string) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [held, setHeld] = useState(false);
-  const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const suppressUntil = useRef(0);
-  function cancel() { clearTimeout(timer.current); pointer.current = null; setHeld(false); }
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const isAction = (target: EventTarget) => target instanceof Element && Boolean(target.closest("button"));
+  const [expanded, setExpanded] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const open = enabled && !dismissed && (hovered || focused || expanded);
+  useEffect(() => {
+    if (!expanded) return;
+    const closeOther = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== id) { setExpanded(false); setDismissed(true); }
+    };
+    document.addEventListener(DETAIL_EVENT, closeOther);
+    return () => document.removeEventListener(DETAIL_EVENT, closeOther);
+  }, [expanded, id]);
+  function close() { setExpanded(false); setDismissed(true); }
   return {
-    open: enabled && (hovered || focused || held),
+    open,
+    toggle: () => {
+      if (open) close();
+      else { document.dispatchEvent(new CustomEvent(DETAIL_EVENT, { detail: id })); setExpanded(true); setDismissed(false); }
+    },
     handlers: {
-      onPointerEnter: (event: PointerEvent<HTMLElement>) => { if (event.pointerType === "mouse") setHovered(true); },
-      onPointerLeave: () => { setHovered(false); cancel(); },
+      onPointerEnter: (event: PointerEvent<HTMLElement>) => {
+        if (event.pointerType === "mouse") { setHovered(true); setDismissed(false); }
+      },
+      onPointerLeave: () => { setHovered(false); },
       onPointerDown: (event: PointerEvent<HTMLElement>) => {
-        suppressUntil.current = 0;
-        if (!enabled || event.pointerType === "mouse" || event.isPrimary === false || event.button > 0 || isAction(event.target)) return;
-        cancel(); setFocused(false);
-        pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
-        timer.current = setTimeout(() => { setHeld(true); suppressUntil.current = Number.POSITIVE_INFINITY; }, CARD_HOLD_MS);
+        if (event.pointerType !== "mouse") { setHovered(false); setFocused(false); }
       },
-      onPointerMove: (event: PointerEvent<HTMLElement>) => {
-        const start = pointer.current;
-        if (start && start.id === event.pointerId && Math.hypot(event.clientX - start.x, event.clientY - start.y) > CARD_MOVE_PX) {
-          if (suppressUntil.current) suppressUntil.current = Date.now() + 1000;
-          cancel();
-        }
+      onFocus: (event: FocusEvent<HTMLElement>) => {
+        if (event.target instanceof Element && event.target.matches("a:focus-visible")) { setFocused(true); setDismissed(false); }
       },
-      onPointerUp: () => { if (suppressUntil.current) suppressUntil.current = Date.now() + 1000; cancel(); },
-      onPointerCancel: () => { if (suppressUntil.current) suppressUntil.current = Date.now() + 1000; cancel(); },
-      onContextMenu: (event: MouseEvent<HTMLElement>) => { if (pointer.current || suppressUntil.current > Date.now()) event.preventDefault(); },
-      onClickCapture: (event: MouseEvent<HTMLElement>) => {
-        if (!isAction(event.target) && suppressUntil.current > Date.now()) { event.preventDefault(); event.stopPropagation(); suppressUntil.current = 0; }
+      onBlur: (event: FocusEvent<HTMLElement>) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       },
-      onFocus: (event: import("react").FocusEvent<HTMLElement>) => { if (!isAction(event.target) && event.target.matches(":focus-visible")) setFocused(true); },
-      onBlur: (event: import("react").FocusEvent<HTMLElement>) => { if (!event.currentTarget.contains(event.relatedTarget) || (event.relatedTarget && isAction(event.relatedTarget))) setFocused(false); },
-      onKeyDown: (event: import("react").KeyboardEvent<HTMLElement>) => {
-        suppressUntil.current = 0;
-        if (event.key === "Escape") { setFocused(false); setHovered(false); cancel(); }
+      onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+        if (event.key === "Escape" && open) { close(); }
       },
     },
   };

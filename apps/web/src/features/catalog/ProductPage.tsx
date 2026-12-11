@@ -82,6 +82,7 @@ export function ProductPage() {
   if (!product) {
     return (
       <section className="product-detail" data-testid="product-not-found">
+        <Seo title={content.errors.retryFailed} description={content.errors.retryFailed} path={`/plants/${encodeURIComponent(fallbackSlug)}`} noIndex />
         <h1>{content.errors.retryFailed}</h1>
         <Link to="/shop">{content.catalog.noResults}</Link>
       </section>
@@ -103,13 +104,12 @@ export function ProductPage() {
           "@type": "Product",
           name: localized.name,
           description: localized.description,
-          image: product.media.map((media) => new URL(media.url, "https://qleaves.qa").toString()),
-          ...(orderingEnabled && !showingSaved && forSale(product) ? {
+          image: [...new Set((product.media.length ? product.media : product.image ? [product.image] : []).map((media) => new URL(media.url, "https://qleaves.qa").toString()))],
+          ...(settings.data?.orderingEnabled === true && !showingSaved && forSale(product) ? {
             offers: {
               "@type": "Offer",
               priceCurrency: "QAR",
               price: product.priceQar,
-              availability: "https://schema.org/BackOrder",
               url: `https://qleaves.qa/plants/${product.slug}`,
             },
           } : {}),

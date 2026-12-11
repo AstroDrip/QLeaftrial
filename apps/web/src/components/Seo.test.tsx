@@ -14,6 +14,16 @@ describe("Seo", () => {
     expect(document.head.querySelector('script[type="application/ld+json"]')?.textContent).toContain("Organization");
   });
 
+  it("uses the article locale and removes generic share dimensions for a custom photo", async () => {
+    const { rerender } = render(<Seo title="Journal" description="Plant care" path="/blog" />);
+    expect(document.head.querySelector('meta[property="og:image:width"]')).toHaveAttribute("content", "1200");
+    rerender(<Seo title="Article" description="Plant care" path="/blog/article" pageLanguage="ar" image="/media/example.webp" structuredData={{ "@type": "BlogPosting" }} />);
+    await waitFor(() => expect(document.head.querySelector('meta[property="og:locale"]')).toHaveAttribute("content", "ar_QA"));
+    expect(document.head.querySelector('meta[property="og:type"]')).toHaveAttribute("content", "article");
+    expect(document.head.querySelector('meta[property="og:image:width"]')).toBeNull();
+    expect(document.head.querySelector('meta[property="og:image:height"]')).toBeNull();
+  });
+
   it("marks error pages noindex", async () => {
     render(<Seo title="Page not found" description="This page does not exist." path="/missing" noIndex />);
     await waitFor(() => expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow"));

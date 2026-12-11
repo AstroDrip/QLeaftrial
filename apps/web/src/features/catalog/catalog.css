@@ -91,3 +91,5 @@ html[lang="ar"] .catalog__toolbar label > span { letter-spacing: 0; }
 .catalog__toolbar .catalog__sort-icon { position: relative; display: grid; place-items: center; flex: 0 0 46px; min-width: 46px; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); }
 .catalog__sort-icon select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .catalog__sort-icon:focus-within { outline: 2px solid var(--moss); outline-offset: 3px; }
+
+.catalog__intro { max-width: 62ch; margin-block: .55rem 0; color: var(--text-muted); font-size: .9rem; line-height: 1.6; }

@@ -12,6 +12,7 @@ import { catalogueListResponse } from "./catalogue-view";
 import { localizeProduct } from "./localize-product";
 import { ProductCard } from "./ProductCard";
 import { Seo } from "../../components/Seo";
+import { categoryIntro } from "./category-intros";
 import "./catalog.css";
 import { friendlyError } from "../../lib/friendly-error";
 import { SHOP_SPACES } from "../../../../api/src/lib/shop-spaces";
@@ -190,13 +191,20 @@ export function CatalogPage() {
   ].filter((filter): filter is { key: string; text: string } => Boolean(filter));
 
   const heading = category ? label(category, categoryLabels) : t.title;
+  const intro = categoryIntro(category, language);
+  const canonical = new URLSearchParams();
+  if (intro && category) canonical.set("category", category);
+  if (page > 1 && Number.isInteger(page)) canonical.set("page", String(page));
+  const canonicalPath = canonical.size ? `/shop?${canonical}` : "/shop";
+  const filtered = ["q", "space", "light", "placement", "size", "price", "sort"].some(key => Boolean(searchParams.get(key)));
 
   return (
     <section className="catalog container" data-testid="catalog-page">
       <Seo
-        title={heading}
-        description={isArabic ? "تسوق نباتات QLeaves الداخلية والخارجية ومستلزماتها مع التوصيل داخل قطر." : "Shop QLeaves indoor and outdoor plants and plant care essentials, delivered across Qatar."}
-        path={category ? `/shop?category=${encodeURIComponent(category)}` : "/shop"}
+        title={intro ? `${heading} ${isArabic ? "في قطر" : "in Qatar"}${page > 1 ? ` · ${isArabic ? "صفحة" : "Page"} ${page}` : ""}` : heading}
+        description={intro ?? (isArabic ? "تسوق نباتات QLeaves الداخلية والخارجية ومستلزماتها مع التوصيل داخل قطر." : "Shop QLeaves indoor and outdoor plants and plant care essentials, delivered across Qatar.")}
+        path={canonicalPath}
+        noIndex={filtered || Boolean(category && !intro)}
       />
 
       <aside className={`catalog__sidebar${categoriesOpen ? " is-open" : ""}`} aria-label={t.filterCategory}>
@@ -231,6 +239,7 @@ export function CatalogPage() {
           <div>
             <p className="eyebrow">{t.collection}</p>
             <h1 className="catalog__title">{heading}</h1>
+            {intro ? <p className="catalog__intro">{intro}</p> : null}
           </div>
           <form className="catalog__search" onSubmit={submitSearch} role="search" data-testid="catalog-search">
             <label htmlFor="catalog-search-input" className="sr-only">{t.searchPlaceholder}</label>

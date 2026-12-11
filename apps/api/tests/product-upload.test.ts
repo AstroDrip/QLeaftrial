@@ -109,6 +109,30 @@ describe("signed product uploads", () => {
       .rejects.toMatchObject({ code: "INVALID_PRODUCT_IMAGE" });
   });
 
+  it("reports a storage MIME mismatch without logging paths or tokens", async () => {
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(ONE_PIXEL_PNG, { headers: { "Content-Type": "image/jpeg" } })));
+      await expect(validateStagedImage(stagedImage)).rejects.toMatchObject({ code: "INVALID_PRODUCT_IMAGE", message: expect.stringContaining("storage content type") });
+      const logged = JSON.stringify(warning.mock.calls);
+      expect(logged).toContain("product-image-metadata-mismatch");
+      expect(logged).not.toContain(stagedImage.stagingPath);
+      expect(logged).not.toContain("sb_secret");
+    } finally { warning.mockRestore(); }
+  });
+
+  it.each([
+    ["JPEG", "image/jpeg", "jpg", "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAARABcDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDMooorhPhwooooAKKKKACiiigD/9k="],
+    ["lossy WebP", "image/webp", "webp", "UklGRkYAAABXRUJQVlA4IDoAAAAQAwCdASoXABEAPm0ylUekIyIhKAgAgA2JZQB2AACAoKAA/ubO3/XeLSjX//0Yf/jSP+NI+HMAAAAA"],
+    ["lossless WebP", "image/webp", "webp", "UklGRh4AAABXRUJQVlA4TBEAAAAvFgAEAAdQ0FIUqv+BiOh/AAA="],
+    ["extended alpha WebP", "image/webp", "webp", "UklGRmoAAABXRUJQVlA4WAoAAAAQAAAAFgAAEAAAQUxQSAoAAAABB1CyiAhERP8DVlA4IDoAAAAQAwCdASoXABEAPm0ylUekIyIhKAgAgA2JZQB2AACAoKAA/ubO3/XeLSjX//0Yf/jSP+NI+HMAAAAA"],
+  ] as const)("accepts genuine %s bytes and dimensions", async (_label, contentType, extension, encoded) => {
+    const bytes = Buffer.from(encoded, "base64");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(bytes, { headers: { "Content-Type": contentType } })));
+    const metadata = { ...stagedImage, stagingPath: stagedImage.stagingPath.replace(/\.png$/, `.${extension}`), contentType, byteSize: bytes.length, width: 23, height: 17 };
+    await expect(validateStagedImage(metadata)).resolves.toMatchObject({ ...metadata, extension, bytes });
+  });
+
   it("accepts a staged image only when bytes, signature, MIME, and dimensions agree", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(ONE_PIXEL_PNG, {
       status: 200,

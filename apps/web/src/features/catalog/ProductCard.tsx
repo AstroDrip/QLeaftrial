@@ -23,7 +23,7 @@ function orientationOf(media: ProductMedia | undefined): "portrait" | "square" {
 }
 
 /** A card's photographs: the first at once, then the others by crossfade while the card is on screen. */
-function CardPhotos({ photos, alt, eager, startPhoto = 0 }: { photos: ProductMedia[][]; alt: string; eager: boolean; startPhoto?: number }) {
+function CardPhotos({ photos, alt, eager, paused, startPhoto = 0 }: { photos: ProductMedia[][]; alt: string; eager: boolean; paused: boolean; startPhoto?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const [index, setIndex] = useState(() => startPhoto % photos.length);
@@ -31,7 +31,7 @@ function CardPhotos({ photos, alt, eager, startPhoto = 0 }: { photos: ProductMed
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   const conserve = Boolean(connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType ?? ""));
   const warmed = useRef<{ url: string; image: HTMLImageElement } | null>(null);
-  useAutoAdvance(box, { enabled: photos.length > 1 && !reduced && !conserve, periodMs: CARD_PHOTO_MS,
+  useAutoAdvance(box, { enabled: photos.length > 1 && !reduced && !conserve && !paused, periodMs: CARD_PHOTO_MS,
     prepare: () => {
       const next = photos[(index + 1) % photos.length];
       const url = (next.find(item => item.purpose === "catalog") ?? next[0])?.url;
@@ -69,8 +69,9 @@ export function ProductCard({
   const description = productExcerpt(localized.description);
   const placement = ({ indoor: isArabic ? "داخل المنزل" : "Indoors", outdoor: isArabic ? "خارج المنزل" : "Outdoors", "indoor-outdoor": isArabic ? "داخل المنزل وخارجه" : "Indoors or outdoors" } as Record<string, string>)[product.placement ?? ""];
   const suitability = [placement, ...SHOP_SPACES.filter(space => product.spaces?.includes(space.key)).map(space => isArabic ? space.ar : space.en)].filter(Boolean).join(isArabic ? "، " : " · ");
-  const details = useCardDetails(Boolean(description || suitability));
   const detailsId = useId();
+  const hasDetails = Boolean(description || suitability);
+  const details = useCardDetails(hasDetails, detailsId);
   const Heading = headingLevel === 2 ? "h2" : "h3";
   // Up to three different photographs (the same picture is never shown twice).
   const photos = distinctPhotos(product.media?.length ? product.media : product.image ? [product.image] : []);
@@ -86,7 +87,7 @@ export function ProductCard({
       <div className="product-card__visual">
       <div className="product-card__media" data-orientation={orientationOf((photos[0] ?? []).find((item) => item.purpose === "catalog") ?? photos[0]?.[0])}>
         {photos.length > 1 ? (
-          <CardPhotos photos={photos} alt={alt} eager={eager} startPhoto={startPhoto} />
+          <CardPhotos photos={photos} alt={alt} eager={eager} paused={details.open} startPhoto={startPhoto} />
         ) : (
           <ProductImage catalogueOnly media={photos[0] ?? product.image} alt={alt} loading={eager ? "eager" : "lazy"} sizes={CARD_SIZES} />
         )}
@@ -94,10 +95,6 @@ export function ProductCard({
           <span className="product-card__badge product-card__badge--offer">{isArabic ? "عرض" : "Offer"}</span>
         ) : null}
       </div>
-      {description || suitability ? <div id={detailsId} className="product-card__details" role="tooltip" aria-hidden={!details.open}>
-        {description ? <p>{description}</p> : null}
-        {suitability ? <p className="product-card__suitability"><strong>{isArabic ? "المكان المناسب: " : "Suited to: "}</strong>{suitability}</p> : null}
-      </div> : null}
       </div>
       <Heading className="product-card__name" title={localized.name}>
         <Link to={`/plants/${product.slug}`} className="product-card__link" data-testid={`view-${product.slug}`} aria-describedby={details.open ? detailsId : undefined}>
@@ -113,6 +110,16 @@ export function ProductCard({
         </div>
         {orderingEnabled && forSale(product) ? <AddToCartButton product={product} className="product-card__cart" /> : null}
       </div>
+      {hasDetails ? <>
+        <button type="button" className="product-card__disclosure" aria-expanded={details.open} aria-controls={detailsId} onClick={details.toggle}>
+          {isArabic ? "تفاصيل النبات" : "Plant details"}
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
+        <div id={detailsId} className="product-card__details" role="region" aria-label={isArabic ? "تفاصيل النبات" : "Plant details"} hidden={!details.open}>
+          {description ? <p>{description}</p> : null}
+          {suitability ? <p className="product-card__suitability"><strong>{isArabic ? "المكان المناسب: " : "Suited to: "}</strong>{suitability}</p> : null}
+        </div>
+      </> : null}
     </li>
   );
 }
