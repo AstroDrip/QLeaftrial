@@ -49,12 +49,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 
 export const productApi = {
-  list: (params: ProductListParams): Promise<ProductListResponse> => {
+  list: (params: ProductListParams, signal?: AbortSignal): Promise<ProductListResponse> => {
     const search = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
       if (value !== undefined && value !== "") search.set(key, String(value));
     });
-    return request<ProductListResponse>(`/products?${search}`);
+    return request<ProductListResponse>(`/products?${search}`, { signal });
   },
   detail: async (slug: string, signal?: AbortSignal): Promise<ProductDetail> => {
     const product = await request<ProductDetail>(`/products/${slug}`, { signal });

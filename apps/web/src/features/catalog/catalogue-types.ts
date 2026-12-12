@@ -10,6 +10,7 @@ export interface CatalogueMedia {
   purpose: string | null;
   sortOrder: number;
   photoKey?: string | null;
+  catalogueCrop?: string | null;
 }
 
 export interface CatalogueProduct {

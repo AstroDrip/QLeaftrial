@@ -93,6 +93,12 @@ if (!fn || typeof fn.maxDuration !== "number" || !fn.includeFiles) {
   problems.push("api/index.ts must declare maxDuration and includeFiles for Prisma assets");
 }
 
+for (const source of ["/shop", "/plants/:slug", "/blog/:slug"]) {
+  const index = rewrites.findIndex(route => route.source === source && route.destination === "/api/index");
+  if (index < 0 || index >= spaRewrite) problems.push(`Missing public metadata rewrite before SPA fallback: ${source}`);
+}
+if (!String(fn?.includeFiles ?? "").includes("apps/web/dist/index.html")) problems.push("Public page metadata function needs the built HTML shell");
+
 const globalHeaders = (Array.isArray(config.headers) ? config.headers : [])
   .find((entry) => entry.source === "/(.*)")?.headers ?? [];
 const reportOnlyCsp = globalHeaders.find(

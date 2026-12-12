@@ -60,6 +60,7 @@ describe("Google Sheet card on the dashboard", () => {
         commercialRegistration: "CR-123", ecommerceLicense: null, businessAddress: null, supportEmail: null, supportPhone: null,
       });
     });
+    expect(await screen.findByText("Business settings saved")).toBeVisible();
   });
 
   it("tells the admin when the sync fails", async () => {

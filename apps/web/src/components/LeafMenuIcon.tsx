@@ -104,31 +104,44 @@ export function LeafMenuIcon({ open }: { open: boolean }) {
   // on screen (wide layouts), or the visitor prefers reduced motion.
   useEffect(() => {
     let timer = 0;
+    let secondGust = 0;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    const eligible = () => !open && !document.hidden && !prefersReducedMotion() && (svg.current?.getClientRects().length ?? 0) > 0;
+    const stop = () => { window.clearTimeout(timer); window.clearTimeout(secondGust); timer = 0; secondGust = 0; };
     const schedule = (first = false) => {
       const calm = first ? random(1800, 4200) : Math.random() < 0.22 ? random(11000, 17000) : random(3200, 9500);
       timer = window.setTimeout(gust, calm);
     };
     const kick = (strength: number, direction: number) => {
       const state = motion.current;
-      if (!state) return;
+      if (!state || !eligible()) return;
       state.velocity.lean += direction * random(20, 34) * strength;
       state.velocity.tip += direction * random(15, 25) * strength;
       state.velocity.veins -= direction * random(28, 46) * strength;
       state.start();
     };
     const gust = () => {
-      const shown = (svg.current?.getClientRects().length ?? 0) > 0;
-      if (!open && shown && !document.hidden && !prefersReducedMotion()) {
+      timer = 0;
+      if (eligible()) {
         const roll = Math.random();
         const direction = sign();
         if (roll < 0.62) kick(random(0.65, 1), direction);
-        else if (roll < 0.86) { kick(random(0.6, 0.85), direction); window.setTimeout(() => kick(random(0.4, 0.6), direction), random(150, 240)); }
+        else if (roll < 0.86) { kick(random(0.6, 0.85), direction); secondGust = window.setTimeout(() => { secondGust = 0; kick(random(0.4, 0.6), direction); }, random(150, 240)); }
         else kick(random(1.3, 1.55), direction);
+        schedule();
       }
-      schedule();
     };
-    schedule(true);
-    return () => window.clearTimeout(timer);
+    const refresh = () => { stop(); if (eligible()) schedule(true); };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("resize", refresh);
+    reduced?.addEventListener?.("change", refresh);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("resize", refresh);
+      reduced?.removeEventListener?.("change", refresh);
+    };
   }, [open]);
 
   // Opening turns the leaf toward the light with a deliberate little swing; closing lets it fall back.

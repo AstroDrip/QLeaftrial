@@ -10,18 +10,18 @@ import type { ProductMedia, ProductSummary } from "./product-types";
 
 // jsdom loads no images and has no layout: images are "loaded" by firing their load event, and visibility is driven
 // through a stand-in IntersectionObserver.
-const observers: Array<{ callback: IntersectionObserverCallback; target?: Element }> = [];
+const observers: FakeObserver[] = [];
 class FakeObserver {
-  constructor(public callback: IntersectionObserverCallback) { observers.push(this as never); }
-  observe(target: Element) { (this as unknown as { target: Element }).target = target; }
-  disconnect() { /* nothing */ }
-  unobserve() { /* nothing */ }
+  targets = new Set<Element>();
+  constructor(public callback: IntersectionObserverCallback) { observers.push(this); }
+  observe(target: Element) { this.targets.add(target); }
+  disconnect() { this.targets.clear(); }
+  unobserve(target: Element) { this.targets.delete(target); }
 }
 function setVisible(visible: boolean) {
   for (const observer of observers) {
-    const target = (observer as unknown as { target?: Element }).target;
-    if (!target) continue;
-    act(() => observer.callback([{ isIntersecting: visible, intersectionRatio: visible ? 1 : 0, target } as IntersectionObserverEntry], observer as never));
+    const entries = [...observer.targets].map(target => ({ isIntersecting: visible, intersectionRatio: visible ? 1 : 0, target } as IntersectionObserverEntry));
+    if (entries.length) act(() => observer.callback(entries, observer as never));
   }
 }
 let reducedMotion = false;
@@ -103,6 +103,44 @@ describe("product photo slideshows", () => {
       expect(container.querySelectorAll(".photo-crossfade__layer img")[1]).toHaveAttribute("src", "/media/b-640.webp");
       setVisible(false);
       expect(activeSlideshowCount()).toBe(0);
+    });
+
+    it("shares one visibility observer for cards and releases each target on unmount", () => {
+      const first = renderCard([...photo("a"), ...photo("b")]);
+      const second = renderCard([...photo("c"), ...photo("d")]);
+      expect(observers).toHaveLength(1);
+      expect(observers[0].targets.size).toBe(2);
+      setVisible(true);
+      expect(activeSlideshowCount()).toBe(2);
+      first.unmount();
+      expect(observers[0].targets.size).toBe(1);
+      expect(activeSlideshowCount()).toBe(1);
+      second.unmount();
+      expect(observers[0].targets.size).toBe(0);
+      expect(activeSlideshowCount()).toBe(0);
+    });
+
+    it("stops the shared interval in a hidden tab and resumes without catching up", () => {
+      vi.spyOn(Math, "random").mockReturnValue(0.5);
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+      let hidden = false;
+      vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+      const { container } = renderCard([...photo("a"), ...photo("b")]);
+      setVisible(true);
+      expect(activeSlideshowCount()).toBe(1);
+      expect(vi.getTimerCount()).toBe(1);
+      hidden = true;
+      act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+      expect(vi.getTimerCount()).toBe(0);
+      act(() => { vi.advanceTimersByTime(20_000); });
+      expect(layers(container)).toHaveLength(1);
+      hidden = false;
+      act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+      expect(vi.getTimerCount()).toBe(1);
+      act(() => { vi.advanceTimersByTime(200); });
+      expect(layers(container)).toHaveLength(1);
+      act(() => { vi.advanceTimersByTime(4_000); });
+      expect(layers(container)[1].querySelector("img")).toHaveAttribute("src", "/media/b-640.webp");
     });
 
     it("warms only the next catalogue photograph shortly before its transition", () => {

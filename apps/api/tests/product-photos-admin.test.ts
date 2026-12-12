@@ -31,6 +31,42 @@ describe("admin product photos", () => {
   }
   const rows = (productId: string) => db.productMedia.findMany({ where: { productId }, orderBy: { sortOrder: "asc" } });
 
+  it("saves reversible framing independently, preserves it on reorder and rejects stale saves", async () => {
+    const { admin, id, product } = await created();
+    const first = product.photos[0].key;
+    const added = await admin.post(`/api/v1/admin/products/${id}/photos`).send(photo(2)).expect(201);
+    const second = added.body.photos[1].key;
+    const before = (await rows(id)).map((row: any) => ({ id: row.id, url: row.url }));
+    const crop = { x: .25, y: .25, width: .5, height: .5 };
+    const endpoint = `/api/v1/admin/products/${id}/photos/${encodeURIComponent(first)}/framing`;
+    const framed = await admin.patch(endpoint).send({ crop, expectedCrop: null }).expect(200);
+    expect(JSON.parse(framed.body.photos[0].catalogueCrop)).toEqual(crop);
+    expect(framed.body.photos[1].catalogueCrop).toBeNull();
+    await admin.patch(endpoint).send({ crop: null, expectedCrop: null }).expect(409);
+    const reordered = await admin.put(`/api/v1/admin/products/${id}/photos/order`).send({ keys: [second, first] }).expect(200);
+    expect(JSON.parse(reordered.body.photos[1].catalogueCrop)).toEqual(crop);
+    const reset = await admin.patch(endpoint).send({ crop: null, expectedCrop: JSON.stringify(crop) }).expect(200);
+    expect(reset.body.photos[1].catalogueCrop).toBeNull();
+    expect((await rows(id)).map((row: any) => ({ id: row.id, url: row.url })).sort((a: any, b: any) => a.id.localeCompare(b.id)))
+      .toEqual(before.sort((a: any, b: any) => a.id.localeCompare(b.id)));
+    await admin.patch(endpoint).send({ crop: { x: .9, y: 0, width: .5, height: .5 }, expectedCrop: null }).expect(400);
+  });
+
+  it("saves pre-creation crop metadata with each photo without duplicating image rows", async () => {
+    const admin = await loggedInAgent();
+    const crop = { x: .25, y: .25, width: .5, height: .5 };
+    const { imageDataUrl, imageAltText, contentHash, ...fields } = newProduct;
+    await admin.post("/api/v1/admin/products").send({ ...fields, catalogueCrop: crop }).expect(400);
+    const created = await admin.post("/api/v1/admin/products").send({ ...newProduct, catalogueCrop: crop }).expect(201);
+    expect(JSON.parse(created.body.photos[0].catalogueCrop)).toEqual(crop);
+    const id = created.body.id;
+    const added = await admin.post(`/api/v1/admin/products/${id}/photos`).send({ ...photo(2), catalogueCrop: crop }).expect(201);
+    expect(JSON.parse(added.body.photos[1].catalogueCrop)).toEqual(crop);
+    expect((await rows(id)).map((row: any) => row.url)).toEqual([DATA_URL, DATA_URL]);
+    await admin.post(`/api/v1/admin/products/${id}/photos`).send({ ...photo(3), catalogueCrop: { ...crop, x: .9 } }).expect(400);
+    expect(await rows(id)).toHaveLength(2);
+  });
+
   it("adds the first photograph to an existing product with no media", async () => {
     const admin = await loggedInAgent();
     const { imageDataUrl, imageAltText, contentHash, ...fields } = newProduct;

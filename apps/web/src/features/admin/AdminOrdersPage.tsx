@@ -39,10 +39,7 @@ function tabForStatus(status: string): OrderTab | null {
   return tabs.find((tab) => tab.status === status)?.status ?? null;
 }
 
-function formatQatarDateTime(value: string, arabic: boolean): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(arabic ? "ar-QA-u-nu-latn" : "en-GB", {
+const dateOptions: Intl.DateTimeFormatOptions = {
     timeZone: "Asia/Qatar",
     day: "2-digit",
     month: "short",
@@ -50,7 +47,12 @@ function formatQatarDateTime(value: string, arabic: boolean): string {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
-  }).format(date);
+};
+const qatarDateFormats = { en: new Intl.DateTimeFormat("en-GB", dateOptions), ar: new Intl.DateTimeFormat("ar-QA-u-nu-latn", dateOptions) };
+const noReplacementProducts: AdminProduct[] = [];
+function formatQatarDateTime(value: string, arabic: boolean): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : qatarDateFormats[arabic ? "ar" : "en"].format(date);
 }
 
 function paymentMethodLabel(paymentMethod: AdminOrder["paymentMethod"], isArabic: boolean): string {
@@ -78,6 +80,8 @@ function initialDraft(order: AdminOrder): EditedOrderLine[] {
 function OrderCard({
   order,
   products,
+  requestProducts,
+  productsLoading,
   onStatusChange,
   onPaymentChange,
   onAcceptEdited,
@@ -89,6 +93,8 @@ function OrderCard({
 }: {
   order: AdminOrder;
   products: AdminProduct[];
+  requestProducts: () => void;
+  productsLoading: boolean;
   onStatusChange: (id: string, status: string) => void;
   onPaymentChange: (id: string, paymentStatus: string) => void;
   onAcceptEdited: (id: string, items: EditedOrderLine[]) => void;
@@ -202,7 +208,7 @@ function OrderCard({
             type="button"
             className="admin-order-expand"
             aria-expanded={expanded}
-            onClick={() => setExpanded((current) => !current)}
+            onClick={() => { if (!expanded) requestProducts(); setExpanded(current => !current); }}
           >
             <span>{isArabic ? (expanded ? "إخفاء خيارات الطلب" : "خيارات الطلب") : (expanded ? "Hide order options" : "Order options")}</span>
             <span aria-hidden="true" className={expanded ? "admin-order-expand__icon is-open" : "admin-order-expand__icon"} />
@@ -221,6 +227,7 @@ function OrderCard({
                 </div>
               </div>
 
+              {productsLoading ? <p role="status">{isArabic ? "جارٍ تحميل النباتات البديلة…" : "Loading replacement plants…"}</p> : null}
               <div className="admin-order-editor__lines">
                 {order.items.map((item) => {
                   const edit = draftById.get(item.id) ?? {
@@ -263,11 +270,12 @@ function OrderCard({
                         <span>Swap item</span>
                         <select
                           value={edit.productId}
-                          disabled={!edit.included}
+                          disabled={!edit.included || productsLoading}
                           onChange={(event) => updateDraft(item.id, {
                             productId: event.target.value,
                           })}
                         >
+                          {!replacementOptions.some(product => product.id === item.productId) ? <option value={item.productId}>{item.productName} · {item.unitPriceQar} QAR</option> : null}
                           {replacementOptions.map((product) => (
                             <option key={product.id} value={product.id}>
                               {product.name} · {product.priceQar} QAR
@@ -471,7 +479,8 @@ export function AdminOrdersPage() {
   // One page of one tab at a time from the server, with every tab's count; the old page stays while the next loads.
   const params: OrderPageParams = { page, pageSize, tab: activeTab, q: q || undefined, sort, ...(activeTab === "DELIVERED" && showArchive ? { archive: "archived" as const } : {}) };
   const orders = useQuery({ queryKey: ["admin", "orders", "page", params], queryFn: () => adminApi.ordersPage(params), placeholderData: keepPreviousData });
-  const products = useQuery({ queryKey: ["admin", "products"], queryFn: adminApi.products });
+  const [productsRequested, setProductsRequested] = useState(false);
+  const products = useQuery({ queryKey: ["admin", "products"], queryFn: adminApi.products, enabled: productsRequested });
 
   function reconcileCommerceData() {
     queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
@@ -484,10 +493,12 @@ export function AdminOrdersPage() {
     queryClient.invalidateQueries({ queryKey: ["catalog-filters"] });
   }
 
+  const [actionNotice, setActionNotice] = useState("");
   const update = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
       adminApi.updateOrderStatus(id, status),
     onMutate: async ({ id, status }) => {
+      setActionNotice("");
       await queryClient.cancelQueries({ queryKey: ["admin", "orders"] });
       const previous = updateCachedLists<AdminOrder>(queryClient, ["admin", "orders"], (current) =>
         current.map((order) => order.id === id ? { ...order, status } : order),
@@ -497,16 +508,19 @@ export function AdminOrdersPage() {
     onError: (_, __, context) => {
       restoreCachedLists(queryClient, context?.previous);
     },
+    onSuccess: () => setActionNotice(isArabic ? "تم تحديث حالة الطلب" : "Order status updated"),
     onSettled: reconcileCommerceData,
   });
 
   const acceptEdited = useMutation({
     mutationFn: ({ id, items }: { id: string; items: EditedOrderLine[] }) =>
       adminApi.acceptEditedOrder(id, items),
+    onMutate: () => { setActionNotice(""); },
     onSuccess: (updated) => {
       updateCachedLists<AdminOrder>(queryClient, ["admin", "orders"], (current) =>
         current.map((order) => order.id === updated.id ? updated : order),
       );
+      setActionNotice(isArabic ? "تم حفظ تعديل الطلب" : "Order edits saved");
     },
     onSettled: reconcileCommerceData,
   });
@@ -514,10 +528,12 @@ export function AdminOrdersPage() {
   const updatePayment = useMutation({
     mutationFn: ({ id, paymentStatus }: { id: string; paymentStatus: string }) =>
       adminApi.updatePaymentStatus(id, paymentStatus),
+    onMutate: () => { setActionNotice(""); },
     onSuccess: (updated) => {
       updateCachedLists<AdminOrder>(queryClient, ["admin", "orders"], (current) =>
         current.map((order) => order.id === updated.id ? updated : order),
       );
+      setActionNotice(isArabic ? "تم تحديث سجل حالة الدفع" : "Payment status record updated");
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
@@ -530,6 +546,7 @@ export function AdminOrdersPage() {
   const deleteOrder = useMutation({
     mutationFn: adminApi.deleteOrder,
     onMutate: async (id: string) => {
+      setActionNotice("");
       await queryClient.cancelQueries({ queryKey: ["admin", "orders"] });
       const previous = updateCachedLists<AdminOrder>(queryClient, ["admin", "orders"], (current) =>
         current.filter((order) => order.id !== id),
@@ -539,6 +556,7 @@ export function AdminOrdersPage() {
     onError: (_, __, context) => {
       restoreCachedLists(queryClient, context?.previous);
     },
+    onSuccess: () => setActionNotice(isArabic ? "تم حذف الطلب" : "Order deleted"),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
@@ -551,14 +569,15 @@ export function AdminOrdersPage() {
   const filteredOrders = useMemo(() => (orders.data?.items ?? []).filter(order => Boolean(order.archivedAt) === (activeTab === "DELIVERED" && showArchive)), [orders.data, activeTab, showArchive]);
   const archiveOrder = useMutation({
     mutationFn: ({ id, archived }: { id: string; archived: boolean }) => adminApi.setOrderArchived(id, archived),
-    onSuccess: () => { setPage(1); },
+    onMutate: () => { setActionNotice(""); },
+    onSuccess: (_updated, { archived }) => { setPage(1); setActionNotice(archived ? (isArabic ? "تمت أرشفة الطلب" : "Order archived") : (isArabic ? "تم إلغاء أرشفة الطلب" : "Order unarchived")); },
     onSettled: () => { queryClient.invalidateQueries({ queryKey: ["admin", "orders"] }); queryClient.invalidateQueries({ queryKey: ["admin", "invoices"] }); },
   });
 
-  const restoreOrder = useMutation({ mutationFn: ({ id, keepPayment }: { id: string; keepPayment: boolean }) => adminApi.restoreOrder(id, keepPayment), onSettled: reconcileCommerceData });
+  const restoreOrder = useMutation({ mutationFn: ({ id, keepPayment }: { id: string; keepPayment: boolean }) => adminApi.restoreOrder(id, keepPayment), onMutate: () => { setActionNotice(""); }, onSuccess: () => setActionNotice(isArabic ? "تمت استعادة الطلب" : "Order restored"), onSettled: reconcileCommerceData });
   const deleteVisibleOrders = useMutation({
     mutationFn: async (tab: "CANCELLED" | "DELIVERED") => {
-      setClearMessage("");
+      setClearMessage(""); setActionNotice("");
       const { count } = await adminApi.orderClearCount(tab);
       if (!count) {
         setClearMessage(isArabic ? "لا توجد طلبات مؤهلة للحذف. تبقى السجلات المالية والمزامنة محفوظة." : "No orders are eligible for deletion. Payment and synced accounting records are protected.");
@@ -569,6 +588,7 @@ export function AdminOrdersPage() {
         : `Permanently delete ${count} eligible orders? Orders with payments or accounting records are kept.`);
       return accepted ? adminApi.clearOrderTab(tab, count) : null;
     },
+    onSuccess: result => { if (result) setActionNotice(isArabic ? `تم حذف ${result.deleted} طلبات` : `${result.deleted} orders deleted`); },
     onSettled: reconcileCommerceData,
   });
 
@@ -616,6 +636,7 @@ export function AdminOrdersPage() {
         </div>
       ) : null}
 
+      {actionNotice && !mutationError && ![update, acceptEdited, updatePayment, archiveOrder, restoreOrder, deleteOrder, deleteVisibleOrders].some(mutation => mutation.isPending) ? <p role="status" className="admin-product-save-status">{actionNotice} <button type="button" onClick={() => setActionNotice("")}>{isArabic ? "إغلاق" : "Dismiss notice"}</button></p> : null}
       <div className="admin-order-toolbar">
         <OrderStatusTabs
           label={t.status}
@@ -668,8 +689,8 @@ export function AdminOrdersPage() {
       <div id="admin-order-panel" role="tabpanel" aria-labelledby={`admin-order-panel-tab-${activeTab}`} className="admin-order-panel">
       {orders.isPending ? <p className="admin-state" role="status">{t.loading}</p> : null}
       {orders.isError ? <p className="admin-state" role="alert">{t.loadError}</p> : null}
-      {products.isError ? (
-        <p role="alert">Replacement plants could not be loaded. Full-order actions are still available.</p>
+      {productsRequested && products.isError ? (
+        <p role="alert">{isArabic ? "تعذر تحميل النباتات البديلة. لا تزال إجراءات الطلب الكامل متاحة." : "Replacement plants could not be loaded. Full-order actions are still available."} <button type="button" onClick={() => void products.refetch()}>{isArabic ? "إعادة المحاولة" : "Retry"}</button></p>
       ) : null}
 
 
@@ -678,7 +699,9 @@ export function AdminOrdersPage() {
           <OrderCard
             key={order.id}
             order={order}
-            products={products.data ?? []}
+            products={products.data ?? noReplacementProducts}
+            requestProducts={() => setProductsRequested(true)}
+            productsLoading={productsRequested && products.isPending}
             onStatusChange={(id, status) => update.mutate({ id, status })}
             onPaymentChange={(id, paymentStatus) =>
               updatePayment.mutate({ id, paymentStatus })}

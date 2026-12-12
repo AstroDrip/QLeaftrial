@@ -30,6 +30,25 @@ describe("admin product management", () => {
     );
   });
 
+  it("returns saved category priority in the admin list and combines completeness filters with search", async () => {
+    const product = await seededProduct("house-plant");
+    const agent = await loggedInAgent();
+    expect((await agent.put(`/api/v1/admin/product-category/${product.id}`).send({ slug: "indoor-premium", ownerPriority: true, sortOrder: 0 })).status).toBe(200);
+    const list = await agent.get("/api/v1/admin/products?page=1&q=House");
+    expect(list.status).toBe(200);
+    expect(list.body.items).toContainEqual(expect.objectContaining({ id: product.id, assignedCategory: "indoor-premium", categorySortOrder: 0, categoryOwnerPriority: true }));
+    await prisma.product.update({ where: { id: product.id }, data: { nameAr: null } });
+    const matching = await agent.get("/api/v1/admin/products?page=1&view=missing-arabic&q=House");
+    expect(matching.status).toBe(200);
+    expect(matching.body.items).toContainEqual(expect.objectContaining({ id: product.id }));
+    const missing = await agent.get("/api/v1/admin/products?page=1&view=missing-arabic&q=unlikely-match-98765");
+    expect(missing.status).toBe(200);
+    expect(missing.body.items).toEqual([]);
+    const uncategorized = await agent.get("/api/v1/admin/products?page=1&view=uncategorized&q=House");
+    expect(uncategorized.status).toBe(200);
+    expect(uncategorized.body.items).not.toContainEqual(expect.objectContaining({ id: product.id }));
+  });
+
   it("persists an integer price and exposes it publicly", async () => {
     const product = await seededProduct("house-plant");
     const agent = await loggedInAgent();

@@ -35,6 +35,7 @@ describe("ProductPage cart action", () => {
       category: "Indoor",
       light: "Bright indirect",
       priceQar: 180,
+      scientificName: "Ficus lyrata",
       image: { url: "/house.jpg", altText: "House plant" },
       media: [{ url: "/house.jpg", altText: "House plant" }],
     });
@@ -74,6 +75,13 @@ describe("ProductPage cart action", () => {
     expect(jsonLd).toContain('"priceCurrency":"QAR"');
     expect(jsonLd).toContain('"price":180');
     expect(jsonLd).not.toContain('"availability"');
+    expect(jsonLd).not.toContain('"aggregateRating"');
+    expect(jsonLd).toContain('"@type":"BreadcrumbList"');
+    expect(jsonLd).toContain('"additionalProperty"');
+    expect(jsonLd).toContain('"value":"Ficus lyrata"');
+    expect(screen.getByText("Ficus lyrata")).toBeInTheDocument();
+    expect(document.head.querySelector('meta[property="og:type"]')).toHaveAttribute("content", "product");
+    expect(document.title).toBe("House Plant in Qatar | QLeaves");
     expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
       "href",
       "https://qleaves.qa/plants/house-plant",

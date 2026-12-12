@@ -37,10 +37,10 @@ describe("runtime localization", () => {
     await userEvent.click(languageSwitch!);
 
     expect(languageSwitch).toBeChecked();
-    expect(screen.getByRole("link", { name: "المتجر" })).toHaveAttribute("href", "/shop");
+    expect(screen.getByRole("link", { name: "المتجر" })).toHaveAttribute("href", "/shop?lang=ar");
     expect(screen.getAllByRole("link", { name: "من نحن" })).toHaveLength(2);
-    expect(screen.getAllByRole("link", { name: "من نحن" }).every((link) => link.getAttribute("href") === "/about")).toBe(true);
-    expect(screen.getAllByRole("link", { name: "خدماتنا" }).every((link) => link.getAttribute("href") === "/services")).toBe(true);
+    expect(screen.getAllByRole("link", { name: "من نحن" }).every((link) => link.getAttribute("href") === "/about?lang=ar")).toBe(true);
+    expect(screen.getAllByRole("link", { name: "خدماتنا" }).every((link) => link.getAttribute("href") === "/services?lang=ar")).toBe(true);
     expect(document.documentElement).toHaveAttribute("lang", "ar");
     expect(document.documentElement).toHaveAttribute("dir", "rtl");
     expect(screen.getByTestId("site-footer")).toHaveAttribute("dir", "rtl");

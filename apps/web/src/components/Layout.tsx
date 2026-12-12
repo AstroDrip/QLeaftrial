@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Outlet } from "react-router-dom";
+import { PublicLanguageSync } from "../app/localized-links";
 import { useSiteLanguage } from "../app/providers";
 import { prefetchLikelyRoutes } from "../app/route-modules";
 import { FloatingCartBar } from "../features/cart/FloatingCartBar";
@@ -17,6 +18,7 @@ export function Layout({ children }: { children?: ReactNode }) {
 
   return (
     <div className="page-root">
+      <PublicLanguageSync />
       <StorefrontScrollRestoration />
       <SkipLink />
       <SiteHeader />

@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { LocalizedLink as Link } from "../app/localized-links";
 import { Seo } from "./Seo";
 import { useSiteLanguage } from "../app/providers";
 

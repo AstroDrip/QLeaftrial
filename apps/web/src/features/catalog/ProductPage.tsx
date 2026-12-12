@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
+import { LocalizedLink as Link } from "../../app/localized-links";
 import { useSiteLanguage, useStoreSettings } from "../../app/providers";
 import { productApi } from "./product-api";
 import { localizeProduct } from "./localize-product";
-import { categoryName } from "./shop-categories";
+import { categoryName, findShopCategory } from "./shop-categories";
 import { AddToCartButton } from "../cart/AddToCartButton";
 import { ProductCard } from "./ProductCard";
 import { whatsappLink } from "../../content/contact";
-import { PlantCare } from "./PlantCare";
+import { PlantCare, careRows } from "./PlantCare";
 import { sizeFacts } from "./size-facts";
 import { WhatsAppIcon } from "../../components/icons";
 import { Seo } from "../../components/Seo";
@@ -18,6 +19,8 @@ import { ApiClientError } from "../../lib/api-error";
 import { useCatalogue } from "./catalogue-client";
 import { catalogueProductToDetail } from "./catalogue-view";
 import { ProductGallery, ProductPrice, careLabels, forSale } from "./product-presentation";
+
+import { hasArabicProductCopy, localizedPath } from "../../../../api/src/lib/public-language";
 
 export function ProductPage() {
   const { content, language, isArabic } = useSiteLanguage();
@@ -92,28 +95,50 @@ export function ProductPage() {
   const primaryImage = product.media[0] ?? product.image;
   const care = careLabels(isArabic);
   const localized = localizeProduct(product, isArabic);
+  const translated = hasArabicProductCopy(product);
+  const productPath = `/plants/${encodeURIComponent(product.slug)}`;
+  const productUrl = `https://qleaves.qa${localizedPath(productPath, translated ? language : "en")}`;
+  const images = [...new Set((product.media.length ? product.media : product.image ? [product.image] : []).map(media => new URL(media.url, "https://qleaves.qa").toString()))];
+  const categoryTrail = [findShopCategory(product.categoryParent), findShopCategory(product.category)]
+    .filter((value, index, all) => value && all.findIndex(item => item?.key === value.key) === index);
+  const facts = sizeFacts(product, isArabic);
+  const structuredFacts = [
+    ...(product.scientificName ? [{ "@type": "PropertyValue", name: care.titles.botanical, value: product.scientificName }] : []),
+    ...facts.map(fact => ({ "@type": "PropertyValue", name: fact.label, value: fact.value })),
+    ...careRows(product, isArabic).map(row => ({ "@type": "PropertyValue", name: row.label, value: row.value })),
+  ];
+  const breadcrumbItems = [
+    { name: content.nav.shop, item: `https://qleaves.qa${localizedPath("/shop", language)}` },
+    ...categoryTrail.flatMap(category => category ? [{ name: categoryName(category.key, language), item: `https://qleaves.qa${localizedPath(`/shop?category=${encodeURIComponent(category.key)}`, language)}` }] : []),
+    { name: localized.name, item: productUrl },
+  ].map((item, index) => ({ "@type": "ListItem", position: index + 1, ...item }));
   return (
     <article className="product-detail container" data-testid="product-page">
       <Seo
-        title={localized.name}
+        title={`${localized.name} ${isArabic ? "في قطر" : "in Qatar"}`}
         description={localized.description}
-        path={`/plants/${product.slug}`}
+        path={productPath}
+        translated={translated}
         image={primaryImage?.url}
-        structuredData={{
+        structuredData={[{
           "@context": "https://schema.org",
           "@type": "Product",
+          "@id": `https://qleaves.qa${productPath}#product`,
+          url: productUrl,
           name: localized.name,
           description: localized.description,
-          image: [...new Set((product.media.length ? product.media : product.image ? [product.image] : []).map((media) => new URL(media.url, "https://qleaves.qa").toString()))],
+          ...(images.length ? { image: images } : {}),
+          ...(findShopCategory(product.category) ? { category: localized.category } : {}),
+          ...(!showingSaved && structuredFacts.length ? { additionalProperty: structuredFacts } : {}),
           ...(settings.data?.orderingEnabled === true && !showingSaved && forSale(product) ? {
             offers: {
               "@type": "Offer",
               priceCurrency: "QAR",
               price: product.priceQar,
-              url: `https://qleaves.qa/plants/${product.slug}`,
+              url: productUrl,
             },
           } : {}),
-        }}
+        }, { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: breadcrumbItems }]}
       />
       <nav className="product-detail__crumbs" aria-label={isArabic ? "مسار التنقل" : "Breadcrumb"}>
         <Link to="/shop">{content.nav.shop}</Link>
@@ -173,7 +198,7 @@ export function ProductPage() {
               <span>{care.titles.botanical}:</span> <i lang="la" dir="ltr">{product.scientificName}</i>
             </li>
           ) : null}
-          {sizeFacts(product, isArabic).map((fact) => (
+          {facts.map((fact) => (
             <li key={fact.key} data-fact={fact.key}>
               <span>{fact.label}:</span> {fact.value}
             </li>

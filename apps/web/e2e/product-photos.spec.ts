@@ -63,39 +63,50 @@ for (const language of ["en", "ar"] as const) {
       expect(await slideshow.boundingBox()).toEqual(boxBefore);
     });
 
-    test("product details expand below the picture and leave it unobstructed", async ({ page }, info) => {
+    test("mobile long press reveals details without moving cards or covering the photo", async ({ page }, info) => {
+      test.skip(info.project.name !== "phone", "The desktop hover interaction is covered separately");
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.setViewportSize({ width: info.project.name === "phone" ? 390 : 1280, height: 900 });
+      await page.setViewportSize({ width: 390, height: 900 });
       await page.goto("/shop", { waitUntil: "domcontentloaded" });
       const tile = card(page, "three-photos");
       const media = tile.locator(".product-card__media");
       const details = tile.locator(".product-card__details");
-      const disclosure = tile.locator(".product-card__disclosure");
+      const neighbour = card(page, "two-photos");
+      const nextRow = card(page, "one-photo");
+      await expect(page.getByTestId("product-grid")).toHaveAttribute("aria-busy", "false");
+      await expect(tile.locator(".product-card__disclosure")).toHaveCount(0);
       await media.scrollIntoViewIfNeeded();
-      const before = await media.boundingBox();
-      if (info.project.name === "phone") await disclosure.tap();
-      else await tile.hover({
-          position: await media.evaluate(element => {
-            const image = element.getBoundingClientRect();
-            const parent = element.closest(".product-card");
-            if (!parent) throw new Error("Product card not found");
-            const card = parent.getBoundingClientRect();
-            return {
-              x: image.left - card.left + image.width / 2,
-              y: image.top - card.top + image.height / 2
-            };
-          })
-        });
-      await expect(details).toBeVisible();
-      const after = await media.boundingBox();
-      const panel = await details.boundingBox();
-      expect(before && after && panel).toBeTruthy();
-      expect(after!.width).toBeCloseTo(before!.width, 0);
-      expect(after!.height).toBeCloseTo(before!.height, 0);
-      expect(panel!.y).toBeGreaterThanOrEqual(after!.y + after!.height - 1);
-      if (info.project.name === "phone") await disclosure.tap();
-      else await page.mouse.move(1, 1);
+      await expect(media).toBeInViewport({ ratio: 0.9 });
+      const before = (await media.boundingBox())!;
+      const neighbourBefore = await neighbour.boundingBox();
+      const nextRowBefore = await nextRow.boundingBox();
+      const tileBefore = await tile.boundingBox();
+      expect(before && tileBefore && neighbourBefore && nextRowBefore).toBeTruthy();
+      expect(neighbourBefore!.y).toBeCloseTo(tileBefore!.y, 0);
+      expect(nextRowBefore!.y).toBeGreaterThan(tileBefore!.y);
+      const x = before.x + before.width / 2, y = before.y + before.height / 2;
+      // The Chromium touch project receives actual touch input, including the resulting pointer events.
+      const touch = await page.context().newCDPSession(page);
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      try {
+        await expect(details).toBeVisible();
+        await expect(details).toHaveCSS("position", "absolute");
+        const after = (await media.boundingBox())!;
+        const panel = (await details.boundingBox())!;
+        expect(after).toEqual(before);
+        expect(panel.y).toBeGreaterThanOrEqual(after.y + after.height - 1);
+        expect(await neighbour.boundingBox()).toEqual(neighbourBefore);
+        expect(await nextRow.boundingBox()).toEqual(nextRowBefore);
+      } finally {
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await touch.detach();
+      }
       await expect(details).toBeHidden();
+      await expect(page).toHaveURL(/\/shop(?:[?#]|$)/);
+      // A subsequent ordinary tap must still open the product, not be swallowed by the hold.
+      const target = (await media.boundingBox())!;
+      await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
+      await expect(page).toHaveURL(/\/plants\/three-photos(?:[?#]|$)/);
     });
 
     test("desktop hover reveals details without moving adjacent product cards", async ({ browser, baseURL }) => {

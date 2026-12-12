@@ -43,7 +43,7 @@ function OrderingRoute({ children }: { children: ReactNode }) {
   const { isArabic } = useSiteLanguage();
   if (settings.isPending) return <p className="page-shell" role="status">{isArabic ? "جارٍ تحميل إعدادات المتجر…" : "Loading storefront settings…"}</p>;
   if (settings.isError) return <p className="page-shell" role="alert">{isArabic ? "تعذر تحميل إعدادات المتجر. حاول مرة أخرى." : "Storefront settings could not be loaded. Please try again."}</p>;
-  if (!settings.data.orderingEnabled) return <Navigate to="/shop" replace />;
+  if (!settings.data.orderingEnabled) return <Navigate to={isArabic ? "/shop?lang=ar" : "/shop"} replace />;
   return children;
 }
 
@@ -77,7 +77,7 @@ export const router = createBrowserRouter([
     errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: deferred(<AdminDashboardPage />) },
-      { path: "products", element: deferred(<AdminProductsPage />) },
+      { path: "products", element: deferred(<AdminProductsPage guardNavigation />) },
       { path: "orders", element: deferred(<AdminOrdersPage />) },
       { path: "reviews", element: deferred(<AdminReviewsPage />) },
       { path: "blog", element: deferred(<AdminBlogPage />) },

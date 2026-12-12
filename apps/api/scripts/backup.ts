@@ -235,7 +235,8 @@ async function drill(file: string): Promise<void> {
 
 const inventoryRemoval = "9i_remove_reseller_inventory";
 export const archiveMigration = "9j_archive_delivered_orders";
-const reviewedUpgrades = new Set([inventoryRemoval, archiveMigration]);
+export const framingMigration = "9k_catalogue_photo_framing";
+const reviewedUpgrades = new Set([inventoryRemoval, archiveMigration, framingMigration]);
 
 /** No other schema changes are authorized by this local-copy operation. */
 export function localCopyMigrations(backup: Backup): string[] {
@@ -253,7 +254,7 @@ const canonical = (value: unknown): string => JSON.stringify(value, (_key, item:
 });
 const sortedRows = (rows: unknown[]) => rows.map(canonical).sort();
 
-/** Compare every retained record, allowing only reviewed 9i/9j transformations and new migration history. */
+/** Compare every retained record, allowing only reviewed 9i/9j/9k transformations and new migration history. */
 export function assertLocalUpgrade(before: Backup, after: Backup): void {
   const previous = backupMigrations(before);
   const next = backupMigrations(after);
@@ -276,6 +277,9 @@ export function assertLocalUpgrade(before: Backup, after: Backup): void {
         if (applied.includes(archiveMigration) && table === "Order") row.archivedAt = null;
         return row;
       });
+    }
+    if (table === "ProductMedia" && applied.includes(framingMigration)) {
+      expected = old.data.map(value => ({ ...(value as Record<string, unknown>), catalogueCrop: null }));
     }
     let actual = current.data;
     if (table === "_prisma_migrations") {

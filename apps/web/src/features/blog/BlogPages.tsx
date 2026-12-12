@@ -1,9 +1,11 @@
 import { DirectionArrow } from "../../components/DirectionArrow";
 import { Fragment } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { LocalizedLink as Link } from "../../app/localized-links";
 import { useQuery } from "@tanstack/react-query";
 import { useSiteLanguage } from "../../app/providers";
 import { Seo } from "../../components/Seo";
+import { ApiClientError } from "../../lib/api-error";
 import { WHATSAPP_URL } from "../../content/contact";
 import { blogImageUrl, blogRequest, type BlogArticle } from "./blog-api";
 import "./blog.css";
@@ -52,7 +54,7 @@ export function BlogArticlePage() {
   const { slug } = useParams();
   const { isArabic } = useSiteLanguage();
   const query = useQuery({ queryKey: ["blog-article", slug], queryFn: () => blogRequest<BlogArticle>(`/blog/${encodeURIComponent(slug ?? "")}`), staleTime: 0, gcTime: 0, retry: false });
-  return <section className="page-shell blog-page"><nav aria-label={isArabic ? "التنقل في المدونة" : "Journal navigation"}><Link to="/blog">{isArabic ? "العودة للمدونة" : "Back to the journal"}</Link></nav>{query.isPending ? <p role="status">{isArabic ? "جارٍ التحميل…" : "Loading article…"}</p> : query.isError ? <><h1>{isArabic ? "المقال غير متاح" : "Article unavailable"}</h1><p>{isArabic ? "قد يكون المقال غير منشور، أو تعذر تحميله. يمكنك المحاولة مرة أخرى." : "This article may be unpublished, or it could not be loaded. You can try again."}</p><button type="button" onClick={() => void query.refetch()}>{isArabic ? "حاول مرة أخرى" : "Try again"}</button></> : <><Seo title={query.data.title} description={query.data.excerpt} path={`/blog/${query.data.slug}`} pageLanguage={query.data.language}
+  return <section className="page-shell blog-page"><nav aria-label={isArabic ? "التنقل في المدونة" : "Journal navigation"}><Link to="/blog">{isArabic ? "العودة للمدونة" : "Back to the journal"}</Link></nav>{query.isPending ? <p role="status">{isArabic ? "جارٍ التحميل…" : "Loading article…"}</p> : query.isError ? <><Seo title={isArabic ? "المقال غير متاح" : "Article unavailable"} description={isArabic ? "المقال غير متاح الآن." : "This article is currently unavailable."} path={`/blog/${encodeURIComponent(slug ?? "")}`} noIndex={query.error instanceof ApiClientError && query.error.status === 404} /><h1>{isArabic ? "المقال غير متاح" : "Article unavailable"}</h1><p>{isArabic ? "قد يكون المقال غير منشور، أو تعذر تحميله. يمكنك المحاولة مرة أخرى." : "This article may be unpublished, or it could not be loaded. You can try again."}</p><button type="button" onClick={() => void query.refetch()}>{isArabic ? "حاول مرة أخرى" : "Try again"}</button></> : <><Seo title={query.data.title} description={query.data.excerpt} path={`/blog/${query.data.slug}`} pageLanguage={query.data.language}
       image={query.data.coverId ? blogImageUrl(query.data.coverId) : undefined}
       structuredData={{ "@context": "https://schema.org", "@type": "BlogPosting", headline: query.data.title, description: query.data.excerpt,
         inLanguage: query.data.language, author: { name: query.data.author }, publisher: { "@type": "Organization", name: "QLeaves", url: "https://qleaves.qa" },

@@ -1,5 +1,5 @@
-import { useId, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useId, useMemo, useRef, useState } from "react";
+import { LocalizedLink as Link } from "../../app/localized-links";
 import { useSiteLanguage } from "../../app/providers";
 import { prefetchRoute } from "../../app/route-modules";
 import { ProductImage } from "../../components/ProductImage";
@@ -74,7 +74,7 @@ export function ProductCard({
   const details = useCardDetails(hasDetails, detailsId);
   const Heading = headingLevel === 2 ? "h2" : "h3";
   // Up to three different photographs (the same picture is never shown twice).
-  const photos = distinctPhotos(product.media?.length ? product.media : product.image ? [product.image] : []);
+  const photos = useMemo(() => distinctPhotos(product.media?.length ? product.media : product.image ? [product.image] : []), [product.media, product.image]);
   const alt = isArabic ? localized.name : product.image?.altText || localized.name;
 
   // Warm route code only; card details already arrive in the shared catalogue.
@@ -111,9 +111,6 @@ export function ProductCard({
         {orderingEnabled && forSale(product) ? <AddToCartButton product={product} className="product-card__cart" /> : null}
       </div>
       {hasDetails ? <>
-        <button type="button" className="product-card__disclosure" aria-expanded={details.open} aria-controls={detailsId} onClick={details.toggle} aria-label={isArabic ? "تفاصيل النبات" : "Plant details"}>
-          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </button>
         <div id={detailsId} className="product-card__details" role="region" aria-label={isArabic ? "تفاصيل النبات" : "Plant details"} hidden={!details.open}>
           {description ? <p>{description}</p> : null}
           {suitability ? <p className="product-card__suitability"><strong>{isArabic ? "المكان المناسب: " : "Suited to: "}</strong>{suitability}</p> : null}

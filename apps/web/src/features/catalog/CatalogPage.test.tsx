@@ -286,6 +286,18 @@ describe("CatalogPage", () => {
     );
   });
 
+  it("marks a confirmed empty category noindex but leaves an awaiting response indexable", async () => {
+    let resolveList!: (response: ProductListResponse) => void;
+    mockList.mockImplementation(() => new Promise(resolve => { resolveList = resolve; }));
+    render(<QueryClientProvider client={createTestClient()}><MemoryRouter initialEntries={["/shop?category=rare-exotic-plants"]}><CatalogPage /></MemoryRouter></QueryClientProvider>);
+    await waitFor(() => expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute("content", "index, follow"));
+    expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/shop?category=rare-exotic-plants");
+    await waitFor(() => expect(resolveList).toBeTypeOf("function"));
+    resolveList({ items: [], page: 1, pageSize: 24, totalItems: 0, totalPages: 0 });
+    await screen.findByTestId("catalog-empty");
+    await waitFor(() => expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow"));
+  });
+
   it("shows real pagination on page one and requests the next page", async () => {
     mockList.mockResolvedValue({
       items: [],
@@ -297,7 +309,8 @@ describe("CatalogPage", () => {
 
     renderWithClient(<CatalogPage />);
 
-    const next = await screen.findByRole("button", { name: "Next" });
+    const next = await screen.findByRole("link", { name: "Next" });
+    expect(next).toHaveAttribute("href", "/shop?page=2");
     await userEvent.click(next);
 
     await waitFor(() =>

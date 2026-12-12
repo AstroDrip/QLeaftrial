@@ -7,6 +7,27 @@ type Subscriber = { due: number; period: number; advance: () => void; prepare?: 
 
 const subscribers = new Set<Subscriber>();
 const TICK_MS = 200;
+type VisibilityPool = { observer: IntersectionObserver; targets: Map<Element, (entry: IntersectionObserverEntry) => void> };
+const visibilityPools = new Map<number, VisibilityPool>();
+function observeVisibility(target: Element, threshold: number, callback: (entry: IntersectionObserverEntry) => void): () => void {
+  let pool = visibilityPools.get(threshold);
+  if (!pool) {
+    const targets = new Map<Element, (entry: IntersectionObserverEntry) => void>();
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) targets.get(entry.target)?.(entry);
+    }, { threshold: [0, threshold] });
+    pool = { observer, targets };
+    visibilityPools.set(threshold, pool);
+  }
+  const shared = pool;
+  shared.targets.set(target, callback);
+  shared.observer.observe(target);
+  return () => {
+    shared.targets.delete(target);
+    shared.observer.unobserve(target);
+    if (!shared.targets.size) { shared.observer.disconnect(); visibilityPools.delete(threshold); }
+  };
+}
 let timer: ReturnType<typeof setInterval> | null = null;
 
 function run() {
@@ -27,16 +48,19 @@ function run() {
 }
 
 function sync() {
-  if (subscribers.size && !timer) timer = setInterval(run, TICK_MS);
-  if (!subscribers.size && timer) { clearInterval(timer); timer = null; }
+  const shouldRun = subscribers.size > 0 && (typeof document === "undefined" || !document.hidden);
+  if (shouldRun && !timer) timer = setInterval(run, TICK_MS);
+  if (!shouldRun && timer) { clearInterval(timer); timer = null; }
 }
 
 if (typeof document !== "undefined") {
   // Back from another tab: start counting again rather than changing every slideshow at the same moment.
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) return;
-    const now = performance.now();
-    for (const subscriber of subscribers) { subscriber.prepared = false; subscriber.due = now + subscriber.period * (0.5 + Math.random() * 0.5); }
+    if (!document.hidden) {
+      const now = performance.now();
+      for (const subscriber of subscribers) { subscriber.prepared = false; subscriber.due = now + subscriber.period * (0.5 + Math.random() * 0.5); }
+    }
+    sync();
   });
 }
 
@@ -74,11 +98,10 @@ export function useAutoAdvance(
       join();
       return leave;
     }
-    const observer = new IntersectionObserver(([entry]) => {
+    const unobserve = observeVisibility(target, threshold, entry => {
       if (entry.isIntersecting && entry.intersectionRatio >= threshold) join();
       else leave();
-    }, { threshold: [0, threshold] });
-    observer.observe(target);
-    return () => { observer.disconnect(); leave(); };
+    });
+    return () => { unobserve(); leave(); };
   }, [element, enabled, periodMs, threshold]);
 }

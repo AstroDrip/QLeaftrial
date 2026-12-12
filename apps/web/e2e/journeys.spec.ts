@@ -87,6 +87,63 @@ test.describe("storefront without a working API", () => {
 });
 
 test.describe("catalogue", () => {
+  test("SEO metadata distinguishes home, category, pagination and product routes", async ({ page, request }) => {
+    const initial = await request.get("/plants/e2e-care-fern", { headers: { Accept: "text/html" } });
+    expect(initial.ok()).toBe(true);
+    expect(await initial.text()).not.toMatch(/<link[^>]*rel=["']canonical["']/i);
+
+    await page.goto("/");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/");
+    await expect(page.locator('head script[type="application/ld+json"]')).toHaveCount(1);
+    await expect(page).toHaveTitle("Indoor & Outdoor Plants in Qatar | QLeaves");
+
+    await page.goto("/shop?category=indoor&page=2");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/shop?category=indoor&page=2");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "index, follow");
+    await expect(page.getByTestId("prev-page")).toHaveAttribute("href", "/shop?category=indoor");
+
+    await page.goto("/shop?category=indoor&sort=price-asc");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/shop?category=indoor");
+
+    const productReviewRequests: string[] = [];
+    page.on("request", req => {
+      if (new URL(req.url()).pathname.startsWith("/api/v1/reviews/product/")) productReviewRequests.push(req.url());
+    });
+    await page.goto("/plants/e2e-care-fern");
+    await expect(page.getByTestId("product-name")).toBeVisible();
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/plants/e2e-care-fern");
+    await expect(page.locator('meta[property="og:type"]')).toHaveAttribute("content", "product");
+    await expect(page.locator('head script[type="application/ld+json"]')).toHaveCount(1);
+    const data = JSON.parse((await page.locator('head script[type="application/ld+json"]').textContent()) ?? "[]");
+    expect(data.map((item: { "@type": string }) => item["@type"])).toEqual(["Product", "BreadcrumbList"]);
+    expect(data[0].url).toBe("https://qleaves.qa/plants/e2e-care-fern");
+    // Customer Stories remain on the homepage; product pages have no dedicated review feature.
+    expect(data[0]).not.toHaveProperty("aggregateRating");
+    expect(data[0]).not.toHaveProperty("review");
+    await expect(page.locator("#product-reviews-heading, .product-detail__reviews")).toHaveCount(0);
+    expect(productReviewRequests).toEqual([]);
+  });
+  test("Arabic language URLs preserve filters and reciprocal metadata", async ({ page }) => {
+    await page.goto("/shop?category=indoor&page=2&lang=ar");
+    await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/shop?category=indoor&page=2&lang=ar");
+    await expect(page.locator('link[hreflang="en-QA"]')).toHaveAttribute("href", "https://qleaves.qa/shop?category=indoor&page=2");
+    await expect(page.getByTestId("prev-page")).toHaveAttribute("href", "/shop?category=indoor&lang=ar");
+    await page.getByTestId("prev-page").click();
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/shop?category=indoor&lang=ar");
+    await page.goto("/plants/e2e-care-fern?lang=ar");
+    await expect(page.getByTestId("product-name")).toHaveText("سرخس العناية للاختبار");
+    await expect(page.locator('link[hreflang="en-QA"]')).toHaveAttribute("href", "https://qleaves.qa/plants/e2e-care-fern");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/plants/e2e-care-fern?lang=ar");
+    if (!(await page.getByTestId("language-toggle").isVisible())) await page.locator(".site-header__menu").click();
+    await page.getByTestId("language-toggle").click();
+    await expect(page).toHaveURL(/\/plants\/e2e-care-fern$/);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.locator('link[hreflang="ar-QA"]')).toHaveAttribute("href", "https://qleaves.qa/plants/e2e-care-fern?lang=ar");
+    await page.goBack();
+    await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+  });
   test("10. Plant Care shows each filled-in item with its icon, in English and Arabic, and leaves out empty ones", async ({ page }) => {
     await page.goto("/plants/e2e-care-fern");
     const care = page.getByTestId("plant-care");
@@ -120,6 +177,27 @@ test.describe("catalogue", () => {
     await expect(facts.locator("[data-fact=height]")).toContainText("About 150 cm with the pot");
     await expect(facts.locator("[data-fact=pot]")).toContainText("Not included");
     await expect(facts.locator("[data-fact=handling]")).toContainText("Delivered upright by two people");
+  });
+
+  test("header suggestions start at one character and never navigate to an old selection", async ({ page }) => {
+    await page.goto("/shop");
+    const headerSearch = page.locator(".header-search");
+    await headerSearch.getByRole("button", { name: "Search plants" }).click();
+    const field = headerSearch.getByRole("combobox", { name: "Search plants" });
+    const first = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/v1/products" && url.searchParams.get("q") === "E" && response.ok();
+    });
+    await field.fill("E");
+    await first;
+    await expect(headerSearch.getByRole("option").first()).toBeVisible();
+    await field.press("ArrowDown");
+    await expect(field).toHaveAttribute("aria-activedescendant", /.+/);
+    await field.fill("E2E Care Fern");
+    // The old highlighted suggestion must not be submitted while the new term is debouncing.
+    await field.press("Enter");
+    await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("E2E Care Fern");
+    await expect(page).toHaveURL(/\/shop\?/);
   });
 
   test("12. search and filters narrow the plants", async ({ page }) => {
@@ -157,27 +235,43 @@ test.describe("catalogue", () => {
     seen.add((await cardNames(page)).join("|"));
     for (const target of [2, 3, 4]) {
       answer = listAnswer(page);
-      await page.getByTestId("pagination").getByRole("button", { name: String(target), exact: true }).click();
+      await page.getByTestId("pagination").getByRole("link", { name: String(target), exact: true }).click();
       const body = await (await answer).json();
       expect(body.page).toBe(target);
       await expect(page).toHaveURL(new RegExp(`page=${target}`));
-      await expect(page.getByTestId("pagination").getByRole("button", { name: String(target), exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(page.getByTestId("pagination").getByRole("link", { name: String(target), exact: true })).toHaveAttribute("aria-current", "page");
       await expect.poll(async () => (await cardNames(page))[0]).toBe(body.items[0].name);
       seen.add((await cardNames(page)).join("|"));
     }
     expect(seen.size).toBe(4);
   });
 
+  test("touch pagination works across consecutive pages without card overlays", async ({ page }, info) => {
+    test.skip(info.project.name !== "phone", "Real touch sequence belongs to the touch project");
+    let answer = listAnswer(page);
+    await page.goto("/shop");
+    await answer;
+    for (const target of [2, 3, 4]) {
+      answer = listAnswer(page, `page=${target}`);
+      await page.getByTestId("pagination").getByRole("link", { name: String(target), exact: true }).tap();
+      const body = await (await answer).json();
+      expect(body.page).toBe(target);
+      await expect(page.getByTestId("pagination").getByRole("link", { name: String(target), exact: true })).toHaveAttribute("aria-current", "page");
+      await expect.poll(async () => (await cardNames(page))[0]).toBe(body.items[0].name);
+      await expect(page.locator(".product-card[data-details-open]")).toHaveCount(0);
+    }
+  });
   test("14. pagination keeps the filter", async ({ page }) => {
     let answer = listAnswer(page);
     await page.goto("/shop?category=indoor");
     const first = await (await answer).json();
     expect(first.totalPages).toBeGreaterThan(1);
     answer = listAnswer(page);
+    await expect(page.getByTestId("next-page")).toHaveAttribute("href", "/shop?category=indoor&page=2");
     await page.getByTestId("next-page").click();
     const second = await (await answer).json();
     expect(second.page).toBe(2);
-    expect(second.items.every((item: { category: string }) => ["indoor-premium", "office-plants", "gift-plants", "hanging-plants-succulents"].includes(item.category))).toBe(true);
+    expect(second.items.every((item: { category: string }) => ["indoor-premium", "office-plants", "gift-plants", "hanging-plants-succulents", "rare-exotic-plants"].includes(item.category))).toBe(true);
     await expect(page).toHaveURL(/category=indoor.*page=2|page=2.*category=indoor/);
   });
 
@@ -349,6 +443,84 @@ test.describe("admin", () => {
     expect(pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g)).toHaveLength(2);
   });
 
+  test("admin new plant draft guards navigation without saving", async ({ page }) => {
+    await page.goto("/admin/products");
+    await page.getByRole("button", { name: "+ New plant" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Unfinished test plant");
+    const orders = page.getByRole("navigation", { name: "Admin navigation" }).getByRole("link", { name: /Orders/ });
+    const openOrders = async () => {
+      const menu = page.getByRole("button", { name: "Open admin navigation" });
+      if (await menu.isVisible() && await menu.getAttribute("aria-expanded") !== "true") {
+        await menu.click();
+        await expect(menu).toHaveAttribute("aria-expanded", "true");
+      }
+      await orders.click();
+    };
+    await openOrders();
+    const warning = page.getByRole("alertdialog", { name: "Unsaved new plant" });
+    await expect(warning).toBeVisible();
+    await warning.getByRole("button", { name: "Keep editing" }).click();
+    await expect(warning).toBeHidden();
+    await expect(page).toHaveURL(/\/admin\/products$/);
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Unfinished test plant");
+    await openOrders();
+    await expect(warning).toBeVisible();
+    await warning.getByRole("button", { name: "Discard changes" }).click();
+    await expect(page).toHaveURL(/\/admin\/orders$/);
+  });
+
+  test("admin saves visible priority and non-destructive photo framing", async ({ page }) => {
+    test.setTimeout(90_000);
+    const response = await page.request.get("/api/v1/products/e2e-care-fern");
+    expect(response.ok()).toBe(true);
+    const before = await response.json();
+    const assignmentUrl = `/api/v1/admin/product-category/${before.id}`;
+    const original = await (await page.request.get(assignmentUrl)).json();
+    const urls = before.media.map((media: { url: string }) => media.url);
+    const photoKey = before.media[0].photoKey;
+    const framingUrl = `/api/v1/admin/products/${before.id}/photos/${encodeURIComponent(photoKey)}/framing`;
+    try {
+      await page.goto("/admin/products");
+      await page.locator("#admin-products-search-input").fill("E2E Care Fern");
+      const card = page.locator(".admin-product-card").filter({ has: page.getByRole("heading", { name: "E2E Care Fern", exact: true }) });
+      await expect(card).toHaveCount(1);
+      const category = card.locator(".admin-product-category-quick");
+      await expect(category.locator(".admin-priority-summary")).toContainText(`Order: ${original.sortOrder === 0 ? "Auto (0)" : original.sortOrder}`);
+      await category.locator("summary").click();
+      const order = category.getByLabel("Display order", { exact: true });
+      await expect(order).toBeEnabled();
+      await order.fill("0");
+      await category.getByRole("button", { name: "Save category" }).click();
+      await expect(card.getByText("Category and order saved")).toBeVisible();
+      await expect(category).not.toHaveAttribute("open", "");
+      await expect(category.locator(".admin-priority-summary")).toContainText("Auto (0)");
+      await card.getByRole("button", { name: "Adjust card photo" }).click();
+      const editor = card.locator(".photo-framing");
+      await expect(editor.getByRole("button", { name: "Zoom in" })).toBeEnabled();
+      await editor.getByRole("button", { name: "Zoom in" }).click();
+      await editor.getByRole("button", { name: "Save framing" }).click();
+      await expect(card.getByText("Framing saved")).toBeVisible();
+      const after = await (await page.request.get("/api/v1/products/e2e-care-fern")).json();
+      expect(after.media.map((media: { url: string }) => media.url)).toEqual(urls);
+      expect(after.media[0].catalogueCrop).toBeTruthy();
+      await card.getByRole("button", { name: "Adjust card photo" }).click();
+      await editor.getByRole("button", { name: "Reset to full photo" }).click();
+      await expect(editor.getByRole("button", { name: "Save framing" })).toBeEnabled();
+      await editor.getByRole("button", { name: "Save framing" }).click();
+      await expect(editor).toHaveCount(0);
+      const reset = await (await page.request.get("/api/v1/products/e2e-care-fern")).json();
+      expect(reset.media.map((media: { url: string }) => media.url)).toEqual(urls);
+      expect(reset.media[0].catalogueCrop).toBeNull();
+    } finally {
+      // Restore fixture placement and framing, so the test does not influence later journeys.
+      if (original) expect((await page.request.put(assignmentUrl, { data: { slug: original.slug, ownerPriority: original.ownerPriority, sortOrder: original.sortOrder } })).ok()).toBe(true);
+      const current = await (await page.request.get("/api/v1/products/e2e-care-fern")).json();
+      const expectedCrop = current.media[0].catalogueCrop ?? null;
+      const savedCrop = before.media[0].catalogueCrop ?? null;
+      if (expectedCrop !== savedCrop) expect((await page.request.patch(framingUrl, { data: { crop: savedCrop ? JSON.parse(savedCrop) : null, expectedCrop } })).ok()).toBe(true);
+    }
+  });
+
   test("20. editing a product and replacing its photo reach the shop", async ({ page, request }) => {
     test.setTimeout(90_000);
     await page.goto("/admin/products");
@@ -419,10 +591,16 @@ test.describe("admin", () => {
     await expect(pager.locator(".admin-pager__count")).toHaveText(/^26–50 of \d+$/);
     await expect.poll(async () => (await page.locator(".admin-product-card__name").allTextContents())[0]).not.toBe(firstPage[0]);
 
+    const replacementRequests: string[] = [];
+    page.on("request", request => {
+      const url = new URL(request.url());
+      if (url.pathname === "/api/v1/admin/products" && !url.searchParams.has("page")) replacementRequests.push(url.pathname);
+    });
     await page.goto("/admin/orders");
     await expect(page.locator(".admin-pager__count")).toHaveText(/^1–25 of (2[6-9]|[3-9]\d)$/);
     await page.locator(".admin-pager").getByRole("button", { name: "Next" }).click();
     await expect(page.locator(".admin-pager__count")).toHaveText(/^26–\d+ of \d+$/);
+    expect(replacementRequests).toEqual([]);
   });
 
   test("22. invoice: the reference layout in English and Arabic, no overlaps, one printed A4 page", async ({ page }) => {

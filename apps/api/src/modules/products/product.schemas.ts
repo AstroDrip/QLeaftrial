@@ -18,13 +18,16 @@ export const productQuerySchema = z.object({
   maxPrice: z.coerce.number().int().nonnegative().optional(),
   featured: z.enum(["1"]).optional(),
   page: z.coerce.number().int().positive().default(1),
-  // No sort given: best match first when searching, otherwise newest first.
+  // Homepage uses the same owner ordering without All Plants category mixing.
+  scope: z.enum(["home"]).optional(),
+  // No sort given: best match first when searching, otherwise owner order.
   sort: z.enum(["owner", "relevance", "name-asc", "price-asc", "price-desc", "newest", "featured"]).optional(),
 });
 
 export type ProductQuery = z.infer<typeof productQuerySchema>;
 
 export type ProductMedia = {
+  catalogueCrop?: string | null;
   url: string;
   altText: string;
   width: number | null;

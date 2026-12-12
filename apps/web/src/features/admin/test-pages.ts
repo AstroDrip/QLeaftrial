@@ -17,6 +17,8 @@ const page = <T,>(items: T[], params: { page: number; pageSize: number }) => ({
 
 const VIEWS: Record<ProductView, (product: AdminProduct) => boolean> = {
   all: () => true, drafts: (p) => p.published === false, review: (p) => Boolean(p.needsReview), featured: (p) => Boolean(p.featured), unpriced: (p) => p.priceQar <= 0,
+  "no-photo": (p) => (p.photos?.length ?? (p.image ? 1 : 0)) === 0, uncategorized: (p) => !p.assignedCategory,
+  "missing-arabic": (p) => !p.nameAr || !p.descriptionAr,
 };
 const TABS: Record<OrderPageParams["tab"], string[]> = { PENDING: ["PENDING"], CONFIRMED: ["CONFIRMED"], CANCELLED: ["CANCELLED"], DELIVERED: ["DELIVERED"] };
 

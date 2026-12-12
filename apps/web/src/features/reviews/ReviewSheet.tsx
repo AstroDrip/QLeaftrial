@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { LocalizedLink as Link } from "../../app/localized-links";
 import { useSiteLanguage } from "../../app/providers";
 import { LeafIcon } from "../../components/icons";
 import { LeafLines } from "./LeafLines";

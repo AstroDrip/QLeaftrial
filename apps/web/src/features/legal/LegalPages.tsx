@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { LocalizedLink as Link } from "../../app/localized-links";
 import { useSiteContent, useSiteLanguage, useStoreSettings } from "../../app/providers";
 import { Seo } from "../../components/Seo";
 import { WhatsAppIcon } from "../../components/icons";

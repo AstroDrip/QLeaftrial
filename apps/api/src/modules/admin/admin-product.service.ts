@@ -12,10 +12,11 @@ import { finalizeProductImages, removeProductImagePaths } from "./product-upload
 import { MEDIA_SELECTION, photosFromMedia, type AdminPhoto, type MediaRecord } from "./admin-product-photos.service.js";
 import { randomUUID } from "node:crypto";
 import { newProductIdentity, capitalizeProductName } from "../../lib/product-identity.js";
+import type { CatalogueCrop } from "../../lib/photo-framing.js";
 import { MAX_PRODUCT_PHOTOS } from "../../lib/product-photos.js";
 
 const adminProductSelection = {
-  categories: { select: { category: { select: { slug: true } } } },
+  categories: { select: { ownerPriority: true, sortOrder: true, category: { select: { slug: true } } } },
   id: true,
   slug: true,
   name: true,
@@ -60,7 +61,7 @@ const adminProductSelection = {
 } as const;
 
 type AdminProductRecord = {
-  categories?: Array<{ category: { slug: string } }>;
+  categories?: Array<{ category: { slug: string }; ownerPriority: boolean; sortOrder: number }>;
   id: string;
   slug: string;
   name: string;
@@ -101,6 +102,8 @@ type AdminProductRecord = {
 
 export type AdminProduct = {
   assignedCategory: string | null;
+  categorySortOrder: number | null;
+  categoryOwnerPriority: boolean | null;
   id: string;
   slug: string;
   name: string;
@@ -271,6 +274,8 @@ function toAdminProduct(product: AdminProductRecord): AdminProduct {
     descriptionAr: product.descriptionAr,
     category: product.category,
     assignedCategory: product.categories?.[0]?.category.slug ?? null,
+    categorySortOrder: product.categories?.[0]?.sortOrder ?? null,
+    categoryOwnerPriority: product.categories?.[0]?.ownerPriority ?? null,
     categoryAr: product.categoryAr,
     light: product.light,
     lightAr: product.lightAr,
@@ -322,7 +327,7 @@ export async function listAdminProducts(): Promise<AdminProduct[]> {
 }
 
 export const adminProductPageSchema = pageQuerySchema.extend({
-  view: z.enum(["all", "drafts", "review", "featured", "unpriced"]).default("all"),
+  view: z.enum(["all", "drafts", "review", "featured", "unpriced", "no-photo", "uncategorized", "missing-arabic"]).default("all"),
   sort: z.enum(["name", "newest", "price-asc", "price-desc"]).default("name"),
 });
 
@@ -332,13 +337,17 @@ const VIEWS = {
   review: { needsReview: true },
   featured: { featured: true },
   unpriced: { priceQar: { lte: 0 } },
+  "no-photo": { media: { none: {} } },
+  uncategorized: { categories: { none: {} } },
+  "missing-arabic": { OR: [{ nameAr: null }, { nameAr: "" }, { descriptionAr: null }, { descriptionAr: "" }] },
 } as const;
 
 /** One page of products for the admin list, with the count of every view for the tabs. */
 export async function listAdminProductsPage(query: z.infer<typeof adminProductPageSchema>) {
   const db = prisma as any;
   const search = query.q ? { OR: [{ name: containsText(query.q) }, { nameAr: containsText(query.q) }, { scientificName: containsText(query.q) }, { slug: containsText(query.q) }, { sku: containsText(query.q) }] } : {};
-  const where = { ...VIEWS[query.view], ...search };
+  const whereFor = (view: keyof typeof VIEWS) => ({ AND: [VIEWS[view], search] });
+  const where = whereFor(query.view);
   const orderBy = {
     name: [{ name: "asc" }],
     newest: [{ createdAt: "desc" }, { name: "asc" }],
@@ -349,7 +358,7 @@ export async function listAdminProductsPage(query: z.infer<typeof adminProductPa
   const [items, totalItems, ...viewCounts] = await Promise.all([
     db.product.findMany({ where, select: adminProductSelection, orderBy, skip: skipFor(query.page, query.pageSize), take: query.pageSize }),
     db.product.count({ where }),
-    ...views.map((view) => db.product.count({ where: { ...VIEWS[view], ...search } })),
+    ...views.map((view) => db.product.count({ where: whereFor(view) })),
   ]);
   return { ...pageOf((items as AdminProductRecord[]).map(toAdminProduct), query.page, query.pageSize, totalItems), counts: Object.fromEntries(views.map((view, index) => [view, viewCounts[index]])) };
 }
@@ -412,6 +421,7 @@ type MediaRow = {
   purpose?: string;
   photoKey?: string;
   contentHash?: string;
+  catalogueCrop?: string;
 };
 
 // Catalogue variant first, so list views (which take the first image) get the small one.
@@ -420,10 +430,11 @@ function mediaRows(
   legacyImage: { url: string } | undefined,
   altText: string | undefined,
   contentHash?: string,
+  crop?: CatalogueCrop,
 ): MediaRow[] {
   if (!altText || (!finalizedImages.length && !legacyImage)) return [];
   // One photograph: both of its files share a key.
-  const photo = { photoKey: randomUUID(), ...(contentHash ? { contentHash } : {}) };
+  const photo = { photoKey: randomUUID(), ...(contentHash ? { contentHash } : {}), ...(crop ? { catalogueCrop: JSON.stringify(crop) } : {}) };
   if (finalizedImages.length === 0) return [{ url: legacyImage!.url, altText, sortOrder: 0, ...photo }];
   return [...finalizedImages]
     .sort((left, right) => left.purpose === "catalog" ? -1 : right.purpose === "catalog" ? 1 : 0)
@@ -485,14 +496,15 @@ export async function createAdminProduct(input: CreateAdminProductInput, actor: 
             .map((key) => [key, input[key]]),
         ),
         media: {
-          create: mediaRows(finalizedImages, legacyImage, input.imageAltText ?? name, input.contentHash),
+          create: mediaRows(finalizedImages, legacyImage, input.imageAltText ?? name, input.contentHash, input.catalogueCrop),
         },
       },
       select: adminProductSelection,
       });
       if (isAssignableCategory(input.category)) {
         const ids = await ensureCategories(tx);
-        await tx.productCategory.create({ data: { productId: created.id, categoryId: ids.get(input.category)!, sortOrder: 10000 } });
+        const placement = await tx.productCategory.create({ data: { productId: created.id, categoryId: ids.get(input.category)!, sortOrder: 0 } });
+        created.categories = [{ category: { slug: input.category }, ownerPriority: placement.ownerPriority, sortOrder: placement.sortOrder }];
       }
       await tx.adminAuditLog.create({ data: managementAuditRow(actor, "product.create", { productId: created.id, slug: created.slug, priceQar: created.priceQar, published: created.published }) });
       return created;
@@ -585,7 +597,7 @@ export async function replaceAdminProductImages(id: string, input: ReplaceProduc
     product = await mediaDatabase.$transaction(async (transaction) => {
       await transaction.productMedia.deleteMany({ where: { productId: id } });
       await transaction.productMedia.createMany({
-        data: mediaRows(finalizedImages, legacyImage, input.imageAltText, input.contentHash).map((row) => ({ ...row, productId: id })),
+        data: mediaRows(finalizedImages, legacyImage, input.imageAltText, input.contentHash, input.catalogueCrop).map((row) => ({ ...row, productId: id })),
       });
       return transaction.product.findUnique({ where: { id }, select: adminProductSelection });
     });

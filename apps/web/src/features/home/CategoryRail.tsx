@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { LocalizedLink as Link } from "../../app/localized-links";
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../../lib/use-reduced-motion";
 import { useAutoAdvance } from "../catalog/photo-autoplay";

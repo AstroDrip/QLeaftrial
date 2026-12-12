@@ -16,7 +16,9 @@ export type ShopCategoryDefinition = {
   image: string;
 };
 
-const ARABIC: Record<string, string> = { indoor: "نباتات داخلية", "indoor-premium": "نباتات داخلية مميزة", "office-plants": "نباتات المكاتب", "gift-plants": "نباتات للإهداء", "hanging-plants-succulents": "نباتات معلقة وعصاريات", outdoor: "نباتات خارجية", "outdoor-flowering-plants": "نباتات خارجية مزهرة", "jasmine-varieties-climbers": "أصناف الياسمين والنباتات المتسلقة", trees: "أشجار", "fruits-herbs": "فواكه وأعشاب", "garden-materials": "مستلزمات الحديقة" };
+export const CATEGORY_PLACEHOLDER = "/images/hero/leaf-1.svg";
+
+const ARABIC: Record<string, string> = { "rare-exotic-plants": "نباتات نادرة وغريبة", indoor: "نباتات داخلية", "indoor-premium": "نباتات داخلية مميزة", "office-plants": "نباتات المكاتب", "gift-plants": "نباتات للإهداء", "hanging-plants-succulents": "نباتات معلقة وعصاريات", outdoor: "نباتات خارجية", "outdoor-flowering-plants": "نباتات خارجية مزهرة", "jasmine-varieties-climbers": "أصناف الياسمين والنباتات المتسلقة", trees: "أشجار", "fruits-herbs": "فواكه وأعشاب", "garden-materials": "مستلزمات الحديقة" };
 const CATEGORY_IMAGES: Record<string, string> = {
   indoor: "indoor-plants", "indoor-premium": "indoor-plants", "office-plants": "office-plants",
   "gift-plants": "gift-plants", "hanging-plants-succulents": "hanging-plants", outdoor: "outdoor-plants",
@@ -26,7 +28,8 @@ const CATEGORY_IMAGES: Record<string, string> = {
 export const SHOP_CATEGORIES: readonly ShopCategoryDefinition[] = CATEGORY_TREE.map(category => ({
   key: category.slug, en: category.name, ar: ARABIC[category.slug], parent: category.parentSlug,
   aliases: category.slug === "indoor" ? ["Indoor Plants"] : category.slug === "outdoor" ? ["Outdoor Plants"] : category.slug === "garden-materials" ? ["Garden Accessories", "Pots", "Pots & Planters"] : [],
-  image: `/media/categories/${CATEGORY_IMAGES[category.slug]}`,
+  // No owner-supplied photograph exists for this new category yet. Use the existing neutral leaf asset.
+  image: category.slug === "rare-exotic-plants" ? CATEGORY_PLACEHOLDER : `/media/categories/${CATEGORY_IMAGES[category.slug]}`,
 }));
 
 const fold = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");

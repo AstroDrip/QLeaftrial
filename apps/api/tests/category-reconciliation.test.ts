@@ -5,6 +5,7 @@ import { createApp } from "../src/app";
 import { prisma } from "../src/lib/prisma";
 import { applyCategoryPlan, ensureCategories, inspectCategoryPlan, parsePlacementCsv, plannedPlacement } from "../src/lib/category-reconciliation";
 import { buildPublicCatalogue } from "../src/lib/catalogue";
+import { catalogueListResponse } from "../../web/src/features/catalog/catalogue-view";
 import { loggedInAgent, resetDatabase, seededProduct } from "./helpers";
 
 const rows = parsePlacementCsv(readFileSync(new URL("../prisma/category-placement-plan.csv", import.meta.url), "utf8"));
@@ -66,5 +67,56 @@ describe("owner category reconciliation", () => {
     expect(leaf.body.items[0]).toMatchObject({ category: "office-plants", categoryParent: "indoor" });
     expect((await request(createApp()).get("/api/v1/products?q=office")).body.items.map((item: { id: string }) => item.id)).toEqual(expect.arrayContaining([a.id, b.id]));
     expect(await prisma.productCategory.count({ where: { productId: a.id } })).toBe(1);
+  });
+  it("creates the fifth indoor category on assignment, preserves parent filtering and matches saved pagination", async () => {
+    const admin = await loggedInAgent();
+    // Do not depend on seed products or their prices for the ordering assertions.
+    await prisma.product.deleteMany();
+    const categories = await ensureCategories(prisma);
+    const rows = Array.from({ length: 53 }, (_, i) => ({
+      id: `merch-${String(i).padStart(2, "0")}`, slug: `merch-${i}`, sku: `MERCH-${i}`, name: `Merch ${i}`, description: "Test plant", category: "Legacy", priceQar: 100 + i, costPrice: 20, published: true,
+      categorySlug: ["indoor-premium", "office-plants", "rare-exotic-plants"][i % 3], ownerPriority: i < 15 || i % 2 === 0, sortOrder: i < 30 ? Math.floor(i / 3) + 1 : 0,
+    }));
+    await prisma.product.createMany({ data: rows.map(({ categorySlug, ownerPriority, sortOrder, ...row }) => row) });
+    await prisma.productCategory.createMany({ data: rows.map(row => ({ productId: row.id, categoryId: categories.get(row.categorySlug)!, ownerPriority: row.ownerPriority, sortOrder: row.sortOrder })) });
+    await admin.put(`/api/v1/admin/product-category/${rows[0].id}`).send({ slug: "rare-exotic-plants", ownerPriority: true, sortOrder: 1 }).expect(200);
+    const root = await prisma.category.findUniqueOrThrow({ where: { slug: "indoor" } });
+    expect(await prisma.category.findUniqueOrThrow({ where: { slug: "rare-exotic-plants" } })).toMatchObject({ parentId: root.id, sortOrder: 5 });
+    // A non-default category order must be honoured both live and from the snapshot.
+    const office = await prisma.category.findUniqueOrThrow({ where: { slug: "office-plants" } });
+    try {
+      await prisma.category.update({ where: { id: office.id }, data: { sortOrder: 0 } });
+      const snapshot = await buildPublicCatalogue();
+      const all: string[] = [];
+      for (const page of [1, 2, 3]) {
+        const live = await request(createApp()).get(`/api/v1/products?sort=owner&page=${page}`).expect(200);
+        const saved = catalogueListResponse(snapshot.products, { sort: "owner", page }, snapshot.categoryOrder);
+        const ids = live.body.items.map((item: { id: string }) => item.id);
+        expect(ids).toEqual(saved.items.map(item => item.id));
+        expect(live.body.totalItems).toBe(rows.length);
+        all.push(...ids);
+      }
+      expect(all[0]).toBe(rows[1].id);
+      expect(new Set(all).size).toBe(rows.length);
+      expect(all.slice(30).every(id => rows.find(row => row.id === id)?.sortOrder === 0)).toBe(true);
+      for (const category of ["indoor", "indoor-premium", "rare-exotic-plants"]) {
+        const live = await request(createApp()).get(`/api/v1/products?category=${category}`).expect(200);
+        const saved = catalogueListResponse(snapshot.products, { category }, snapshot.categoryOrder);
+        expect(live.body.items.map((item: { id: string }) => item.id)).toEqual(saved.items.map(item => item.id));
+        if (category === "rare-exotic-plants") expect(live.body.items.some((item: { id: string }) => item.id === rows[0].id)).toBe(true);
+        if (category === "indoor-premium") expect(live.body.items.some((item: { id: string }) => item.id === rows[0].id)).toBe(false);
+      }
+      const home = await request(createApp()).get("/api/v1/products?sort=owner&scope=home").expect(200);
+      expect(home.body.items.map((item: { id: string }) => item.id)).toEqual(catalogueListResponse(snapshot.products, { sort: "owner", scope: "home" }, snapshot.categoryOrder).items.map(item => item.id));
+      const priced = await request(createApp()).get("/api/v1/products?sort=price-desc").expect(200);
+      expect(priced.body.items[0].id).toBe(rows[52].id);
+      const filters = await request(createApp()).get("/api/v1/products/filters").expect(200);
+      expect(filters.body.categoryCounts.indoor).toBe(rows.length);
+      expect(filters.body.categoryCounts["rare-exotic-plants"]).toBe(rows.filter(row => row.categorySlug === "rare-exotic-plants").length + 1);
+      const sitemap = await request(createApp()).get("/sitemap.xml").expect(200);
+      expect(sitemap.text).toContain("/shop?category=rare-exotic-plants");
+    } finally {
+      await prisma.category.update({ where: { id: office.id }, data: { sortOrder: office.sortOrder } });
+    }
   });
 });

@@ -14,6 +14,7 @@ const restoreUrl = PG_TEST_URL.replace(/\/[^/]+$/, "/qleaves_recovery_restore_te
 const db = new pg.Client({ connectionString: historicalUrl });
 const removal = "9i_remove_reseller_inventory";
 const archive = "9j_archive_delivered_orders";
+const framing = "9k_catalogue_photo_framing";
 // Prisma's timestamp-without-time-zone columns store UTC; pg otherwise interprets them
 // in the Windows process timezone and changes the instant during JSON comparison.
 pg.types.setTypeParser(1114, value => new Date(value.replace(' ', 'T') + 'Z'));
@@ -78,13 +79,13 @@ describe("catalogue recovery transaction", () => {
 
   it("restores a pre-removal backup exactly and then migrates without changing catalogue contents", async () => {
     const inspection = await inspectRelease(db, "pre-inventory");
-    expect(inspection.pending).toEqual([removal, archive]);
+    expect(inspection.pending).toEqual([removal, archive, framing]);
     expect(inspection.counts.Product).toBe(manifest.counts.Product);
     await expect(inspectRelease(db, "post")).rejects.toThrow(/Unexpected pending migration/);
     const backup = await exportBackup(historicalUrl);
     const prefix = backupMigrations(backup);
     expect(prefix).not.toContain(removal);
-    expect(localCopyMigrations(backup)).toEqual([removal, archive]);
+    expect(localCopyMigrations(backup)).toEqual([removal, archive, framing]);
     expect(backup.tables.Inventory.rows).toBe(manifest.counts.Inventory);
     const admin = new pg.Client({ connectionString: PG_TEST_URL });
     await admin.connect();
@@ -105,11 +106,11 @@ describe("catalogue recovery transaction", () => {
         expect(failed.ok).toBe(false);
         expect(failed.problems).toContain("Product: contents differ from the backup");
         expect((await exportBackup(restoreUrl)).tables.Product.fingerprint).toBe(backup.tables.Product.fingerprint);
-        await migrateRestoreSchema(restoreUrl, repositoryMigrations().filter(name => name !== archive));
+        await migrateRestoreSchema(restoreUrl, repositoryMigrations().slice(0, repositoryMigrations().indexOf(archive)));
         const beforeArchive = await exportBackup(restoreUrl);
         const intermediate = new pg.Client({ connectionString: restoreUrl });
         await intermediate.connect();
-        try { expect((await inspectRelease(intermediate, "pre")).pending).toEqual([archive]); }
+        try { expect((await inspectRelease(intermediate, "pre")).pending).toEqual([archive, framing]); }
         finally { await intermediate.end(); }
         // Include an actual historical paid delivered order in the additive migration rehearsal.
         const oldDb = new pg.Client({ connectionString: restoreUrl });
@@ -118,15 +119,24 @@ describe("catalogue recovery transaction", () => {
           await oldDb.query(`insert into "Order" (id,"orderNumber","customerName",phone,email,"addressLine1",area,"paymentMethod","paymentStatus",status,"subtotalQar","updatedAt") values ('archive-fixture','ARCHIVE-FIXTURE','Fixture','+97455551234','fixture@example.invalid','Fixture','Doha','COD','PAID','DELIVERED',25,now())`);
         } finally { await oldDb.end(); }
         const paidBefore = await exportBackup(restoreUrl);
+        await migrateRestoreSchema(restoreUrl, repositoryMigrations().slice(0, repositoryMigrations().indexOf(framing)));
+        const beforeFraming = await exportBackup(restoreUrl);
+        assertLocalUpgrade(paidBefore, beforeFraming);
+        expect(localCopyMigrations(beforeFraming)).toEqual([framing]);
+        const framingDb = new pg.Client({ connectionString: restoreUrl });
+        await framingDb.connect();
+        try { expect((await inspectRelease(framingDb, "pre-framing")).pending).toEqual([framing]); }
+        finally { await framingDb.end(); }
         await migrateRestoreSchema(restoreUrl, repositoryMigrations());
         const paidAfter = await exportBackup(restoreUrl);
         assertLocalUpgrade(paidBefore, paidAfter);
+        assertLocalUpgrade(beforeFraming, paidAfter);
         expect(paidAfter.tables.Order.data).toContainEqual(expect.objectContaining({ id: "archive-fixture", archivedAt: null, paymentStatus: "PAID", status: "DELIVERED" }));
         // Remove only the synthetic fixture so the original historical comparison remains exact.
         const cleanupDb = new pg.Client({ connectionString: restoreUrl });
         await cleanupDb.connect();
         try { await cleanupDb.query(`delete from "Order" where id='archive-fixture'`); } finally { await cleanupDb.end(); }
-        expect(localCopyMigrations(beforeArchive)).toEqual([archive]);
+        expect(localCopyMigrations(beforeArchive)).toEqual([archive, framing]);
         const postDb = new pg.Client({ connectionString: restoreUrl });
         await postDb.connect();
         try {
@@ -139,11 +149,17 @@ describe("catalogue recovery transaction", () => {
         const changed = structuredClone(migrated);
         (changed.tables.Product.data[0] as { name: string }).name += " changed";
         expect(() => assertLocalUpgrade(backup, changed)).toThrow(/Product: unexpected changes/);
+        const changedCrop = structuredClone(migrated);
+        (changedCrop.tables.ProductMedia.data[0] as { catalogueCrop: string | null }).catalogueCrop = "unexpected";
+        expect(() => assertLocalUpgrade(backup, changedCrop)).toThrow(/ProductMedia: unexpected changes/);
         expect(migrated.tables.Inventory).toBeUndefined();
         expect(migrated.tables.InventoryMovement).toBeUndefined();
         for (const table of ["Product", "ProductMedia", "ProductCategory", "Category"]) {
           expect(migrated.tables[table].rows, table).toBe(backup.tables[table].rows);
-          expect(migrated.tables[table].fingerprint, table).toBe(backup.tables[table].fingerprint);
+          if (table === "ProductMedia") {
+            // A new nullable column changes the full-row fingerprint, but no old value may change.
+            expect(migrated.tables[table].data.every(row => (row as { catalogueCrop: unknown }).catalogueCrop === null)).toBe(true);
+          } else expect(migrated.tables[table].fingerprint, table).toBe(backup.tables[table].fingerprint);
         }
       } finally {
         await admin.query("drop database qleaves_recovery_restore_test");

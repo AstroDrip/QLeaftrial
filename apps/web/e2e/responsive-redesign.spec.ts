@@ -36,7 +36,7 @@ for (const lang of ["en", "ar"] as const) {
     await expect(indoorChildren).toBeHidden();
     await expect(outdoorChildren).toBeVisible();
     await expect(outdoor).toHaveAttribute("aria-expanded", "true");
-    const about = menu.locator('a[href="/about"]');
+    const about = menu.locator(`a[href="/about${lang === "ar" ? "?lang=ar" : ""}"]`);
     await about.scrollIntoViewIfNeeded();
     await expect.poll(async () => {
       const [sheet, link] = await Promise.all([menu.locator(".site-menu__scroll").boundingBox(), about.boundingBox()]);
@@ -44,7 +44,7 @@ for (const lang of ["en", "ar"] as const) {
     }).toBe(true);
     await noOverflow(page);
     // Direct category navigation remains a link, not the accordion toggle.
-    await menu.locator('a[href="/shop?category=indoor"]').click();
+    await menu.locator(`a[href="/shop?category=indoor${lang === "ar" ? "&lang=ar" : ""}"]`).click();
     await expect(page).toHaveURL(/\/shop\?category=indoor/);
     await expect(menu).toHaveCount(0);
     await page.locator(".site-header__menu").click();

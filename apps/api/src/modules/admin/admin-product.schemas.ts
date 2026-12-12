@@ -1,4 +1,12 @@
 import { z } from "zod";
+import { isCatalogueCrop, cropFitsImage, type CatalogueCrop } from "../../lib/photo-framing.js";
+
+const catalogueCrop = z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).strict()
+  .refine(isCatalogueCrop, "Crop must stay inside the photograph");
+export const frameProductPhotoSchema = z.object({
+  crop: catalogueCrop.nullable(),
+  expectedCrop: z.string().max(500).nullable(),
+}).strict();
 import { capitalizeProductName } from "../../lib/product-identity.js";
 
 const optionalArabicText = (minimum: number, maximum: number) =>
@@ -72,9 +80,15 @@ const stagedProductImageSchema = productUploadMetadataSchema.extend({
 });
 
 function requireOneImageSource(
-  value: { imageDataUrl?: string; stagedImages?: Array<{ purpose: "catalog" | "detail" }> },
+  value: { imageDataUrl?: string; stagedImages?: Array<{ purpose: "catalog" | "detail"; width: number; height: number }>; catalogueCrop?: CatalogueCrop },
   context: z.RefinementCtx,
 ): void {
+  if (value.catalogueCrop) {
+    const catalog = value.stagedImages?.find(image => image.purpose === "catalog");
+    if ((!value.imageDataUrl && !catalog) || (catalog && !cropFitsImage(value.catalogueCrop, catalog.width, catalog.height))) {
+      context.addIssue({ code: "custom", message: "Choose a square crop for the uploaded photograph with at most 10x zoom", path: ["catalogueCrop"] });
+    }
+  }
   if (value.imageDataUrl && value.stagedImages) {
     context.addIssue({
       code: "custom",
@@ -114,6 +128,7 @@ export const createAdminProductSchema = z.object({
   stagedImages: z.array(stagedProductImageSchema).length(2).optional(),
   imageAltText: z.string().trim().min(2).max(200).optional(),
   contentHash,
+  catalogueCrop: catalogueCrop.optional(),
   ...productDetails,
 }).strict().superRefine((value, context) => {
   requireOneImageSource(value, context);
@@ -124,6 +139,7 @@ export const replaceProductImagesSchema = z.object({
   stagedImages: z.array(stagedProductImageSchema).length(2).optional(),
   imageAltText: englishText(2, 200),
   contentHash,
+  catalogueCrop: catalogueCrop.optional(),
 }).strict().superRefine(requireOneImageSource);
 
 /** One photograph added to, or replacing one of, a product's photographs. */

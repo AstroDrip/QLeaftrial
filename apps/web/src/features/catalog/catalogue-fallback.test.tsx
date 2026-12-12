@@ -83,7 +83,7 @@ describe("the saved catalogue", () => {
     render_(<CatalogPage />);
 
     const grid = await screen.findByTestId("product-grid");
-    expect(within(grid).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["Monstera", "Pothos", "Bougainvillea"]);
+    expect(within(grid).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["Monstera", "Bougainvillea", "Pothos"]);
     expect(await screen.findByTestId("catalog-saved")).toHaveTextContent(/confirmed at checkout/i);
     expect(screen.queryByTestId("catalog-error")).not.toBeInTheDocument();
     // Categories come from the saved products, with their real counts.

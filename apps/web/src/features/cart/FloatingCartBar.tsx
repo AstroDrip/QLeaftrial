@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
+import { LocalizedLink as Link } from "../../app/localized-links";
 import { useSiteLanguage, useStoreSettings } from "../../app/providers";
 import { BagIcon } from "../../components/icons";
 import { cartSubtotal, useCartStore } from "./cart-store";

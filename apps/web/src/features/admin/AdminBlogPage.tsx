@@ -49,8 +49,8 @@ export function AdminBlogPage() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save article"); } finally { setBusy(false); }
   }
   async function upload(files: FileList | null) {
-    if (!selected || !files) return;
-    setBusy(true); setError("");
+    if (!selected || !files?.length) return;
+    setBusy(true); setError(""); setNotice("");
     try {
       for (const file of Array.from(files)) {
         if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type) || file.size > 2 * 1024 * 1024) throw new Error(tr("Choose PNG, JPEG, WebP or GIF images up to 2 MB each.", "اختر صور PNG أو JPEG أو WebP أو GIF بحجم لا يزيد عن 2 ميجابايت."));
@@ -58,6 +58,7 @@ export function AdminBlogPage() {
         const image = await blogRequest<{ id: string; alt: string }>(`/admin/blog/${selected.id}/images`, { method: "POST", body: JSON.stringify({ dataUrl, alt: file.name.replace(/\.[^.]+$/, "") }) });
         setSelected(current => current ? { ...current, images: [...current.images, image] } : null);
       }
+      setNotice(tr("Images uploaded. Save the article to apply cover or content changes.", "تم رفع الصور. احفظ المقال لتطبيق تغييرات الغلاف أو المحتوى."));
       await client.invalidateQueries({ queryKey: ["admin", "blog"] });
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Upload failed"); } finally { setBusy(false); }
   }
@@ -79,7 +80,8 @@ export function AdminBlogPage() {
     </section>
     <div className="admin-blog__detail">
     {!editing ? <div className="admin-panel admin-blog__empty"><h2>{tr("Your writing workspace", "مساحة كتابة المقالات")}</h2><p>{tr("Select an article to edit, or create a new draft.", "اختر مقالاً لتعديله أو أنشئ مسودة جديدة.")}</p></div> : null}
-    {dirty || notice ? <p role="status">{dirty ? tr("Unsaved changes", "تغييرات غير محفوظة") : notice}</p> : null}
+    {dirty ? <p role="status">{tr("Unsaved changes", "تغييرات غير محفوظة")}</p> : null}
+    {notice && (!dirty || notice === tr("Images uploaded. Save the article to apply cover or content changes.", "تم رفع الصور. احفظ المقال لتطبيق تغييرات الغلاف أو المحتوى.")) ? <p role="status">{notice}</p> : null}
     {pendingSelection || blocker.state === "blocked" ? <div className="blog-editor__warning" role="alertdialog" aria-labelledby="blog-unsaved-title" aria-describedby="blog-unsaved-description">
       <h2 id="blog-unsaved-title">{tr("Leave this edit?", "مغادرة التعديل؟")}</h2><p id="blog-unsaved-description">{busy ? tr("Wait for the current operation to finish.", "انتظر حتى تنتهي العملية الحالية.") : tr("Your unsaved changes will be lost.", "ستفقد التغييرات غير المحفوظة.")}</p>
       <button type="button" autoFocus onClick={() => { setPendingSelection(null); if (blocker.state === "blocked") blocker.reset(); }}>{tr("Keep editing", "متابعة التعديل")}</button>

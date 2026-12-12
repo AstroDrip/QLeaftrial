@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Shop by Category: two whole cards on phones and tablets, three of nine leaf categories on wider screens,
+// Shop by Category: two whole cards on phones and tablets, three of ten leaf categories on wider screens,
 // in English and Arabic (where the rail runs right to left). Reduced motion disables autoplay.
 const WIDTHS = [320, 360, 390, 430, 720, 768, 1024, 1280, 1440];
 const expected = (width: number) => (width < 1024 ? 2 : 3);
@@ -47,7 +47,7 @@ for (const language of ["en", "ar"] as const) {
       await openHome(page, language);
       const frame = page.locator(".rail__scroller");
       await expect(page.locator(".rail__controls, .rail__arrow")).toHaveCount(0);
-      await expect(page.locator(".home-categories li")).toHaveCount(9);
+      await expect(page.locator(".home-categories li")).toHaveCount(10);
       const start = await visibleCards(page);
       await expect.poll(async () => (await visibleCards(page)).position, { timeout: 8000 }).not.toBe(start.position);
       await frame.evaluate(el => (el as HTMLElement).focus({ preventScroll: true }));
@@ -78,16 +78,16 @@ for (const language of ["en", "ar"] as const) {
       await expect.poll(() => visibleCards(page), { timeout: 3_000 }).toMatchObject({ whole: 2, partial: [] });
     });
 
-    test("wide rail links to all nine leaf categories, with no cloned cards", async ({ page }) => {
+    test("wide rail links to all ten leaf categories, with no cloned cards", async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.setViewportSize({ width: 1280, height: 900 });
       await openHome(page, language);
-      await expect(page.locator(".home-categories li")).toHaveCount(9);
+      await expect(page.locator(".home-categories li")).toHaveCount(10);
       const images = page.locator(".home-categories li img");
-      expect(new Set(await images.evaluateAll(nodes => nodes.map(node => node.getAttribute("src")))).size).toBe(9);
+      expect(new Set(await images.evaluateAll(nodes => nodes.map(node => node.getAttribute("src")))).size).toBe(10);
       const links = page.locator(".home-categories li a");
       const destinations = await links.evaluateAll(nodes => nodes.map(node => node.getAttribute("href")));
-      expect(new Set(destinations)).toEqual(new Set(["indoor-premium", "office-plants", "gift-plants", "hanging-plants-succulents", "outdoor-flowering-plants", "jasmine-varieties-climbers", "trees", "fruits-herbs", "garden-materials"].map(key => `/shop?category=${key}`)));
+      expect(new Set(destinations)).toEqual(new Set(["indoor-premium", "office-plants", "gift-plants", "hanging-plants-succulents", "rare-exotic-plants", "outdoor-flowering-plants", "jasmine-varieties-climbers", "trees", "fruits-herbs", "garden-materials"].map(key => `/shop?category=${key}${language === "ar" ? "&lang=ar" : ""}`)));
       await expect.poll(() => visibleCards(page)).toMatchObject({ whole: 3, partial: [], position: 0, gliding: false });
       expect(await page.locator(".rail__scroller").evaluate(frame => frame.scrollWidth - frame.clientWidth)).toBeGreaterThan(2);
     });

@@ -4,6 +4,9 @@ import { type SiteLanguage } from "../../content/locales";
 import { ApiClientError } from "../../lib/api-error";
 import { useSiteLanguage } from "../../app/providers";
 import { MAX_PRODUCT_PHOTOS, adminApi, photoFingerprint, type AdminProduct, type AdminProductPatch, type CreateAdminProductFields, type PhotoProgress, type ProductPageParams, type ProductView } from "./admin-api";
+import { useBlocker } from "react-router-dom";
+import { PhotoFramingEditor } from "./PhotoFramingEditor";
+import { catalogueCropStyle, type CatalogueCrop } from "../../../../api/src/lib/photo-framing";
 import { ProductPhotosEditor, photosShortLabel } from "./ProductPhotosEditor";
 import { SHOP_CATEGORIES, categoryName } from "../catalog/shop-categories";
 import { ProductSpacesEditor } from "./ProductSpacesEditor";
@@ -69,10 +72,11 @@ function ProductDetailsEditor({ product, language }: { product: AdminProduct; la
   const [open, setOpen] = useState(false);
   const editor = useRef<HTMLDetailsElement>(null);
   const applyUpdate = useProductCacheUpdate();
+  const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: (patch: AdminProductPatch) => adminApi.updateProduct(product.id, patch),
     scope: { id: `admin-product-${product.id}` },
-    onSuccess: (updated) => { applyUpdate(updated); setMessage(t.saved); },
+    onSuccess: (updated, patch) => { applyUpdate(updated); setMessage(t.saved); if (Object.keys(patch).some(key => ["name", "nameAr", "descriptionAr", "scientificName", "featured", "needsReview"].includes(key))) void queryClient.invalidateQueries({ queryKey: ["admin", "products", "page"] }); },
     onError: (error) => setMessage(friendlyError(error, isArabic ? "ar" : "en")),
   });
 
@@ -156,7 +160,7 @@ function ProductDetailsEditor({ product, language }: { product: AdminProduct; la
     <details ref={editor} className="admin-product-card__editor" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>{t.title}</summary>
       {open ? (
-        <form className="admin-product-details-form" onSubmit={submit} onInvalidCapture={(event) => {
+        <form className="admin-product-details-form" onSubmit={submit} onChange={() => { setMessage(""); }} onInvalidCapture={(event) => {
           // Reveal invalid fields inside collapsed sections before native validation focuses them.
           const group = (event.target as HTMLElement).closest<HTMLDetailsElement>(".admin-product-details-form__group");
           if (group) group.open = true;
@@ -238,13 +242,14 @@ function ProductRow({ product }: { product: AdminProduct }) {
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const [nameError, setNameError] = useState("");
+  const [linkMessage, setLinkMessage] = useState("");
   const nameSave = useMutation({
     mutationFn: (patch: AdminProductPatch) => adminApi.updateProduct(product.id, patch),
     scope: { id: `admin-product-${product.id}` },
     onSuccess: updated => { applyUpdate(updated); setEditingName(false); setNameError(""); void queryClient.invalidateQueries({ queryKey: ["admin", "products", "page"] }); },
     onError: error => setNameError(friendlyError(error, adminLanguage)),
   });
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<"priceQar", string>>>({});
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<"priceQar" | "published", string>>>({});
   const timers = useRef<Partial<Record<"priceQar", ReturnType<typeof setTimeout>>>>({});
 
   useEffect(() => { setCardLanguage(adminLanguage); setEditingName(false); setNameError(""); }, [adminLanguage]);
@@ -254,12 +259,12 @@ function ProductRow({ product }: { product: AdminProduct }) {
     scope: { id: `admin-product-${product.id}` },
     onSuccess: (updated, patch) => {
       if (patch.priceQar !== undefined) setPrice(String(updated.priceQar));
-      setFieldErrors((errors) => ({ ...errors, ...(patch.priceQar !== undefined ? { priceQar: undefined } : {}) }));
+      setFieldErrors((errors) => ({ ...errors, ...(patch.priceQar !== undefined ? { priceQar: undefined } : {}), ...(patch.published !== undefined ? { published: undefined } : {}) }));
       applyUpdate(updated);
       // Publishing or a price change can move the product between views: recount them.
       if (patch.published !== undefined || patch.priceQar !== undefined) void queryClient.invalidateQueries({ queryKey: ["admin", "products", "page"] });
     },
-    onError: (_error, patch) => setFieldErrors((errors) => ({ ...errors, ...(patch.priceQar !== undefined ? { priceQar: t.priceFail } : {}) })),
+    onError: (_error, patch) => setFieldErrors((errors) => ({ ...errors, ...(patch.priceQar !== undefined ? { priceQar: t.priceFail } : {}), ...(patch.published !== undefined ? { published: friendlyError(_error, adminLanguage) } : {}) })),
   });
 
   const remove = useMutation({
@@ -307,21 +312,26 @@ function ProductRow({ product }: { product: AdminProduct }) {
   // A zero-price product may be published but cannot be ordered.
   const unpriced = product.priceQar <= 0;
   const unpricedText = adminIsArabic ? "السعر غير محدد: يرى العملاء «السعر قريبًا» ولا يمكنهم طلبه" : "Price not set: customers see \"Price coming soon\" and cannot order it";
-  const errorMessage = [fieldErrors.priceQar].filter(Boolean).join(". ");
+  const errorMessage = [fieldErrors.priceQar, fieldErrors.published].filter(Boolean).join(". ");
   const statusText = errorMessage
     ? <span role="alert">{errorMessage}</span>
-    : save.isPending ? t.saving : save.isSuccess ? t.saved : "";
+    : save.isPending || nameSave.isPending ? t.saving : save.isSuccess ? t.saved : nameSave.isSuccess ? (adminIsArabic ? "تم حفظ الاسم" : "Name saved") : "";
+  const productPath = `/plants/${encodeURIComponent(product.slug)}`;
+  async function copyLink() {
+    try { await navigator.clipboard.writeText(new URL(productPath, window.location.origin).href); setLinkMessage(adminIsArabic ? "تم نسخ الرابط" : "Link copied"); }
+    catch { setLinkMessage(adminIsArabic ? "تعذر النسخ؛ افتح رابط المنتج وانسخه" : "Could not copy; open the product to copy its link"); }
+  }
 
   return (
     <li className={`admin-product-card${isPublished ? "" : " is-draft"}`}>
-      <ProductPhotosEditor product={product} onSaved={applyUpdate} onStale={() => void queryClient.invalidateQueries({ queryKey: ["admin", "products"] })} showDescription={expanded} identity={(
+      <ProductPhotosEditor product={product} onSaved={updated => { applyUpdate(updated); if (Boolean(product.image) !== Boolean(updated.image)) void queryClient.invalidateQueries({ queryKey: ["admin", "products", "page"] }); }} onStale={() => void queryClient.invalidateQueries({ queryKey: ["admin", "products"] })} showDescription={expanded} identity={(
         <div className="admin-product-card__details admin-product-card__identity" dir={isArabic ? "rtl" : "ltr"} lang={cardLanguage}>
           {editingName ? <form className="admin-product-inline-name" onSubmit={event => { event.preventDefault(); const value = nameDraft.trim(); if (value.length < 2) return; nameSave.mutate(isArabic ? { nameAr: value } : { name: value }); }}>
             <label><span className="sr-only">{adminIsArabic ? "اسم المنتج" : "Product name"}</span><input autoFocus required minLength={2} maxLength={120} value={nameDraft} onChange={event => setNameDraft(event.target.value)} /></label>
             <div className="admin-product-inline-actions"><button type="submit" className="primary-button" disabled={nameSave.isPending}>{adminIsArabic ? "حفظ" : "Save"}</button><button type="button" className="primary-button primary-button--secondary" disabled={nameSave.isPending} onClick={() => { setEditingName(false); setNameError(""); }}>{adminIsArabic ? "إلغاء" : "Cancel"}</button></div>
             {nameError ? <p role="alert">{nameError}</p> : null}
-          </form> : <h2 className="admin-product-card__name"><button type="button" className="admin-product-name-trigger" title={adminIsArabic ? "تعديل الاسم" : "Edit name"} onClick={() => { setNameDraft(isArabic ? product.nameAr ?? "" : product.name); setEditingName(true); }}>{shownName}</button></h2>}
-          <ProductCategoryEditor productId={product.id} label={shownCategory} />
+          </form> : <h2 className="admin-product-card__name"><button type="button" className="admin-product-name-trigger" title={adminIsArabic ? "تعديل الاسم" : "Edit name"} onClick={() => { nameSave.reset(); setNameDraft(isArabic ? product.nameAr ?? "" : product.name); setEditingName(true); }}>{shownName}</button></h2>}
+          <ProductCategoryEditor productId={product.id} label={shownCategory} sortOrder={product.categorySortOrder} ownerPriority={product.categoryOwnerPriority} />
           {missingArabic ? <p className="admin-product-card__hint">{t.noArabic}</p> : null}
         <div className="admin-product-card__controls">
 
@@ -332,6 +342,8 @@ function ProductRow({ product }: { product: AdminProduct }) {
         </div>
 
         <div aria-live="polite" className="admin-product-save-status">{statusText}</div>
+        {isPublished ? <div className="admin-product-links"><a href={productPath} target="_blank" rel="noopener noreferrer">{adminIsArabic ? "عرض المنتج" : "View product"}</a><button type="button" onClick={() => void copyLink()}>{adminIsArabic ? "نسخ الرابط" : "Copy link"}</button></div> : null}
+        {isPublished && linkMessage ? <p role="status" className="admin-product-link-status">{linkMessage}</p> : null}
         <div className="admin-product-card__top">
           <button type="button" className="admin-product-card__expand" aria-expanded={expanded} aria-controls={`product-controls-${product.id}`} aria-label={`${adminIsArabic ? (expanded ? "طي خيارات" : "توسيع خيارات") : (expanded ? "Collapse options for" : "Expand options for")} ${product.name}`} onClick={() => setExpanded(value => !value)}>
             <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="m4 7 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -388,7 +400,17 @@ function ProductRow({ product }: { product: AdminProduct }) {
   );
 }
 
-export function AdminProductsPage() {
+function NewPlantRouteGuard({ dirty, busy, isArabic }: { dirty: boolean; busy: boolean; isArabic: boolean }) {
+  const blocker = useBlocker(dirty || busy);
+  if (blocker.state !== "blocked") return null;
+  return <div className="blog-editor__warning" role="alertdialog" aria-labelledby="new-plant-unsaved-title">
+    <h3 id="new-plant-unsaved-title">{isArabic ? "تغييرات نبات غير محفوظة" : "Unsaved new plant"}</h3>
+    <p>{isArabic ? "يمكنك متابعة التعديل أو تجاهل المسودة. لا تغادر أثناء الرفع." : "Keep editing or discard the draft. Do not leave during an upload."}</p>
+    <button type="button" autoFocus onClick={() => blocker.reset()}>{isArabic ? "متابعة التعديل" : "Keep editing"}</button>
+    <button type="button" disabled={busy} onClick={() => blocker.proceed()}>{isArabic ? "تجاهل التغييرات" : "Discard changes"}</button>
+  </div>;
+}
+export function AdminProductsPage({ guardNavigation = false }: { guardNavigation?: boolean } = {}) {
   const { content, isArabic } = useSiteLanguage();
   const t = isArabic ? { add: "إضافة نبات", name: "الاسم", arabicName: "الاسم العربي", slug: "الرابط المختصر", sku: "رمز المنتج", category: "الفئة", arabicCategory: "الفئة العربية", light: "الإضاءة (اختياري، اتركها فارغة للأحواض والتربة والإكسسوارات)", arabicLight: "الإضاءة بالعربية (اختياري)", price: "السعر (ر.ق)", cost: "التكلفة (ر.ق)", description: "الوصف", arabicDescription: "الوصف العربي", alt: "النص البديل للصورة", image: "صور النبات (اختيارية، من 1 إلى 3)", preview: (n: number) => `الصورة المحددة ${n}`, tooMany: "اختر 3 صور كحد أقصى.", sameTwice: "اخترت الصورة نفسها مرتين.", step: (n: number, total: number) => `جارٍ إضافة الصورة ${n} من ${total}…`, partial: "أُضيف النبات، لكن تعذر رفع بعض الصور. أضفها من بطاقة المنتج.", unpricedHint: "بسعر 0 ر.ق يُحفظ النبات غير منشور؛ وإذا نشرته يرى العملاء «السعر قريبًا» ولا يمكنهم طلبه.", adding: "جارٍ الإضافة…", product: "المنتج", status: "الحالة", loading: "جارٍ تحميل المنتجات…", loadError: "تعذر تحميل المنتجات.", addError: "تعذر إضافة النبات", newPlant: "نبات جديد", close: "إغلاق النموذج" } : { add: "Add plant", name: "Name", arabicName: "Arabic name", slug: "Slug", sku: "SKU", category: "Category", arabicCategory: "Arabic category", light: "Light (optional, leave empty for pots, soil and accessories)", arabicLight: "Arabic light (optional)", price: "Price (QAR)", cost: "Cost (QAR)", description: "Description", arabicDescription: "Arabic description", alt: "Image alt text", image: "Plant photos (optional, 1 to 3)", preview: (n: number) => `Selected photo ${n}`, tooMany: "Choose at most 3 photos.", sameTwice: "The same photo was chosen twice.", step: (n: number, total: number) => `Adding photo ${n} of ${total}…`, partial: "The plant was added, but some photos could not be uploaded. Add them from the product card.", unpricedHint: "At 0 QAR the plant is saved unpublished; if you publish it, customers see \"Price coming soon\" and cannot order it.", adding: "Adding…", product: "Product", status: "Status", loading: "Loading products…", loadError: "Could not load products.", addError: "Could not add plant", newPlant: "New plant", close: "Close form" };
   const queryClient = useQueryClient();
@@ -410,7 +432,10 @@ export function AdminProductsPage() {
   const photoSelection = useRef(0);
   const [readingPhotos, setReadingPhotos] = useState(false);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
+  const [crops, setCrops] = useState<Record<number, CatalogueCrop | null>>({});
+  const [framingIndex, setFramingIndex] = useState<number | null>(null);
   const [createStep, setCreateStep] = useState("");
+  const [createNotice, setCreateNotice] = useState("");
   const imageInput = useRef<HTMLInputElement>(null);
   const putInList = (product: AdminProduct) => {
     updateCachedLists<AdminProduct>(queryClient, ["admin", "products"], (items) => items.map((item) => item.id === product.id ? product : item));
@@ -419,16 +444,20 @@ export function AdminProductsPage() {
   // The product is made with its first photo; the others are then added one at a time. If an extra photo fails, the
   // product stays (it is complete with one photo) and the owner is told to add the rest from its card.
   const create = useMutation({
-    mutationFn: async ({ input, files }: { input: CreateAdminProductFields; files: File[] }) => {
+    mutationFn: async ({ input, files, framing }: { input: CreateAdminProductFields; files: File[]; framing: Record<number, CatalogueCrop | null> }) => {
       if (files.length === 0) {
         return { product: await adminApi.createProduct(input), partial: false };
       }
       const progress = (n: number) => (step: PhotoProgress) => { if (step.step !== "saving") setCreateStep(t.step(n, files.length)); };
-      let product = await adminApi.createProductWithImage(input, files[0], undefined, progress(1));
+      let product = framing[0]
+        ? await adminApi.createProductWithImage(input, files[0], undefined, progress(1), framing[0])
+        : await adminApi.createProductWithImage(input, files[0], undefined, progress(1));
       putInList(product);
       for (const [index, file] of files.slice(1).entries()) {
         try {
-          product = await adminApi.addPhoto(product.id, file, input.imageAltText?.trim() || product.name, progress(index + 2));
+          product = framing[index + 1]
+            ? await adminApi.addPhoto(product.id, file, input.imageAltText?.trim() || product.name, progress(index + 2), undefined, framing[index + 1])
+            : await adminApi.addPhoto(product.id, file, input.imageAltText?.trim() || product.name, progress(index + 2));
           putInList(product);
         } catch {
           return { product, partial: true };
@@ -443,23 +472,26 @@ export function AdminProductsPage() {
       void queryClient.invalidateQueries({ queryKey: ["products"] });
       setForm(emptyForm);
       setImageFiles([]);
-      setImagePreviews([]);
+      setImagePreviews([]); setCrops({}); setFramingIndex(null);
       if (imageInput.current) imageInput.current.value = "";
       setFormError(partial ? t.partial : "");
+      setCreateNotice(partial ? "" : (isArabic ? "تم إضافة النبات" : "Plant added successfully"));
     },
     onError: (error) => setFormError(friendlyError(error, isArabic ? "ar" : "en")),
     onSettled: () => setCreateStep(""),
   });
 
   function updateField(field: keyof typeof form, value: string | number) {
+    setCreateNotice("");
     setForm((current) => ({ ...current, [field]: value }));
   }
 
   async function readImages(files: File[]) {
+    setCreateNotice("");
     const selection = ++photoSelection.current;
     setReadingPhotos(false);
     setImageFiles([]);
-    setImagePreviews([]);
+    setImagePreviews([]); setCrops({}); setFramingIndex(null);
     if (files.length === 0) return;
     const problem = files.length > MAX_PRODUCT_PHOTOS ? t.tooMany : files.map((file) => imageProblem(file, isArabic)).find(Boolean);
     if (problem) { setFormError(problem); return; }
@@ -482,10 +514,11 @@ export function AdminProductsPage() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (readingPhotos || create.isPending) return;
-    setFormError("");
+    if (readingPhotos || create.isPending || framingIndex !== null) return;
+    setFormError(""); setCreateNotice("");
     create.mutate({
       files: imageFiles,
+      framing: crops,
       input: {
         ...form,
         imageAltText: imageFiles.length ? form.imageAltText?.trim() || form.name.trim().replace(/^[a-z]/, letter => letter.toUpperCase()) : undefined,
@@ -497,9 +530,18 @@ export function AdminProductsPage() {
     });
   }
 
+  // Closing the form retains its draft; protect browser reload/close while work is unfinished.
+  const dirty = JSON.stringify(form) !== JSON.stringify(emptyForm) || imageFiles.length > 0 || readingPhotos || create.isPending;
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
   const views: Record<ProductView, string> = isArabic
-    ? { all: "الكل", drafts: "غير منشور", review: "يحتاج مراجعة", featured: "مميز", unpriced: "السعر غير مؤكد" }
-    : { all: "All", drafts: "Unpublished", review: "Needs review", featured: "Featured", unpriced: "Price not confirmed" };
+    ? { all: "الكل", drafts: "غير منشور", review: "يحتاج مراجعة", featured: "مميز", unpriced: "السعر غير مؤكد", "no-photo": "بلا صورة", uncategorized: "بلا تصنيف", "missing-arabic": "نص عربي ناقص" }
+    : { all: "All", drafts: "Unpublished", review: "Needs review", featured: "Featured", unpriced: "Price not confirmed", "no-photo": "No photo", uncategorized: "No category", "missing-arabic": "Missing Arabic" };
   const listCopy = isArabic
     ? { search: "البحث في المنتجات", placeholder: "الاسم أو الرمز أو الاسم العلمي…", sort: "الترتيب", sorts: { name: "الاسم", newest: "الأحدث", "price-asc": "السعر: الأقل أولًا", "price-desc": "السعر: الأعلى أولًا" }, empty: "لا توجد منتجات مطابقة." }
     : { search: "Search products", placeholder: "Name, SKU or botanical name…", sort: "Sort", sorts: { name: "Name", newest: "Newest", "price-asc": "Price: low to high", "price-desc": "Price: high to low" }, empty: "No products match." };
@@ -514,8 +556,9 @@ export function AdminProductsPage() {
         <h1>{content.admin.products}</h1>
       </div>
 
+      {guardNavigation ? <NewPlantRouteGuard dirty={dirty} busy={readingPhotos || create.isPending} isArabic={isArabic} /> : null}
       <section className="admin-product-form-card">
-        <button type="button" className="primary-button admin-product-form-card__toggle" aria-expanded={formOpen} aria-controls="admin-new-plant" onClick={() => setFormOpen((open) => !open)}>
+        <button type="button" className="primary-button admin-product-form-card__toggle" disabled={create.isPending || framingIndex !== null} aria-expanded={formOpen} aria-controls="admin-new-plant" onClick={() => setFormOpen((open) => !open)}>
           {formOpen ? t.close : `+ ${t.newPlant}`}
         </button>
         {formOpen ? (
@@ -534,21 +577,28 @@ export function AdminProductsPage() {
           <label>{t.cost}<input required type="number" min="0" step="1" value={form.costPrice} onChange={(event) => updateField("costPrice", Number(event.target.value))} /></label>
           <label className="admin-product-form__full">{t.description}<textarea required minLength={10} value={form.description} onChange={(event) => updateField("description", event.target.value)} /></label>
           <label className="admin-product-form__full">{t.arabicDescription}<textarea dir="rtl" required minLength={10} value={form.descriptionAr} onChange={(event) => updateField("descriptionAr", event.target.value)} /></label>
-          <label>{t.image}<input ref={imageInput} type="file" multiple disabled={create.isPending} accept={acceptedPhotoTypes()} onChange={(event) => void readImages([...(event.target.files ?? [])])} /><span className="admin-product-form__hint">{isArabic ? "اختيارية؛ يمكن إضافة الصور لاحقًا." : "Optional; photographs can be added later."}</span></label>
+          <label>{t.image}<input ref={imageInput} type="file" multiple disabled={create.isPending || framingIndex !== null} accept={acceptedPhotoTypes()} onChange={(event) => void readImages([...(event.target.files ?? [])])} /><span className="admin-product-form__hint">{isArabic ? "اختيارية؛ يمكن إضافة الصور لاحقًا." : "Optional; photographs can be added later."}</span></label>
         </div>
         <details className="admin-product-form__accessibility"><summary>{isArabic ? "وصف الصورة (اختياري)" : "Photo accessibility (optional)"}</summary><label>{t.alt}<input maxLength={200} value={form.imageAltText ?? ""} onChange={event => updateField("imageAltText", event.target.value)} placeholder={form.name} /></label><p className="admin-product-form__hint">{isArabic ? "يُستخدم اسم المنتج تلقائيًا إذا تُرك الوصف فارغًا." : "The product name is used automatically when left blank."}</p></details>
         {imagePreviews.length ? (
           <ol className="admin-product-form__photos">
             {imagePreviews.map((preview, index) => (
-              <li key={index}><img className="admin-product-form__preview" src={preview} alt={t.preview(index + 1)} />{index === 0 ? <span>{isArabic ? "الرئيسية" : "Main"}</span> : null}</li>
+              <li key={index}><div className="admin-product-form__preview-frame"><img className="admin-product-form__preview" src={preview} alt={t.preview(index + 1)} style={crops[index] ? catalogueCropStyle(crops[index]!) : undefined} /></div>
+                {index === 0 ? <span>{isArabic ? "الرئيسية" : "Main"}</span> : null}
+                <button type="button" disabled={create.isPending || readingPhotos || framingIndex !== null || !preview} onClick={() => setFramingIndex(index)}>{isArabic ? `ضبط الصورة ${index + 1}` : `Frame photo ${index + 1}`}</button>
+              </li>
             ))}
           </ol>
         ) : null}
+        {framingIndex !== null && imagePreviews[framingIndex] ? <PhotoFramingEditor key={framingIndex} draft isArabic={isArabic} busy={create.isPending}
+          photo={{ key: String(framingIndex), url: imagePreviews[framingIndex], detailUrl: null, altText: t.preview(framingIndex + 1), width: null, height: null, contentHash: null, catalogueCrop: crops[framingIndex] ? JSON.stringify(crops[framingIndex]) : null }}
+          onSave={crop => { setCrops(current => ({ ...current, [framingIndex]: crop })); setFramingIndex(null); }} onCancel={() => setFramingIndex(null)} /> : null}
         {createStep ? <p role="status">{createStep}</p> : null}
-        {formError ? <p role="alert">{formError}</p> : null}
-        <button className="primary-button" type="submit" disabled={create.isPending || readingPhotos}>{create.isPending ? t.adding : t.add}</button>
+        <button className="primary-button" type="submit" disabled={create.isPending || readingPhotos || framingIndex !== null}>{create.isPending ? t.adding : t.add}</button>
       </form>
         ) : null}
+        {formError ? <p role="alert">{formError}</p> : null}
+        {createNotice ? <p role="status" className="admin-product-save-status">{createNotice}</p> : null}
       </section>
 
       <div className="table-card admin-products-panel">

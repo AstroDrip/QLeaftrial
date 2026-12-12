@@ -2,6 +2,7 @@ import type { ImgHTMLAttributes } from "react";
 import { FallbackImage } from "./FallbackImage";
 import { ProductImagePlaceholder } from "./ProductImagePlaceholder";
 import type { ProductMedia } from "../features/catalog/product-types";
+import { readCatalogueCrop, catalogueCropStyle } from "../../../api/src/lib/photo-framing";
 
 type ProductImageProps = Omit<
   ImgHTMLAttributes<HTMLImageElement>,
@@ -42,6 +43,7 @@ export function ProductImage({
   const sourceSet = responsive
     ? `${catalog.url} ${catalog.width}w, ${detail.url} ${detail.width}w`
     : undefined;
+  const crop = catalogueOnly ? readCatalogueCrop(preferred?.catalogueCrop) : null;
   if (!preferred && !fallbackSrc) {
     return (
       <ProductImagePlaceholder
@@ -53,6 +55,7 @@ export function ProductImage({
   const image = (
     <FallbackImage
       {...imageProps}
+      style={crop ? { ...imageProps.style, ...catalogueCropStyle(crop) } : imageProps.style}
       fallbackSrc={fallbackSrc}
       src={preferred?.url ?? fallbackSrc ?? "/images/hero/leaf-1.svg"}
       alt={preferred?.altText || alt}

@@ -1,6 +1,6 @@
 import "./home.css";
 import { useEffect, useMemo, useRef } from "react";
-import { Link } from "react-router-dom";
+import { LocalizedLink as Link } from "../../app/localized-links";
 import { useQuery } from "@tanstack/react-query";
 import { useSiteLanguage, useStoreSettings } from "../../app/providers";
 import { prefetchRoute } from "../../app/route-modules";
@@ -15,7 +15,7 @@ import { catalogueListResponse, catalogueProductToSummary, sortCatalogue } from 
 import { friendlyError } from "../../lib/friendly-error";
 import type { ProductSummary } from "../catalog/product-types";
 import type { CatalogueProduct } from "../catalog/catalogue-types";
-import { categoryName, findShopCategory, orderedCategoryCounts } from "../catalog/shop-categories";
+import { CATEGORY_PLACEHOLDER, categoryName, findShopCategory, orderedCategoryCounts } from "../catalog/shop-categories";
 import { readHomeBootstrap } from "./home-bootstrap";
 import { pickShelves, shelfPools, LOW_LIGHT, type ShelfProduct } from "./home-shelves";
 import { sessionSeed } from "./home-seed";
@@ -24,7 +24,7 @@ import { startPhotos } from "./start-photos";
 // Each category's photograph is set in lib/shop-categories.ts; unlisted categories fall back to a leaf drawing.
 function categoryImage(category: string): { image: string; srcSet?: string } {
   const found = findShopCategory(category);
-  return found ? { image: `${found.image}-640.webp`, srcSet: `${found.image}-480.webp 480w, ${found.image}-640.webp 640w, ${found.image}-960.webp 960w` } : { image: "/images/hero/leaf-1.svg" };
+  return found && found.image !== CATEGORY_PLACEHOLDER ? { image: `${found.image}-640.webp`, srcSet: `${found.image}-480.webp 480w, ${found.image}-640.webp 640w, ${found.image}-960.webp 960w` } : { image: CATEGORY_PLACEHOLDER };
 }
 
 function railLabel(key: string, ar: boolean) {
@@ -102,11 +102,11 @@ export function HomePage() {
   const useBootstrap = Boolean(bootstrap) && (!catalogue.data || catalogueFreshness(catalogue.data) < catalogueFreshness(bootstrap));
   const shownProducts: CatalogueProduct[] | undefined = useBootstrap ? bootstrap!.products : catalogue.data?.products;
   const savedFeatured = shownProducts
-    ? catalogueListResponse(shownProducts, { page: 1, sort: "owner", lang: language }).items
+    ? catalogueListResponse(shownProducts, { page: 1, sort: "owner", scope: "home", lang: language }).items
     : undefined;
   const products = useQuery({
     queryKey: ["products", "home", language],
-    queryFn: () => productApi.list({ page: 1, sort: "owner", lang: language }),
+    queryFn: () => productApi.list({ page: 1, sort: "owner", scope: "home", lang: language }),
     staleTime: 60_000,
   });
   const filters = useQuery({ queryKey: ["catalog-filters"], queryFn: () => productApi.filters(), staleTime: 300_000 });
@@ -142,7 +142,7 @@ export function HomePage() {
 
   return (
     <article className="home" data-testid="home-page">
-      <Seo title="QLeaves" description={isArabic ? "QLeaves متجر إلكتروني للنباتات في قطر: نباتات داخلية وخارجية مختارة بعناية مع التوصيل داخل قطر." : "QLeaves is an online plant store in Qatar: hand-picked indoor and outdoor plants, delivered across Qatar."} path="/" structuredData={qleavesStructuredData} />
+      <Seo title={isArabic ? "نباتات داخلية وخارجية في قطر" : "Indoor & Outdoor Plants in Qatar"} description={isArabic ? "QLeaves متجر إلكتروني للنباتات في قطر: نباتات داخلية وخارجية مختارة بعناية مع التوصيل داخل قطر." : "QLeaves is an online plant store in Qatar: hand-picked indoor and outdoor plants, delivered across Qatar."} path="/" structuredData={qleavesStructuredData} />
 
       {/* The hero holds still while Shop by Category slides up over it (the sheet's soft blurred edge passes over
           the photo); once the categories have passed, the hero is released and the shelves follow as normal. */}

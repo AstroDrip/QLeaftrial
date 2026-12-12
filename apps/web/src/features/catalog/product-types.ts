@@ -12,6 +12,7 @@ export interface ProductMedia {
   purpose?: "catalog" | "detail" | null;
   /** Links a photograph's catalogue and detail files (empty on older photographs). */
   photoKey?: string | null;
+  catalogueCrop?: string | null;
 }
 
 export interface ProductSummary {
@@ -70,6 +71,7 @@ export interface ProductListResponse {
 }
 
 export interface ProductListParams {
+  scope?: "home";
   space?: string;
   q?: string;
   category?: string;

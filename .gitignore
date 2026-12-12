@@ -70,3 +70,8 @@ local-copy.json
 *.log.*
 *.crt
 *.cer
+
+# Batch-specific browser diagnostics must never enter the release index.
+/apps/web/qleaves-batch-*/
+/apps/web/qleaves-hover-diagnostic/
+/apps/web/qleaves-pagination-diagnostic/

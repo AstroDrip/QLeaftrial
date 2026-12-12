@@ -7,6 +7,8 @@ import { friendlyError } from "../../lib/friendly-error";
 import { useSiteLanguage } from "../../app/providers";
 import { MAX_PRODUCT_PHOTOS, adminApi, photoFingerprint, type AdminPhoto, type AdminProduct, type PhotoProgress } from "./admin-api";
 import { acceptedPhotoTypes, imageProblem } from "./product-photo-files";
+import { PhotoFramingEditor } from "./PhotoFramingEditor";
+import type { CatalogueCrop } from "../../../../api/src/lib/photo-framing";
 
 // A product's photographs in admin: up to three, the first is the main one. Choose a photo in the strip to see it
 // large and act on it (make main, move, replace, remove, describe); empty slots add a photo; photos can also be
@@ -35,6 +37,7 @@ type Action =
   | { kind: "replace"; key: string; file: File }
   | { kind: "remove"; key: string }
   | { kind: "order"; keys: string[] }
+  | { kind: "frame"; key: string; crop: CatalogueCrop | null; expectedCrop: string | null }
   | { kind: "describe"; key: string; altText: string };
 
 export function ProductPhotosEditor({ product, onSaved, onStale, identity, showDescription = true }: { product: AdminProduct; onSaved: (product: AdminProduct) => void; onStale: () => void; identity?: ReactNode; showDescription?: boolean }) {
@@ -46,7 +49,9 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity, showD
   const [choosing, setChoosing] = useState(false);
   const [progress, setProgress] = useState<PhotoProgress | null>(null);
   const [problem, setProblem] = useState("");
+  const [notice, setNotice] = useState("");
   const [asking, setAsking] = useState(false);
+  const [framing, setFraming] = useState<AdminPhoto | null>(null);
   const [altText, setAltText] = useState(photos[0]?.altText ?? "");
   const [dragging, setDragging] = useState<number | null>(null);
   const addInput = useRef<HTMLInputElement>(null);
@@ -64,12 +69,15 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity, showD
         case "remove": return adminApi.removePhoto(product.id, action.key);
         case "order": return adminApi.reorderPhotos(product.id, action.keys);
         case "describe": return adminApi.describePhoto(product.id, action.key, action.altText);
+        case "frame": return adminApi.framePhoto(product.id, action.key, action.crop, action.expectedCrop);
       }
     },
     scope: { id: `admin-product-photos-${product.id}` },
-    onMutate: () => { setProblem(""); },
+    onMutate: () => { setProblem(""); setNotice(""); },
     onSuccess: (updated, action) => {
       onSaved(updated);
+      setNotice(action.kind === "frame" ? (isArabic ? "تم حفظ التأطير" : "Framing saved") : (isArabic ? "تم حفظ تغييرات الصور" : "Photo changes saved"));
+      if (action.kind === "frame") setFraming(null);
       if (action.kind === "add") setSelected((updated.photos?.length ?? 1) - 1);
       if (action.kind === "remove") setSelected((index) => Math.max(0, Math.min(index, (updated.photos?.length ?? 1) - 1)));
       if (action.kind === "order") setSelected(action.keys.indexOf(current?.key ?? "") >= 0 ? action.keys.indexOf(current!.key) : 0);
@@ -79,13 +87,14 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity, showD
         if (error.code === "DUPLICATE_PHOTO") return setProblem(t.duplicate);
         if (error.code === "PHOTO_LIMIT") return setProblem(t.limit);
         if (error.code === "LAST_PHOTO") return setProblem(t.last);
-        if (error.code === "PHOTOS_CHANGED" || error.code === "PHOTO_NOT_FOUND") { onStale(); return setProblem(t.changed); }
+        if (error.code === "PHOTOS_CHANGED" || error.code === "PHOTO_NOT_FOUND") { setFraming(null); onStale(); return setProblem(t.changed); }
       }
       setProblem(friendlyError(error, isArabic ? "ar" : "en"));
     },
     onSettled: () => setProgress(null),
   });
-  const busy = choosing || run.isPending;
+  const saving = choosing || run.isPending;
+  const busy = saving || Boolean(framing);
 
   async function choose(file: File | undefined, kind: "add" | "replace") {
     if (addInput.current) addInput.current.value = "";
@@ -97,7 +106,7 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity, showD
     // Lock the editor before asynchronous hashing, not only once the upload starts.
     choosingRef.current = true;
     setChoosing(true);
-    setProblem("");
+    setProblem(""); setNotice("");
     try {
       const fingerprint = await photoFingerprint(file);
       if (fingerprint && photos.some((photo, index) => photo.contentHash === fingerprint && !(kind === "replace" && index === selected))) return setProblem(t.duplicate);
@@ -120,12 +129,12 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity, showD
     setDragging(null);
   };
 
-  const status = (choosing && !run.isPending) || progress?.step === "preparing" ? t.preparing : progress?.step === "uploading" ? t.uploading(progress.done, progress.total) : progress?.step === "saving" || busy ? t.saving : "";
+  const status = (choosing && !run.isPending) || progress?.step === "preparing" ? t.preparing : progress?.step === "uploading" ? t.uploading(progress.done, progress.total) : progress?.step === "saving" || saving ? t.saving : "";
   const editable = photos.length > 0 && Boolean(current?.key);
 
   return (
     <div className="admin-photos" data-testid="product-photos-editor">
-      <div className={`admin-photos__main${busy ? " is-busy" : ""}`}>
+      <div className={`admin-photos__main${saving ? " is-busy" : ""}`}>
         {current ? (
           <FallbackImage className="admin-product-card__image" src={current.detailUrl ?? current.url} alt={current.altText ?? ""} />
         ) : (
@@ -173,6 +182,7 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity, showD
       {editable ? (
         <>
           <div className="admin-photos__actions" role="group" aria-label={t.photo(selected + 1, photos.length)}>
+            <button type="button" disabled={busy} onClick={() => { setProblem(""); setFraming(current); }}>{isArabic ? "ضبط صورة البطاقة" : "Adjust card photo"}</button>
             <button type="button" disabled={busy || selected === 0} onClick={() => move(selected, 0)}>{t.makeMain}</button>
             <button type="button" disabled={busy || selected === 0} onClick={() => move(selected, selected - 1)}>{t.earlier}</button>
             <button type="button" disabled={busy || selected >= photos.length - 1} onClick={() => move(selected, selected + 1)}>{t.later}</button>
@@ -188,6 +198,9 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity, showD
           ) : null}
         </>
       ) : null}
+      {framing ? <PhotoFramingEditor key={framing.key + framing.url} photo={framing} isArabic={isArabic} busy={saving}
+        onCancel={() => { setFraming(null); setProblem(""); }}
+        onSave={(crop, expectedCrop) => run.mutate({ kind: "frame", key: framing.key, crop, expectedCrop })} /> : null}
       {identity}
       {editable ? (
           <details className="admin-photos__description-options" hidden={!showDescription}>
@@ -210,7 +223,7 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity, showD
           </form>
           </details>
       ) : null}
-      {problem ? <p role="alert" className="admin-photos__error">{problem}</p> : null}
+      {problem ? <p role="alert" className="admin-photos__error">{problem}</p> : notice && !saving ? <p role="status" className="admin-photos__saved">{notice}</p> : null}
     </div>
   );
 }

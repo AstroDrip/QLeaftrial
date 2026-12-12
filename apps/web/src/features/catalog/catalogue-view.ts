@@ -3,7 +3,7 @@ import type { CatalogueMedia, CatalogueProduct } from "./catalogue-types";
 import type { ProductDetail, ProductListParams, ProductListResponse, ProductMedia, ProductSummary } from "./product-types";
 import { searchProducts } from "./search";
 import { canonicalCategory } from "./shop-categories";
-import { compareCategorizedProducts, categoryDescendantSlugs } from "../../../../api/src/lib/category-hierarchy";
+import { orderCatalogueProducts, categoryDescendantSlugs } from "../../../../api/src/lib/category-hierarchy";
 import { inSize, placementValues } from "./product-size";
 import { matchesLight } from "../../../../api/src/lib/light-filter";
 import { productExcerpt } from "../../../../api/src/lib/product-excerpt";
@@ -22,6 +22,7 @@ function mediaToSummary(medium: CatalogueMedia | null): ProductMedia | null {
     height: medium.height,
     purpose: medium.purpose === "catalog" || medium.purpose === "detail" ? medium.purpose : undefined,
     photoKey: medium.photoKey,
+    catalogueCrop: medium.catalogueCrop ?? null,
   };
 }
 
@@ -90,22 +91,22 @@ export function filterCatalogue(products: CatalogueProduct[], params: ProductLis
   });
 }
 
-export function sortCatalogue(products: CatalogueProduct[], sort: ProductListParams["sort"]): CatalogueProduct[] {
+export function sortCatalogue(products: CatalogueProduct[], sort: ProductListParams["sort"], mixCategories = false, categoryOrder?: readonly string[]): CatalogueProduct[] {
   // Best match: filterCatalogue already returns search results in ranked order.
   if (sort === "relevance") return products;
+  if (!sort || sort === "owner") return orderCatalogueProducts(products, mixCategories, categoryOrder);
   return [...products].sort((a, b) => {
     if (sort === "price-asc") return a.priceQar - b.priceQar || a.slug.localeCompare(b.slug);
     if (sort === "price-desc") return b.priceQar - a.priceQar || a.slug.localeCompare(b.slug);
     if (sort === "newest") return (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || a.slug.localeCompare(b.slug);
     if (sort === "featured") return Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || a.slug.localeCompare(b.slug);
-    if (sort === "name-asc") return a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug);
-    return compareCategorizedProducts(a, b);
+    return a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug); // name-asc
   });
 }
 
-export function catalogueListResponse(products: CatalogueProduct[], params: ProductListParams): ProductListResponse {
+export function catalogueListResponse(products: CatalogueProduct[], params: ProductListParams, categoryOrder?: readonly string[]): ProductListResponse {
   const sort = params.sort ?? (params.q?.trim() ? "relevance" : undefined);
-  const sorted = sortCatalogue(filterCatalogue(products, params), sort);
+  const sorted = sortCatalogue(filterCatalogue(products, params), sort, !params.category && params.scope !== "home", categoryOrder);
   const totalItems = sorted.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
   const page = Math.min(Math.max(params.page ?? 1, 1), totalPages);

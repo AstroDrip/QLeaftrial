@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { LocalizedLink as Link } from "../app/localized-links";
+import { localizedPath } from "../../../api/src/lib/public-language";
 import { useSiteLanguage } from "../app/providers";
 import { productApi } from "../features/catalog/product-api";
 import { localizeProduct } from "../features/catalog/localize-product";
@@ -34,19 +36,22 @@ export function HeaderSearch() {
   const [expanded, setExpanded] = useState(false);
   const [expandedWidth, setExpandedWidth] = useState(MAX_WIDTH);
   const [active, setActive] = useState(-1);
-  const query = useDebounced(term.trim());
+  const trimmed = term.trim();
+  const query = useDebounced(trimmed);
+  const current = expanded && open && query === trimmed && query.length > 0;
 
   const suggestions = useQuery({
-    queryKey: ["products", "suggest", query, language],
-    queryFn: () => productApi.list({ q: query, page: 1, lang: language }),
-    enabled: query.length >= 2,
+    queryKey: ["products", "suggest", current ? query : "", language],
+    queryFn: ({ signal }) => productApi.list({ q: query, page: 1, lang: language }, signal),
+    enabled: current,
     staleTime: 60_000,
   });
   const items = (suggestions.data?.items ?? []).slice(0, SUGGESTION_LIMIT);
-  const showResults = expanded && open && query.length >= 2 && !suggestions.isPending;
+  const unavailable = suggestions.isError || suggestions.fetchStatus === "paused";
+  const showResults = current && (!suggestions.isPending || unavailable);
 
   useEffect(() => { setOpen(false); setExpanded(false); }, [pathname]);
-  useEffect(() => { setActive(-1); }, [query]);
+  useEffect(() => { setActive(-1); }, [trimmed, language]);
   // The capsule grows away from the icon, so it may only use the free space on that side: it stops
   // short of the logo and any visible navigation instead of covering them.
   useEffect(() => {
@@ -95,10 +100,10 @@ export function HeaderSearch() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = term.trim();
-    if (active >= 0 && items[active]) {
-      navigate(`/plants/${items[active].slug}`);
+    if (showResults && !unavailable && active >= 0 && items[active]) {
+      navigate(localizedPath(`/plants/${items[active].slug}`, language));
     } else {
-      navigate(value ? `/shop?q=${encodeURIComponent(value)}` : "/shop");
+      navigate(localizedPath(value ? `/shop?q=${encodeURIComponent(value)}` : "/shop", language));
     }
     setOpen(false);
     input.current?.blur();
@@ -106,7 +111,7 @@ export function HeaderSearch() {
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") { setOpen(false); setExpanded(false); container.current?.querySelector<HTMLButtonElement>(".header-search__toggle")?.focus(); return; }
-    if (!showResults || items.length === 0) return;
+    if (!showResults || unavailable || items.length === 0) return;
     if (event.key === "ArrowDown") { event.preventDefault(); setActive((index) => (index + 1) % items.length); }
     if (event.key === "ArrowUp") { event.preventDefault(); setActive((index) => (index - 1 + items.length) % items.length); }
   }
@@ -145,17 +150,20 @@ export function HeaderSearch() {
           aria-expanded={showResults}
           aria-controls={listId}
           aria-autocomplete="list"
-          aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+          aria-activedescendant={showResults && !unavailable && active >= 0 && items[active] ? `${listId}-${active}` : undefined}
+          maxLength={100}
           enterKeyHint="search"
           tabIndex={expanded ? 0 : -1}
-          onChange={(event) => { setTerm(event.target.value); setOpen(true); }}
+          onChange={(event) => { setActive(-1); setTerm(event.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
         />
       </form>
       {showResults ? (
         <ul id={listId} className="header-search__results" role="listbox" aria-label={label}>
-          {items.length === 0 ? (
+          {unavailable ? (
+            <li className="header-search__empty" role="status">{isArabic ? "تعذر تحميل الاقتراحات. اضغط إدخال للبحث." : "Suggestions unavailable. Press Enter to search."}</li>
+          ) : items.length === 0 ? (
             <li className="header-search__empty">{isArabic ? "لا توجد نباتات مطابقة" : "No plants match your search"}</li>
           ) : items.map((product, index) => {
             const localized = localizeProduct(product, isArabic);
@@ -169,7 +177,7 @@ export function HeaderSearch() {
               </li>
             );
           })}
-          {items.length > 0 ? (
+          {!unavailable && items.length > 0 ? (
             <li>
               <Link className="header-search__all" to={`/shop?q=${encodeURIComponent(query)}`} tabIndex={-1}>
                 {isArabic ? `عرض كل النتائج (${suggestions.data?.totalItems ?? 0})` : `See all results (${suggestions.data?.totalItems ?? 0})`}

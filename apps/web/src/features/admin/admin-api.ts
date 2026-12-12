@@ -1,4 +1,5 @@
 import type { AdminPage } from "./admin-list";
+import { fitCropToImage, type CatalogueCrop } from "../../../../api/src/lib/photo-framing";
 import { errorFromResponse } from "../../lib/api-error";
 import type { StoreSettings } from "../../app/providers";
 import { createProductImageVariants, type ProductImageVariant } from "./product-image-variants";
@@ -6,6 +7,8 @@ import { createProductImageVariants, type ProductImageVariant } from "./product-
 export interface AdminSession { name: string }
 export interface AdminProduct {
   assignedCategory?: string | null;
+  categorySortOrder?: number | null;
+  categoryOwnerPriority?: boolean | null;
   id: string;
   slug: string;
   name: string;
@@ -55,7 +58,7 @@ export interface AdminPhoto {
   altText: string;
   width: number | null;
   height: number | null;
-  contentHash: string | null;
+  contentHash: string | null; catalogueCrop?: string | null;
 }
 
 /** Where an upload is: making the two sizes, sending them, saving. */
@@ -373,16 +376,18 @@ export async function photoFingerprint(file: Blob): Promise<string | undefined> 
 }
 
 /** One photograph ready to send: both sizes uploaded straight to storage (production) or inline (development). */
-async function photoPayload(file: File, imageAltText: string, directUpload: boolean, onProgress?: (progress: PhotoProgress) => void) {
+async function photoPayload(file: File, imageAltText: string, directUpload: boolean, onProgress?: (progress: PhotoProgress) => void, crop?: CatalogueCrop | null) {
   const contentHash = await photoFingerprint(file);
   const images = directUpload
     ? { stagedImages: await uploadImageVariants(file, onProgress) }
     : { imageDataUrl: await fileAsDataUrl(file) };
   if (!directUpload) onProgress?.({ step: "saving" });
-  return { imageAltText, ...(contentHash ? { contentHash } : {}), ...images };
+  const catalog = images.stagedImages?.find(image => image.purpose === "catalog");
+  const catalogueCrop = crop && catalog ? fitCropToImage(crop, catalog.width, catalog.height) : crop;
+  return { imageAltText, ...(contentHash ? { contentHash } : {}), ...(catalogueCrop ? { catalogueCrop } : {}), ...images };
 }
 
-export type ProductView = "all" | "drafts" | "review" | "featured" | "unpriced";
+export type ProductView = "all" | "drafts" | "review" | "featured" | "unpriced" | "no-photo" | "uncategorized" | "missing-arabic";
 export type ProductPageParams = { page: number; pageSize: number; q?: string; view?: ProductView; sort?: "name" | "newest" | "price-asc" | "price-desc" };
 export type OrderTab = "PENDING" | "CONFIRMED" | "CANCELLED" | "DELIVERED";
 export type OrderPageParams = { page: number; pageSize: number; q?: string; tab: OrderTab; archive?: "active" | "archived"; sort?: "newest" | "oldest" | "total-desc" };
@@ -430,8 +435,8 @@ export const adminApi = {
         ? { imageAltText, stagedImages: await uploadImageVariants(file) }
         : { imageAltText, imageDataUrl: await fileAsDataUrl(file) }),
     }),
-  addPhoto: async (id: string, file: File, imageAltText: string, onProgress?: (progress: PhotoProgress) => void, directUpload = import.meta.env.PROD): Promise<AdminProduct> =>
-    request<AdminProduct>(`/admin/products/${id}/photos`, { method: "POST", body: JSON.stringify(await photoPayload(file, imageAltText, directUpload, onProgress)) }),
+  addPhoto: async (id: string, file: File, imageAltText: string, onProgress?: (progress: PhotoProgress) => void, directUpload = import.meta.env.PROD, crop?: CatalogueCrop | null): Promise<AdminProduct> =>
+    request<AdminProduct>(`/admin/products/${id}/photos`, { method: "POST", body: JSON.stringify(await photoPayload(file, imageAltText, directUpload, onProgress, crop)) }),
   replacePhoto: async (id: string, key: string, file: File, imageAltText: string, onProgress?: (progress: PhotoProgress) => void, directUpload = import.meta.env.PROD): Promise<AdminProduct> =>
     request<AdminProduct>(`/admin/products/${id}/photos/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify(await photoPayload(file, imageAltText, directUpload, onProgress)) }),
   removePhoto: (id: string, key: string): Promise<AdminProduct> =>
@@ -440,6 +445,8 @@ export const adminApi = {
     request<AdminProduct>(`/admin/products/${id}/photos/order`, { method: "PUT", body: JSON.stringify({ keys }) }),
   describePhoto: (id: string, key: string, altText: string): Promise<AdminProduct> =>
     request<AdminProduct>(`/admin/products/${id}/photos/${encodeURIComponent(key)}`, { method: "PATCH", body: JSON.stringify({ altText }) }),
+  framePhoto: (id: string, key: string, crop: CatalogueCrop | null, expectedCrop: string | null): Promise<AdminProduct> =>
+    request<AdminProduct>(`/admin/products/${id}/photos/${encodeURIComponent(key)}/framing`, { method: "PATCH", body: JSON.stringify({ crop, expectedCrop }) }),
   deleteProduct: (id: string): Promise<void> =>
     request<void>(`/admin/products/${id}`, { method: "DELETE" }),
   orders: async (): Promise<AdminOrder[]> =>
@@ -534,8 +541,9 @@ export const adminApi = {
     file: File,
     directUpload = import.meta.env.PROD,
     onProgress?: (progress: PhotoProgress) => void,
+    crop?: CatalogueCrop | null,
   ): Promise<AdminProduct> => {
-    const photo = await photoPayload(file, input.imageAltText?.trim() || input.name.trim(), directUpload, onProgress);
+    const photo = await photoPayload(file, input.imageAltText?.trim() || input.name.trim(), directUpload, onProgress, crop);
     return request<AdminProduct>("/admin/products", {
       method: "POST",
       body: JSON.stringify({ ...input, ...photo }),

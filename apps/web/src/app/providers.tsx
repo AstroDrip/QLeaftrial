@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { localeContent, type SiteLanguage } from "../content/locales";
+import { isLocalizedPath } from "../../../api/src/lib/public-language";
 
 import { ApiClientError } from "../lib/api-error";
 
@@ -74,14 +75,17 @@ export function useStoreSettings() {
 
 export function Providers({ children, client = queryClient }: { children: ReactNode; client?: QueryClient }) {
   const [language, setLanguage] = useState<SiteLanguage>(() => {
-    const stored = typeof window !== "undefined" ? window.localStorage.getItem("qleaves-language") : null;
+    const explicit = typeof window !== "undefined" && isLocalizedPath(window.location.pathname) ? new URLSearchParams(window.location.search).get("lang") : null;
+    if (explicit === "ar" || explicit === "en") return explicit;
+    let stored: string | null = null;
+    try { if (typeof window !== "undefined") stored = window.localStorage.getItem("qleaves-language"); } catch { /* Private browsing can deny storage. */ }
     return stored === "ar" ? "ar" : defaultLanguage;
   });
   const isArabic = language === "ar";
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      window.localStorage.setItem("qleaves-language", language);
+      try { window.localStorage.setItem("qleaves-language", language); } catch { /* Language still works without storage. */ }
     }
 
     const root = document.documentElement;

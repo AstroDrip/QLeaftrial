@@ -194,8 +194,10 @@ describe("AdminOrdersPage", () => {
     const card = within(await screen.findByTestId("order-QL-4"));
     const href = () => decodeURIComponent(card.getByRole("link", { name: "Notify on WhatsApp" }).getAttribute("href")!.split("?text=")[1]);
     expect(href()).toContain("we have received your order QL-4");
+    expect(adminApi.products).not.toHaveBeenCalled();
 
     await userEvent.click(card.getByRole("button", { name: "Order options" }));
+    await waitFor(() => expect(adminApi.products).toHaveBeenCalled());
     await userEvent.click(card.getByRole("button", { name: "Include" }));
 
     expect(href()).toContain("• Removed: Monstera × 1");

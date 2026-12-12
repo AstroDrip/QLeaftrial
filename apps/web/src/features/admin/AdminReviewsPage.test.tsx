@@ -135,6 +135,7 @@ describe("AdminReviewsPage", () => {
       published: false,
     });
     expect(screen.queryByRole("form", { name: /add a story/i })).not.toBeInTheDocument();
+    expect(await screen.findByText("Review saved")).toBeVisible();
   });
 
   it("edits an existing story, links a product and can remove its photo", async () => {

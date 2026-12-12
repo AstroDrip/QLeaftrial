@@ -8,6 +8,8 @@ import { addProductPhoto, describeProductPhoto, removeProductPhoto, reorderProdu
 import { authorizeProductUpload } from "./product-upload.service.js";
 import { consumeRateLimit } from "../../lib/rate-limit.js";
 import { invalidateProductSearchIndex } from "../products/product-search-index.js";
+import { frameProductPhotoSchema } from "./admin-product.schemas.js";
+import { frameProductPhoto } from "./admin-product-photos.service.js";
 
 export const adminProductRouter = Router();
 
@@ -113,6 +115,14 @@ adminProductRouter.patch("/admin/products/:id/photos/:key", async (request, resp
   const parsed = describeProductPhotoSchema.safeParse(request.body);
   if (!parsed.success) throw new ApiError(400, "VALIDATION_ERROR", "Describe the photo in 2 to 200 characters");
   await describeProductPhoto(productId(request), photoKey(request), parsed.data.altText);
+  response.setHeader("Cache-Control", "no-store");
+  response.json(await getAdminProduct(productId(request)));
+});
+
+adminProductRouter.patch("/admin/products/:id/photos/:key/framing", async (request, response) => {
+  const parsed = frameProductPhotoSchema.safeParse(request.body);
+  if (!parsed.success) throw new ApiError(400, "VALIDATION_ERROR", "Invalid catalogue framing");
+  await frameProductPhoto(productId(request), photoKey(request), parsed.data.crop, parsed.data.expectedCrop);
   response.setHeader("Cache-Control", "no-store");
   response.json(await getAdminProduct(productId(request)));
 });

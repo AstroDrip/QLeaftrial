@@ -42,7 +42,29 @@ describe("HeaderSearch", () => {
     await userEvent.type(await openSearch(), "orc");
 
     expect(await screen.findByRole("option", { name: /orchid/i })).toBeInTheDocument();
-    expect(productApi.list).toHaveBeenCalledWith(expect.objectContaining({ q: "orc" }));
+    expect(productApi.list).toHaveBeenCalledWith(expect.objectContaining({ q: "orc" }), expect.any(AbortSignal));
+  });
+
+  it("searches from the first character and cannot select stale results after typing", async () => {
+    vi.mocked(productApi.list).mockResolvedValue({ items: [{ id: "1", slug: "orchid", name: "Orchid", category: "Gift Plants", light: null, priceQar: 120, image: null }], page: 1, pageSize: 24, totalItems: 1, totalPages: 1 });
+    renderSearch();
+    const field = await openSearch();
+    await userEvent.type(field, "o");
+    expect(await screen.findByRole("option", { name: /orchid/i })).toBeInTheDocument();
+    expect(productApi.list).toHaveBeenCalledWith(expect.objectContaining({ q: "o" }), expect.any(AbortSignal));
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    fireEvent.change(field, { target: { value: "palm" } });
+    expect(screen.queryByRole("option", { name: /orchid/i })).not.toBeInTheDocument();
+    fireEvent.submit(field.closest("form")!);
+    expect(screen.getByTestId("location")).toHaveTextContent("/shop?q=palm");
+  });
+
+  it("distinguishes an unavailable suggestions service from no results", async () => {
+    vi.mocked(productApi.list).mockRejectedValue(new Error("offline"));
+    renderSearch();
+    await userEvent.type(await openSearch(), "o");
+    expect(await screen.findByText("Suggestions unavailable. Press Enter to search.")).toBeInTheDocument();
+    expect(screen.queryByText("No plants match your search")).not.toBeInTheDocument();
   });
 
   it("opens the shop with the search term on Enter", async () => {

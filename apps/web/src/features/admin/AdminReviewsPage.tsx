@@ -60,7 +60,7 @@ function useReviewText() {
       };
 }
 
-function ReviewEditor({ review, onDone }: { review: AdminReview | null; onDone: () => void }) {
+function ReviewEditor({ review, onDone }: { review: AdminReview | null; onDone: (saved?: boolean) => void }) {
   const { language } = useSiteLanguage();
   const t = useReviewText();
   const queryClient = useQueryClient();
@@ -92,7 +92,7 @@ function ReviewEditor({ review, onDone }: { review: AdminReview | null; onDone: 
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "reviews"] });
       void queryClient.invalidateQueries({ queryKey: ["reviews"] });
-      onDone();
+      onDone(true);
     },
     onError: (error) => setProblem(friendlyError(error, language)),
   });
@@ -164,7 +164,7 @@ function ReviewEditor({ review, onDone }: { review: AdminReview | null; onDone: 
         {problem ? <p role="alert" className="admin-review-editor__error">{problem}</p> : null}
         <div className="admin-review-editor__actions">
           <button className="primary-button" type="submit" disabled={save.isPending}>{save.isPending ? t.saving : t.save}</button>
-          <button type="button" className="admin-review-link" onClick={onDone}>{t.cancel}</button>
+          <button type="button" className="admin-review-link" onClick={() => onDone()}>{t.cancel}</button>
           {!draft.published ? <span className="admin-review-editor__hint">{t.draftHint}</span> : null}
         </div>
       </form>
@@ -217,6 +217,7 @@ function ReviewRow({ review, index, total, onEdit }: { review: AdminReview; inde
     onError: () => { setConfirming(false); setProblem(t.deleteFailed); },
   });
   const busy = toggle.isPending || move.isPending || remove.isPending;
+  const { isArabic } = useSiteLanguage();
 
   return (
     <li className={`admin-review-card${review.published ? "" : " is-draft"}`}>
@@ -232,7 +233,7 @@ function ReviewRow({ review, index, total, onEdit }: { review: AdminReview; inde
           {[review.label, review.location, review.productName, review.reviewedAt].filter(Boolean).join(" · ")}
         </p>
         <p className="admin-review-card__text">{review.body}</p>
-        {problem ? <p role="alert" className="admin-review-editor__error">{problem}</p> : null}
+        {problem ? <p role="alert" className="admin-review-editor__error">{problem}</p> : busy ? <p role="status">{isArabic ? "جارٍ الحفظ…" : "Saving…"}</p> : toggle.isSuccess || move.isSuccess ? <p role="status" className="admin-product-save-status">{isArabic ? "تم حفظ تغييرات التقييم" : "Review changes saved"}</p> : null}
       </div>
       <div className="admin-review-card__actions">
         <button
@@ -264,8 +265,9 @@ function ReviewRow({ review, index, total, onEdit }: { review: AdminReview; inde
 }
 
 export function AdminReviewsPage() {
-  const { content } = useSiteLanguage();
+  const { content, isArabic } = useSiteLanguage();
   const t = useReviewText();
+  const [notice, setNotice] = useState("");
   const reviews = useQuery({ queryKey: ["admin", "reviews"], queryFn: adminApi.reviews });
   // null: closed, "new": the empty form, otherwise the id being edited.
   const [editing, setEditing] = useState<string | "new" | null>(null);
@@ -280,18 +282,19 @@ export function AdminReviewsPage() {
       </div>
 
       {editing === null ? (
-        <button type="button" className="primary-button admin-review-new" onClick={() => setEditing("new")}>+ {t.newStory}</button>
+        <button type="button" className="primary-button admin-review-new" onClick={() => { setNotice(""); setEditing("new"); }}>+ {t.newStory}</button>
       ) : (
-        <ReviewEditor key={editing} review={editingReview} onDone={() => setEditing(null)} />
+        <ReviewEditor key={editing} review={editingReview} onDone={saved => { setEditing(null); if (saved) setNotice(isArabic ? "تم حفظ التقييم" : "Review saved"); }} />
       )}
 
+      {notice ? <p role="status" className="admin-product-save-status">{notice}</p> : null}
       <div className="table-card admin-products-panel">
         {reviews.isPending ? <p className="admin-state">{t.loading}</p> : null}
         {reviews.isError ? <p role="alert" className="admin-state">{t.loadError}</p> : null}
         {reviews.isSuccess && items.length === 0 ? <p className="admin-empty">{t.empty}</p> : null}
         <ul className="admin-review-list">
           {items.map((review, index) => (
-            <ReviewRow key={review.id} review={review} index={index} total={items.length} onEdit={() => setEditing(review.id)} />
+            <ReviewRow key={review.id} review={review} index={index} total={items.length} onEdit={() => { setNotice(""); setEditing(review.id); }} />
           ))}
         </ul>
       </div>

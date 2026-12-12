@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { Link } from "react-router-dom";
+import { LocalizedLink as Link } from "../app/localized-links";
 import { useSiteLanguage } from "../app/providers";
 import { INSTAGRAM_URL, WHATSAPP_URL } from "../content/contact";
 import { InstagramIcon, WhatsAppIcon } from "./icons";

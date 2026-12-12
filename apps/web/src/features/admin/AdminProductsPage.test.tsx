@@ -6,6 +6,10 @@ import { AdminProductsPage } from "./AdminProductsPage";
 import { createHash } from "node:crypto";
 import { adminApi, type AdminPhoto } from "./admin-api";
 import { installPagedFakes } from "./test-pages";
+import { ProductCategoryEditor } from "./ProductCategoryEditor";
+import { blogRequest } from "../blog/blog-api";
+
+vi.mock("../blog/blog-api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../blog/blog-api")>()), blogRequest: vi.fn() }));
 
 vi.mock("./admin-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./admin-api")>()),
@@ -65,6 +69,40 @@ describe("AdminProductsPage", () => {
     await vi.runOnlyPendingTimersAsync();
     cleanup();
     vi.useRealTimers();
+  });
+
+  it("keeps category confirmation visible after save and retains a failed draft", async () => {
+    const assignment = { slug: "indoor-premium", ownerPriority: true, sortOrder: 2 };
+    vi.mocked(blogRequest).mockResolvedValueOnce(assignment).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ saved: true });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><ProductCategoryEditor productId="plant-1" sortOrder={2} ownerPriority /></QueryClientProvider>);
+    expect(blogRequest).not.toHaveBeenCalled();
+    const disclosure = screen.getByText("Category and display order").closest("details")!;
+    disclosure.open = true;
+    fireEvent(disclosure, new Event("toggle"));
+    const order = await screen.findByLabelText("Display order");
+    await waitFor(() => expect(order).toHaveValue(2));
+    fireEvent.change(order, { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save category" }));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(order).toHaveValue(0);
+    expect(disclosure.open).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Save category" }));
+    expect(await screen.findByText("Category and order saved")).toBeVisible();
+    expect(disclosure.open).toBe(false);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(blogRequest).toHaveBeenLastCalledWith("/admin/product-category/plant-1", expect.objectContaining({ method: "PUT", body: JSON.stringify({ slug: "indoor-premium", ownerPriority: true, sortOrder: 0 }) }));
+  });
+
+  it("shows saved order on a collapsed product card without loading the category editor", async () => {
+    vi.mocked(adminApi.products).mockResolvedValue([{ ...product, assignedCategory: "indoor-premium", categorySortOrder: 0, categoryOwnerPriority: true }]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
+    const order = await screen.findByText("Order: Auto (0)");
+    expect(order).toBeVisible();
+    expect(order.closest("details")).not.toHaveAttribute("open");
+    expect(client.getQueryState(["admin", "product-category", product.id])?.fetchStatus).toBe("idle");
+    expect(screen.getByRole("link", { name: "View product" })).toHaveAttribute("href", "/plants/monstera");
   });
 
   it("autosaves integer QAR price edits", async () => {
@@ -177,6 +215,32 @@ describe("AdminProductsPage", () => {
     expect(adminApi.createProductWithImage).toHaveBeenCalledOnce();
   });
 
+  it("frames a new plant photo locally and passes crop metadata only when submitting", async () => {
+    vi.mocked(adminApi.createProductWithImage).mockResolvedValue({ ...product, id: "framed-fern", name: "Fern" });
+    renderPage();
+    await screen.findByText("Monstera");
+    fireEvent.click(screen.getByRole("button", { name: "+ New plant" }));
+    const file = new File(["image"], "fern.png", { type: "image/png" });
+    await act(async () => { fireEvent.change(screen.getByLabelText(/plant photos/i), { target: { files: [file] } }); });
+    await screen.findByAltText("Selected photo 1");
+    const form = fillNewPlantForm();
+    fireEvent.click(screen.getByRole("button", { name: "Frame photo 1" }));
+    const editor = within(screen.getByRole("region", { name: "Adjust card photo" }));
+    const image = editor.getByRole("img");
+    Object.defineProperties(image, { naturalWidth: { value: 640 }, naturalHeight: { value: 480 } });
+    fireEvent.load(image);
+    expect(within(form).getByRole("button", { name: "Add plant" })).toBeDisabled();
+    fireEvent.click(editor.getByRole("button", { name: "Zoom in" }));
+    fireEvent.click(editor.getByRole("button", { name: "Apply framing" }));
+    expect(adminApi.createProductWithImage).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.submit(form); });
+    await waitFor(() => expect(adminApi.createProductWithImage).toHaveBeenCalledOnce());
+    const args = vi.mocked(adminApi.createProductWithImage).mock.calls[0]!;
+    expect(args[1]).toBe(file);
+    expect(args[4]).toMatchObject({ x: expect.any(Number), y: expect.any(Number), width: expect.any(Number), height: expect.any(Number) });
+    expect(args[4]!.width).toBeLessThan(.75);
+  });
+
   it("automatically uses the plant name for photo alt text without asking for a slug or SKU", async () => {
     vi.mocked(adminApi.createProductWithImage).mockResolvedValue({ ...product, id: "new-fern", name: "Fern" });
     renderPage();
@@ -235,7 +299,12 @@ describe("AdminProductsPage", () => {
 
   it.each([{ label: "missing photos field", photos: undefined }, { label: "empty photos array", photos: [] as AdminPhoto[] }])("adds the first photo to an existing product ($label)", async ({ photos }) => {
     vi.mocked(adminApi.products).mockResolvedValue([{ ...product, photos, image: null }]);
-    vi.mocked(adminApi.addPhoto).mockResolvedValue({ ...product, photos: [photo("first")], image: { url: "/first.webp", altText: "Monstera first" } });
+    vi.mocked(adminApi.addPhoto).mockImplementation(async () => {
+      const updated = { ...product, photos: [photo("first")], image: { url: "/first.webp", altText: "Monstera first" } };
+      // The list endpoint must reflect a successful upload when completeness counts are refreshed.
+      vi.mocked(adminApi.products).mockResolvedValue([updated]);
+      return updated;
+    });
     renderPage();
     const card = (await screen.findByRole("heading", { name: "Monstera", level: 2 })).closest("li")!;
     const editor = within(within(card).getByTestId("product-photos-editor"));
@@ -253,6 +322,7 @@ describe("AdminProductsPage", () => {
     await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
     await waitFor(() => expect(adminApi.addPhoto).toHaveBeenCalledWith("plant-1", file, "Monstera", expect.any(Function)));
     expect(adminApi.addPhoto).toHaveBeenCalledOnce();
+    await waitFor(() => expect(vi.mocked(adminApi.products).mock.calls.length).toBeGreaterThanOrEqual(2));
     expect(await editor.findByRole("button", { name: "Photo 1 of 1 (Main)" })).toHaveAttribute("aria-pressed", "true");
     expect(editor.getAllByRole("button", { name: "Add photo (Monstera)" })).toHaveLength(2);
     expect(within(card).getByText("1 of 3 photos")).toBeInTheDocument();

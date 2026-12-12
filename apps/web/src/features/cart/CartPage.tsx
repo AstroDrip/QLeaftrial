@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { LocalizedLink as Link } from "../../app/localized-links";
 import { useSiteLanguage } from "../../app/providers";
 import { cartSubtotal, MAX_CART_QUANTITY, useCartStore } from "./cart-store";
 import { Seo } from "../../components/Seo";
@@ -42,17 +43,18 @@ function prefersReducedMotion(): boolean {
 // Arabic). The close button and Escape slide it back out, then return to the page the customer came from
 // (or the shop if they arrived here directly). The browser's own Back button still works as normal.
 function useCartSheet() {
+  const { language } = useSiteLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const [leaving, setLeaving] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const close = useCallback(() => {
     if (leaving) return;
-    const goBack = () => (location.key !== "default" ? navigate(-1) : navigate("/shop"));
+    const goBack = () => (location.key !== "default" ? navigate(-1) : navigate(language === "ar" ? "/shop?lang=ar" : "/shop"));
     if (prefersReducedMotion()) { goBack(); return; }
     setLeaving(true);
     window.setTimeout(goBack, LEAVE_MS);
-  }, [leaving, location.key, navigate]);
+  }, [leaving, location.key, navigate, language]);
 
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => {

@@ -91,16 +91,16 @@ describe("Layout", () => {
 
     await userEvent.click(screen.getByTestId("language-toggle"));
 
-    expect(screen.getByRole("link", { name: "المتجر" })).toHaveAttribute("href", "/shop");
-    expect(within(screen.getByTestId("primary-nav")).getByRole("link", { name: "من نحن" })).toHaveAttribute("href", "/about");
+    expect(screen.getByRole("link", { name: "المتجر" })).toHaveAttribute("href", "/shop?lang=ar");
+    expect(within(screen.getByTestId("primary-nav")).getByRole("link", { name: "من نحن" })).toHaveAttribute("href", "/about?lang=ar");
     expect(screen.getByRole("link", { name: /^السلة،/ })).toHaveAttribute("href", "/cart");
     expect(document.documentElement).toHaveAttribute("lang", "ar");
     expect(document.documentElement).toHaveAttribute("dir", "rtl");
     expect(screen.getByTestId("site-footer")).toHaveAttribute("lang", "ar");
     expect(screen.getByTestId("site-footer")).toHaveAttribute("dir", "rtl");
-    expect(screen.getByRole("link", { name: "الخصوصية" })).toHaveAttribute("href", "/privacy");
-    expect(screen.getByRole("link", { name: "الشروط والأحكام" })).toHaveAttribute("href", "/terms");
-    expect(screen.getByRole("link", { name: "الشحن والإرجاع" })).toHaveAttribute("href", "/shipping-returns");
+    expect(screen.getByRole("link", { name: "الخصوصية" })).toHaveAttribute("href", "/privacy?lang=ar");
+    expect(screen.getByRole("link", { name: "الشروط والأحكام" })).toHaveAttribute("href", "/terms?lang=ar");
+    expect(screen.getByRole("link", { name: "الشحن والإرجاع" })).toHaveAttribute("href", "/shipping-returns?lang=ar");
     expect(screen.getByLabelText("التبديل إلى اللغة الإنجليزية")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("تأسست في 2018")).toBeInTheDocument());
   });

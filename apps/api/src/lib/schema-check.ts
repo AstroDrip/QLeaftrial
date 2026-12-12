@@ -12,6 +12,7 @@ const db = prisma as unknown as {
   productSpace: { findFirst(args: unknown): Promise<unknown> };
   category: { findFirst(args: unknown): Promise<unknown> };
   productCategory: { findFirst(args: unknown): Promise<unknown> };
+  productMedia: { findFirst(args: unknown): Promise<unknown> };
 };
 
 export type SchemaState = "current" | "outdated";
@@ -36,6 +37,7 @@ export async function requiredSchemaState(): Promise<SchemaState> {
       db.productSpace.findFirst({ select: { productId: true, space: true } }),
       db.category.findFirst({ select: { id: true, parentId: true } }),
       db.productCategory.findFirst({ select: { productId: true, categoryId: true, ownerPriority: true, sortOrder: true } }),
+      db.productMedia.findFirst({ select: { id: true, catalogueCrop: true } }),
     ]);
     return "current";
   } catch (error) {

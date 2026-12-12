@@ -6,7 +6,7 @@ import type { ProductDetail, ProductQuery, ProductSummary } from "./product.sche
 import { searchPublishedProducts } from "./product-search-index.js";
 import { canonicalCategory, categoryName, compareCategories, SHOP_CATEGORIES, ownerCategoryOrder } from "../../lib/shop-categories.js";
 
-import { categorySelection, publicCategoryFields, compareCategorizedProducts, categoryDescendantSlugs, type CategoryRelation } from "../../lib/category-hierarchy.js";
+import { categorySelection, publicCategoryFields, orderCatalogueProducts, categoryDescendantSlugs, type CategoryRelation } from "../../lib/category-hierarchy.js";
 const PAGE_SIZE = 24;
 
 const publicProductSelection = {
@@ -44,7 +44,7 @@ const publicProductSelection = {
   placement: true,
   createdAt: true,
   media: {
-    select: { url: true, altText: true, width: true, height: true, purpose: true, photoKey: true },
+    select: { url: true, altText: true, width: true, height: true, purpose: true, photoKey: true, catalogueCrop: true },
     orderBy: { sortOrder: "asc" as const },
   },
 } as const;
@@ -90,6 +90,7 @@ type PublicProductRecord = {
     height: number | null;
     purpose: string | null;
     photoKey?: string | null;
+    catalogueCrop?: string | null;
   }>;
 };
 
@@ -238,8 +239,12 @@ export async function listProducts(query: ProductQuery): Promise<{
   const sort = query.sort ?? (hits ? "relevance" : "owner");
 
   if (sort === "owner") {
-    const links = await prisma.product.findMany({ where, select: { id: true, categories: categorySelection } });
-    const ordered = links.map(row => ({ id: row.id, ...publicCategoryFields(row.categories) })).sort(compareCategorizedProducts);
+    const mixCategories = !query.category && query.scope !== "home";
+    const [links, categories] = await Promise.all([
+      prisma.product.findMany({ where, select: { id: true, categories: categorySelection } }),
+      mixCategories ? prisma.category.findMany({ select: { slug: true, sortOrder: true } }) : Promise.resolve([]),
+    ]);
+    const ordered = orderCatalogueProducts(links.map(row => ({ id: row.id, ...publicCategoryFields(row.categories) })), mixCategories, ownerCategoryOrder(categories));
     const pageIds = ordered.slice((query.page - 1) * PAGE_SIZE, query.page * PAGE_SIZE).map(row => row.id);
     const records = pageIds.length ? await productRepository.findMany({ where: { published: true, id: { in: pageIds } }, select: publicProductSelection, orderBy: [{ slug: "asc" }], skip: 0, take: PAGE_SIZE }) : [];
     const byId = new Map(records.map(row => [row.id, row]));

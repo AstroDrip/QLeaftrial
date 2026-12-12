@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
+import { LocalizedLink as Link, LocalizedNavLink as NavLink } from "../app/localized-links";
 import { LanguageToggle } from "./LanguageToggle";
 import { HeaderSearch } from "./HeaderSearch";
 import { BagIcon } from "./icons";
@@ -58,7 +59,10 @@ export function SiteHeader() {
     if (restoreFocus) menuButton.current?.focus({ preventScroll: true });
   }, []);
 
-  useEffect(() => { closeMenu(); }, [pathname, search, closeMenu]);
+  const menuSearch = new URLSearchParams(search);
+  menuSearch.delete("lang");
+  const navigationSearch = menuSearch.toString();
+  useEffect(() => { closeMenu(); }, [pathname, navigationSearch, closeMenu]);
   useEffect(() => { if (!menuMode) closeMenu(); }, [menuMode, closeMenu]);
   useLayoutEffect(() => {
     if (open) panel.current?.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
@@ -68,6 +72,7 @@ export function SiteHeader() {
   // The target is measured from the real layout (the cart's resting box and the panel's height), never guessed.
   useLayoutEffect(() => {
     if (!open) { setCartShift(null); return; }
+    let frame = 0;
     const place = () => {
       const bar = header.current;
       const link = cart.current;
@@ -79,20 +84,26 @@ export function SiteHeader() {
       const homeTop = barBox.top + link.offsetTop;
       const sheetBottom = barBox.bottom - PANEL_OVERLAP + sheet.offsetHeight;
       const viewport = document.documentElement.clientWidth;
-      setCartShift({
+      const next = {
         x: Math.round(viewport / 2 - (homeLeft + link.offsetWidth / 2)),
         y: Math.round(sheetBottom + CART_GAP - homeTop),
-      });
+      };
+      setCartShift(current => current?.x === next.x && current.y === next.y ? current : next);
+    };
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; place(); });
     };
     place();
-    window.addEventListener("resize", place);
-    window.visualViewport?.addEventListener("resize", place);
-    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    window.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("resize", schedule);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
     if (panel.current) observer?.observe(panel.current);
     if (header.current) observer?.observe(header.current);
     return () => {
-      window.removeEventListener("resize", place);
-      window.visualViewport?.removeEventListener("resize", place);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("resize", schedule);
       observer?.disconnect();
     };
   }, [open, compact, isArabic, expandedCategory]);

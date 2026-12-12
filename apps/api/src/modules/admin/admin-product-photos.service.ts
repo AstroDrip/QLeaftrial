@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { cropFitsImage, type CatalogueCrop } from "../../lib/photo-framing.js";
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { MAX_PRODUCT_PHOTOS, groupPhotos } from "../../lib/product-photos.js";
@@ -15,7 +16,7 @@ const db = prisma as any;
 
 export type MediaRecord = {
   id: string; url: string; altText: string; width: number | null; height: number | null;
-  purpose: string | null; sortOrder: number; photoKey: string | null; contentHash: string | null;
+  purpose: string | null; sortOrder: number; photoKey: string | null; contentHash: string | null; catalogueCrop?: string | null;
 };
 
 export type AdminPhoto = {
@@ -26,11 +27,11 @@ export type AdminPhoto = {
   altText: string;
   width: number | null;
   height: number | null;
-  contentHash: string | null;
+  contentHash: string | null; catalogueCrop?: string | null;
 };
 
 export const MEDIA_SELECTION = {
-  id: true, url: true, altText: true, width: true, height: true, purpose: true, sortOrder: true, photoKey: true, contentHash: true,
+  id: true, url: true, altText: true, width: true, height: true, purpose: true, sortOrder: true, photoKey: true, contentHash: true, catalogueCrop: true,
 } as const;
 
 const keyOf = (photo: MediaRecord[]) => photo[0].photoKey ?? `file-${photo[0].id}`;
@@ -39,18 +40,18 @@ export function photosFromMedia(media: MediaRecord[]): AdminPhoto[] {
   return groupPhotos([...media].sort((a, b) => a.sortOrder - b.sortOrder)).map((photo) => {
     const catalog = photo.find((item) => item.purpose === "catalog") ?? photo[0];
     const detail = photo.find((item) => item.purpose === "detail") ?? null;
-    return { key: keyOf(photo), url: catalog.url, detailUrl: detail?.url ?? null, altText: catalog.altText, width: catalog.width, height: catalog.height, contentHash: catalog.contentHash ?? detail?.contentHash ?? null };
+    return { key: keyOf(photo), url: catalog.url, detailUrl: detail?.url ?? null, altText: catalog.altText, width: catalog.width, height: catalog.height, catalogueCrop: catalog.catalogueCrop ?? null, contentHash: catalog.contentHash ?? detail?.contentHash ?? null };
   });
 }
 
-export type PhotoUpload = { stagedImages?: StagedProductImage[]; imageDataUrl?: string; imageAltText: string; contentHash?: string };
+export type PhotoUpload = { stagedImages?: StagedProductImage[]; imageDataUrl?: string; imageAltText: string; contentHash?: string; catalogueCrop?: CatalogueCrop };
 
 /** New file rows for one photograph (not yet saved), with a fresh photoKey. */
-type NewRow = { url: string; altText: string; width?: number; height?: number; purpose?: string; photoKey: string; contentHash?: string };
+type NewRow = { url: string; altText: string; width?: number; height?: number; purpose?: string; photoKey: string; contentHash?: string; catalogueCrop?: string };
 
 function rowsFor(finalized: FinalProductImage[], legacyUrl: string | undefined, upload: PhotoUpload): NewRow[] {
   const photoKey = randomUUID();
-  const common = { altText: upload.imageAltText, photoKey, ...(upload.contentHash ? { contentHash: upload.contentHash } : {}) };
+  const common = { altText: upload.imageAltText, photoKey, ...(upload.contentHash ? { contentHash: upload.contentHash } : {}), ...(upload.catalogueCrop ? { catalogueCrop: JSON.stringify(upload.catalogueCrop) } : {}) };
   if (!finalized.length) return [{ url: legacyUrl!, ...common }];
   return [...finalized]
     .sort((left, right) => (left.purpose === "catalog" ? -1 : right.purpose === "catalog" ? 1 : 0))
@@ -216,5 +217,24 @@ export async function describeProductPhoto(productId: string, key: string, altTe
     const now = await loadForChange(tx, productId);
     const { photos, index } = findPhoto(now.media, key);
     await tx.productMedia.updateMany({ where: { id: { in: photos[index].map((row) => row.id) } }, data: { altText } });
+  });
+}
+
+/** Save one photograph's framing on both variants; only catalogue rendering consumes it. */
+export async function frameProductPhoto(productId: string, key: string, crop: CatalogueCrop | null, expectedCrop: string | null) {
+  await db.$transaction(async (tx: any) => {
+    const now = await loadForChange(tx, productId);
+    const { photos, index } = findPhoto(now.media, key);
+    const photo = photos[index];
+    const catalog = photo.find(row => row.purpose === "catalog") ?? photo[0];
+    if ((catalog.catalogueCrop ?? null) !== expectedCrop) throw new ApiError(409, "PHOTOS_CHANGED", "Framing changed. Reload and try again");
+    if (crop && catalog.width && catalog.height && !cropFitsImage(crop, catalog.width, catalog.height)) {
+      throw new ApiError(400, "VALIDATION_ERROR", "Choose a square crop with at most 10x zoom");
+    }
+    const written = await tx.productMedia.updateMany({
+      where: { id: { in: photo.map(row => row.id) }, catalogueCrop: expectedCrop },
+      data: { catalogueCrop: crop ? JSON.stringify(crop) : null },
+    });
+    if (written.count !== photo.length) throw new ApiError(409, "PHOTOS_CHANGED", "Photos changed. Reload and try again");
   });
 }

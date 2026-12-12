@@ -44,8 +44,9 @@ describe("searching the saved catalogue", () => {
   });
 
   it("lists the complete stable tail without a search", () => {
-    // Equal priority and sort order use stable product IDs, as in the API.
-    expect(slugs({})).toEqual(["peace-lily", "snake-plant", "aloe-vera"]);
+    // All Plants interleaves explicit categories; the homepage keeps its owner-ordered shelf query.
+    expect(slugs({})).toEqual(["peace-lily", "aloe-vera", "snake-plant"]);
+    expect(slugs({ scope: "home" })).toEqual(["peace-lily", "snake-plant", "aloe-vera"]);
   });
 });
 

@@ -24,16 +24,26 @@ function load(loader: () => Promise<unknown>): void {
   loader().catch(() => requested.delete(loader));
 }
 
+function canPrefetch(): boolean {
+  if (typeof window === "undefined" || document.hidden) return false;
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return !connection?.saveData && !/(^|-)2g$|^3g$/.test(connection?.effectiveType ?? "");
+}
+
 export function prefetchRoute(path: string): void {
+  if (!canPrefetch()) return;
   const match = byPath.find(([pattern]) => pattern.test(path));
   if (match) load(match[1]);
 }
 
 // After the first page settles, quietly fetch the pages most visits go to next.
-export function prefetchLikelyRoutes(): void {
-  if (typeof window === "undefined") return;
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  if (connection?.saveData) return;
-  const schedule = window.requestIdleCallback ?? ((callback: () => void) => window.setTimeout(callback, 1500));
-  schedule(() => [loadCatalog, loadProduct, loadCart].forEach(load));
+export function prefetchLikelyRoutes(): (() => void) | undefined {
+  if (!canPrefetch()) return;
+  const run = () => { if (canPrefetch()) [loadCatalog, loadProduct, loadCart].forEach(load); };
+  if (typeof window.requestIdleCallback === "function" && typeof window.cancelIdleCallback === "function") {
+    const id = window.requestIdleCallback(run);
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = window.setTimeout(run, 1500);
+  return () => window.clearTimeout(id);
 }

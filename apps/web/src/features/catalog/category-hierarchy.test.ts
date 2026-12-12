@@ -11,6 +11,14 @@ describe("relation-backed saved catalogue", () => {
     for (const category of ["indoor", "office-plants"]) expect(catalogueListResponse(products, { category }).items.map(item => item.id)).toEqual(["first", "second", "tail"]);
     expect(catalogueListResponse(products, { q: "indoor" }).totalItems).toBe(3);
   });
+  it("counts Rare and Exotic as a fifth indoor sibling, not a child of Indoor Premium", () => {
+    const rare = product("rare", { category: "rare-exotic-plants", categoryParent: "indoor", categorySortOrder: 0 });
+    const premium = product("premium", { category: "indoor-premium", categoryParent: "indoor", categorySortOrder: 1 });
+    expect(catalogueListResponse([rare, premium], { category: "indoor" }).items.map(item => item.id)).toEqual(["premium", "rare"]);
+    expect(catalogueListResponse([rare, premium], { category: "rare-exotic-plants" }).items.map(item => item.id)).toEqual(["rare"]);
+    expect(catalogueListResponse([rare, premium], { category: "indoor-premium" }).items.map(item => item.id)).toEqual(["premium"]);
+    expect(categoryCounts([rare, premium])).toEqual(expect.arrayContaining([expect.objectContaining({ category: "indoor", count: 2 }), expect.objectContaining({ category: "rare-exotic-plants", count: 1 })]));
+  });
   it("keeps legacy snapshot products available without using legacy classifications", () => {
     const legacy = product("legacy", { category: "Indoor Plants", categoryAr: "تصنيف قديم", categorySortOrder: undefined, categoryParent: undefined });
     expect(catalogueListResponse([legacy], {}).items[0].category).toBe("");

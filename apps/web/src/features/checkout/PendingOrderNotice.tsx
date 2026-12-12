@@ -1,6 +1,7 @@
 import "./submission.css";
 import { useEffect } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
+import { LocalizedLink as Link } from "../../app/localized-links";
 import { acknowledgeSubmission, resumePendingOrder, useOrderSubmission } from "./order-submission";
 import { submissionCopy } from "./submission-copy";
 

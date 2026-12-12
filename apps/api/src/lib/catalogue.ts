@@ -21,6 +21,7 @@ export interface PublicCatalogueMedia {
   sortOrder: number;
   /** Links a photograph's catalogue and detail files (empty on older photographs). */
   photoKey: string | null;
+  catalogueCrop?: string | null;
 }
 
 export interface PublicCatalogueProduct {
@@ -81,6 +82,7 @@ const publicMediaSelection = {
   purpose: true,
   sortOrder: true,
   photoKey: true,
+  catalogueCrop: true,
 } as const;
 
 const publicProductSelection = {
@@ -170,6 +172,7 @@ function mapProduct(record: {
     purpose: string | null;
     sortOrder: number;
     photoKey: string | null;
+    catalogueCrop?: string | null;
   }>;
 }): PublicCatalogueProduct {
   const media: PublicCatalogueProduct["media"] = record.media.map((medium) => ({
@@ -180,6 +183,7 @@ function mapProduct(record: {
     purpose: medium.purpose,
     sortOrder: medium.sortOrder,
     photoKey: medium.photoKey,
+    catalogueCrop: medium.catalogueCrop ?? null,
   }));
   return {
     id: record.id,

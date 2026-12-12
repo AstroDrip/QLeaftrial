@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { LocalizedLink as Link } from "../../app/localized-links";
 import { prefetchRoute } from "../../app/route-modules";
 import "./botanical-hero.css";
 

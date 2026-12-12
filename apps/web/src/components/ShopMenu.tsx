@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
+import { LocalizedLink as Link, LocalizedNavLink as NavLink } from "../app/localized-links";
 import { useSiteLanguage } from "../app/providers";
 import { prefetchRoute } from "../app/route-modules";
 import type { ShopCategory } from "../features/catalog/use-shop-categories";

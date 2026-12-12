@@ -67,7 +67,7 @@ describe("HomePage", () => {
     expect(screen.getByRole("link", { name: /shop plants/i })).toHaveAttribute("href", "/shop");
     expect(await screen.findByRole("link", { name: /^indoor premium$/i })).toHaveAttribute("href", "/shop?category=indoor-premium");
     expect(await screen.findByText("215 QAR")).toBeInTheDocument();
-    expect(productApi.list).toHaveBeenCalledWith(expect.objectContaining({ sort: "owner" }));
+    expect(productApi.list).toHaveBeenCalledWith(expect.objectContaining({ sort: "owner", scope: "home" }));
   });
 
   it("adds an API-backed home card to the cart", async () => {

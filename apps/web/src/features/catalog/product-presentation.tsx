@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ProductImage } from "../../components/ProductImage";
 import { useReducedMotion } from "../../lib/use-reduced-motion";
 import { PhotoCrossfade } from "./PhotoCrossfade";
@@ -58,7 +58,7 @@ const GALLERY_PHOTO_MS = 4_000;
 const MANUAL_HOLD_MS = 15_000;
 
 export function ProductGallery({ media, alt, isArabic }: { media: ProductMedia[]; alt: string; isArabic: boolean }) {
-  const photos = distinctPhotos(media);
+  const photos = useMemo(() => distinctPhotos(media), [media]);
   const [index, setIndex] = useState(0);
   const heldUntil = useRef(0);
   const stage = useRef<HTMLDivElement>(null);

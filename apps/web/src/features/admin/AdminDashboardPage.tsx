@@ -67,6 +67,7 @@ export function AdminDashboardPage() {
         {settings.isPending ? <p role="status">{t.settingsLoading}</p> : null}
         {settings.isError ? <p role="alert">{t.settingsError}</p> : null}
         {updateOrdering.isError ? <p role="alert">{t.orderingError}</p> : null}
+        {updateOrdering.isPending || updateOrdering.isSuccess ? <p role="status" className="admin-product-save-status">{updateOrdering.isPending ? t.saving : isArabic ? "تم حفظ حالة الطلبات" : "Ordering setting saved"}</p> : null}
         {settings.data ? (
           <label className="admin-ordering-toggle">
             <input
@@ -89,11 +90,13 @@ export function AdminDashboardPage() {
           <p>{t.gatewayNote}</p>
         </div>
         {updateBusiness.isError ? <p role="alert">{t.businessError}</p> : null}
+        {updateBusiness.isSuccess ? <p role="status" className="admin-product-save-status">{isArabic ? "تم حفظ بيانات المنشأة" : "Business settings saved"}</p> : null}
         <form
           className="admin-business-settings__form"
+          onChange={() => { if (!updateBusiness.isPending) updateBusiness.reset(); }}
           onSubmit={(event) => {
             event.preventDefault();
-            updateBusiness.mutate(business);
+            if (!updateBusiness.isPending) updateBusiness.mutate(business);
           }}
         >
           <label>{t.cr}

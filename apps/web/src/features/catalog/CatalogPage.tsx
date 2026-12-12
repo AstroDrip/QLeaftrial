@@ -1,8 +1,9 @@
 import { lightOptions } from "../../../../api/src/lib/light-filter";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from "react";
 import { PLACEMENT_FILTERS, SIZE_FILTERS, inSize } from "./product-size";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
+import { LocalizedLink as Link } from "../../app/localized-links";
 import { useSiteLanguage, useStoreSettings } from "../../app/providers";
 import type { SiteLanguage } from "../../content/locales";
 import { productApi } from "./product-api";
@@ -74,7 +75,7 @@ export function CatalogPage() {
 
   const requestedSort = searchParams.get("sort");
   const searching = Boolean(searchParams.get("q")?.trim());
-  // Searching: best match first unless another order is chosen. Browsing: newest first.
+  // Searching: best match first unless another order is chosen. Browsing: owner order.
   const defaultSort: ProductListParams["sort"] = searching ? "relevance" : "owner";
   const sort: ProductListParams["sort"] =
     SORT_OPTIONS.some((option) => option.value === requestedSort) && (orderingEnabled || !requestedSort?.startsWith("price")) && (searching || requestedSort !== "relevance")
@@ -108,7 +109,7 @@ export function CatalogPage() {
   const catalogue = useCatalogue();
   const paramsKey = JSON.stringify(params);
   const saved = useMemo(
-    () => (catalogue.data ? catalogueListResponse(catalogue.data.products, params) : undefined),
+    () => (catalogue.data ? catalogueListResponse(catalogue.data.products, params, catalogue.data.categoryOrder) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- params is rebuilt every render; paramsKey is its value
     [catalogue.data, paramsKey],
   );
@@ -173,7 +174,22 @@ export function CatalogPage() {
 
   function goTo(page: number) {
     update({ page: page > 1 ? String(page) : undefined }, true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    // Do not keep scrolling while the next page replaces the grid. This also respects reduced motion.
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  // Expose actual URLs to crawlers and support opening a page in a new tab. Ordinary clicks
+  // still use the verified Batch 01 update + immediate scroll path, including all filters.
+  function pagePath(target: number) {
+    const next = new URLSearchParams(searchParams);
+    if (target > 1) next.set("page", String(target)); else next.delete("page");
+    return next.size ? `/shop?${next}` : "/shop";
+  }
+
+  function followPage(event: MouseEvent<HTMLAnchorElement>, target: number) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    goTo(target);
   }
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
@@ -197,14 +213,17 @@ export function CatalogPage() {
   if (page > 1 && Number.isInteger(page)) canonical.set("page", String(page));
   const canonicalPath = canonical.size ? `/shop?${canonical}` : "/shop";
   const filtered = ["q", "space", "light", "placement", "size", "price", "sort"].some(key => Boolean(searchParams.get(key)));
+  const rawPage = searchParams.get("page");
+  const invalidPage = rawPage !== null && (!/^\d+$/.test(rawPage) || !Number.isSafeInteger(Number(rawPage)) || Number(rawPage) < 1);
+  const confirmedEmpty = !isPlaceholderData && !isError && !!result && result.items.length === 0 && (Boolean(category) || page > 1);
 
   return (
     <section className="catalog container" data-testid="catalog-page">
       <Seo
-        title={intro ? `${heading} ${isArabic ? "في قطر" : "in Qatar"}${page > 1 ? ` · ${isArabic ? "صفحة" : "Page"} ${page}` : ""}` : heading}
+        title={`${intro ? `${heading} ${isArabic ? "في قطر" : "in Qatar"}` : category ? heading : isArabic ? "تسوق النباتات في قطر" : "Shop Plants in Qatar"}${page > 1 && Number.isInteger(page) ? ` · ${isArabic ? "صفحة" : "Page"} ${page}` : ""}`}
         description={intro ?? (isArabic ? "تسوق نباتات QLeaves الداخلية والخارجية ومستلزماتها مع التوصيل داخل قطر." : "Shop QLeaves indoor and outdoor plants and plant care essentials, delivered across Qatar.")}
         path={canonicalPath}
-        noIndex={filtered || Boolean(category && !intro)}
+        noIndex={filtered || Boolean(category && !intro) || invalidPage || confirmedEmpty}
       />
 
       <aside className={`catalog__sidebar${categoriesOpen ? " is-open" : ""}`} aria-label={t.filterCategory}>
@@ -301,7 +320,7 @@ export function CatalogPage() {
                   </button>
                 </li>
               ))}
-              <li><button type="button" className="catalog__clear" onClick={() => setSearchParams(category ? { category } : {}, { preventScrollReset: true, state: { qleavesPreserveScroll: true } })} data-testid="clear-filters">{content.common.clear}</button></li>
+              <li><button type="button" className="catalog__clear" onClick={() => setSearchParams({ ...(category ? { category } : {}), ...(isArabic ? { lang: "ar" } : {}) }, { preventScrollReset: true, state: { qleavesPreserveScroll: true } })} data-testid="clear-filters">{content.common.clear}</button></li>
             </ul>
           ) : null}
         </div>
@@ -332,7 +351,7 @@ export function CatalogPage() {
         ) : !shown || shown.items.length === 0 ? (
           <div className="catalog__empty" data-testid="catalog-empty">
             <p>{t.noResults}</p>
-            <button type="button" className="button button--secondary" onClick={() => setSearchParams({}, { preventScrollReset: true, state: { qleavesPreserveScroll: true } })}>{t.showAll}</button>
+            <button type="button" className="button button--secondary" onClick={() => setSearchParams(isArabic ? { lang: "ar" } : {}, { preventScrollReset: true, state: { qleavesPreserveScroll: true } })}>{t.showAll}</button>
           </div>
         ) : (
           <ul className="product-grid" data-testid="product-grid" aria-label={heading} aria-busy={isPlaceholderData}>
@@ -344,14 +363,14 @@ export function CatalogPage() {
 
         {shown && totalPages > 1 ? (
           <nav className="catalog__pagination" aria-label={content.aria.pagination} data-testid="pagination">
-            <button type="button" className="button button--secondary" onClick={() => goTo(shown.page - 1)} disabled={shown.page <= 1} data-testid="prev-page">{content.common.previous}</button>
+            {shown.page <= 1 ? <button type="button" className="button button--secondary" disabled data-testid="prev-page">{content.common.previous}</button> : <Link className="button button--secondary" to={pagePath(shown.page - 1)} onClick={event => followPage(event, shown.page - 1)} data-testid="prev-page">{content.common.previous}</Link>}
             <ol>
               {pageWindow(shown.page, totalPages).map((page, index) => page === "gap"
                 ? <li key={`gap-${index}`} aria-hidden="true">…</li>
-                : <li key={page}><button type="button" aria-current={page === shown.page ? "page" : undefined} onClick={() => goTo(page)}>{page}</button></li>)}
+                : <li key={page}><Link to={pagePath(page)} aria-current={page === shown.page ? "page" : undefined} onClick={event => followPage(event, page)}>{page}</Link></li>)}
             </ol>
             <span className="sr-only" data-testid="page-indicator">{t.page(shown.page, totalPages)}</span>
-            <button type="button" className="button button--secondary" onClick={() => goTo(shown.page + 1)} disabled={shown.page >= totalPages} data-testid="next-page">{content.common.next}</button>
+            {shown.page >= totalPages ? <button type="button" className="button button--secondary" disabled data-testid="next-page">{content.common.next}</button> : <Link className="button button--secondary" to={pagePath(shown.page + 1)} onClick={event => followPage(event, shown.page + 1)} data-testid="next-page">{content.common.next}</Link>}
           </nav>
         ) : null}
       </div>
