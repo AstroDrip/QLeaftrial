@@ -117,7 +117,7 @@ export function CatalogPage() {
   const { data: filters, isPending: filtersPending } = useQuery({
     queryKey: ["catalog-filters"],
     queryFn: () => productApi.filters(),
-    staleTime: 300_000,
+    staleTime: 60_000, refetchOnWindowFocus: true, refetchInterval: 60_000,
   });
 
   const { data: result, isPending, isError, error, isPlaceholderData, refetch } = useQuery({
@@ -126,6 +126,8 @@ export function CatalogPage() {
     placeholderData: (previous, previousQuery) =>
       saved ?? (previousQuery && queryLanguage(previousQuery.queryKey) === language ? previous : undefined),
     staleTime: 60_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
   });
 
   // Without the live filter list the categories still come from the saved catalogue, with real counts.
@@ -155,8 +157,8 @@ export function CatalogPage() {
   // has not answered after a few seconds gets the same note: the products on screen are the saved ones, and the
   // customer should know prices are confirmed at checkout. (Not sooner, so the note does not flash on a normal load.)
   const waitingTooLong = useSlowPlaceholder(isPlaceholderData && Boolean(saved));
-  const showingSaved = (isError || waitingTooLong) && Boolean(saved);
-  const shown = isError && saved ? saved : result;
+  const shown = result ?? saved;
+  const showingSaved = (isError || waitingTooLong) && Boolean(shown);
   const totalCount = filters?.totalProducts ?? catalogue.data?.products.length ?? Object.entries(counts).filter(([key]) => !findShopCategory(key)?.parent).reduce((sum, [, count]) => sum + count, 0);
   const label = (value: string, labels?: Record<string, string>) => categoryName(value, isArabic ? "ar" : "en", labels?.[value]);
   const totalPages = shown?.totalPages ?? 0;
@@ -328,11 +330,10 @@ export function CatalogPage() {
         {showingSaved ? (
           <div className="catalog__saved" data-testid="catalog-saved" role="status">
             <p>{isArabic ? "نعرض آخر نسخة محفوظة من المتجر. تُؤكَّد الأسعار والتوفر عند إتمام الطلب." : "Showing the latest saved catalogue. Prices and availability are confirmed at checkout."}</p>
-            <button type="button" className="button button--secondary" onClick={() => refetch()} data-testid="catalog-retry">{content.errors.retry}</button>
           </div>
         ) : null}
 
-        {isError && !showingSaved ? (
+        {isError && !shown ? (
           <div className="catalog__error" data-testid="catalog-error">
             <p role="alert">
               {friendlyError(error, language)}

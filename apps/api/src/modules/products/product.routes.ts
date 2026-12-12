@@ -22,7 +22,7 @@ productRouter.get("/products", cacheProductList, async (request, response) => {
 });
 
 // Every published product in one customer-safe document. The CDN serves it for a minute and keeps serving
-// the last good copy (for up to a day) while it refreshes, so the storefront has its products immediately
+// the last good copy (for up to two minutes) while it refreshes, so the storefront has its products immediately
 // and keeps them through a cold start or a short database outage.
 productRouter.get("/catalogue", async (_request, response) => {
   const catalogue = await buildPublicCatalogue();

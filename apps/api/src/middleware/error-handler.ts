@@ -44,6 +44,10 @@ export const errorHandler: ErrorRequestHandler = (error, request, response, _nex
       ? response.locals.requestId
       : "unavailable";
   response.locals.errorCategory = "server";
+  // Never let a transient error or an unavailable product become a cached successful browse response.
+  response.setHeader("Cache-Control", "no-store");
+  response.removeHeader("CDN-Cache-Control");
+  response.removeHeader("Vercel-CDN-Cache-Control");
 
   if (error instanceof ApiError) {
     response.locals.errorCategory = error.code;

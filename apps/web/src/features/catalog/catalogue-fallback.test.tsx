@@ -86,6 +86,7 @@ describe("the saved catalogue", () => {
     expect(within(grid).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["Monstera", "Bougainvillea", "Pothos"]);
     expect(await screen.findByTestId("catalog-saved")).toHaveTextContent(/confirmed at checkout/i);
     expect(screen.queryByTestId("catalog-error")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("catalog-retry")).not.toBeInTheDocument();
     // Categories come from the saved products, with their real counts.
     expect(screen.getByRole("button", { name: /^Outdoor Plants \d/ })).toBeEnabled();
   });
@@ -103,6 +104,7 @@ describe("the saved catalogue", () => {
     expect(screen.queryByTestId("catalog-saved")).not.toBeInTheDocument();
     expect(await screen.findByTestId("catalog-saved", {}, { timeout: 6_000 })).toHaveTextContent(/confirmed at checkout/i);
     expect(screen.queryByTestId("catalog-error")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("catalog-retry")).not.toBeInTheDocument();
   });
 
   it("fills the home page from the saved catalogue during an outage, without invented counts", async () => {

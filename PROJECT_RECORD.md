@@ -1,6 +1,127 @@
 # QLeaves — project record, requirements and release procedure
 
-**Checkpoint: 2026-12-11, Batch C2 final repository cleanup.** This is the single project history and requirements record. Read this before using any historical utility. It supersedes prior planning prompts, audit/status reports and historical release instructions, not the versioned SQL or asset provenance. The exact uploaded pre-cleanup tree and Git history preserve the removed historical documents. Technical setup guides remain under `docs/deployment`, `docs/catalogue` and `docs/maps`. The production database and Storage are authoritative; the Git repository is not a live database backup.
+**Current checkpoint: 2026-12-13, takeover and repository housekeeping; production release NOT complete.** Read the current checkpoint below before historical instructions. This is the single project history and requirements record. It summarizes decisions; it is not a verbatim conversation archive. Git preserves committed changes, but a reason absent from the available record must not be invented. Technical setup guides remain under `docs/deployment`, `docs/catalogue` and `docs/maps`. Production PostgreSQL and Storage are authoritative; this repository and its SQLite copy are not current production backups.
+
+## Current checkpoint — December 13, 2026
+
+- Baseline `main`: `28711e62dbd9304b049b5db853e052a9752ddc48`. The owner reports this was pushed. The housekeeping edits described below are subsequent local changes, not committed, pushed, deployed or application-tested by the takeover agent. Do not mistake HEAD alone for the current working-tree contents.
+- Owner reports 911 successful application tests and 15 skips before takeover. Treat this as historical owner-reported evidence, not a fresh exact-tree run. The owner explicitly retains responsibility for running tests, typechecks, builds and browser verification; the agent must not run these without new authorization. Read-only source review and housekeeping integrity checks are allowed. Do not alter normal `.env`, local database activation or configuration isolation.
+- Corrected three-stage release **Stage 1 passed**. Saved report: `%USERPROFILE%/QLeaves-Private-Backups/qleaves-release-20261213-004114-936/prepare-verification.txt`. It verified 900 baseline paths, accepted 10 CRLF-equivalent migration/lock files, generated both clients, passed typechecks/tool checks, runtime catalogue checks, build and restore/upgrade rehearsal. All 31 SQLite migrations were applied; 193 products were present. Original environment/SQLite fingerprints were unchanged.
+- At that inspection production had 193 products, 322 media rows, 11 categories, 191 product-category links, 18 protected tables, 20 applied migrations and only `9k_catalogue_photo_framing` pending. Two published products had no category; identify and ask for owner placement rather than guessing. Production ordering was still enabled. These are dated observations, not guaranteed live counts.
+- The production schema comparison's exit 2 was expected: the reviewed missing nullable `ProductMedia.catalogueCrop` column. Application-row backup contained 883 rows across 18 tables; restoration and upgrade comparison passed. Production was NOT modified. Do not replay older inventory/archive release instructions from sections below.
+- Native schema/ACL archive was skipped because `pg_dump` was not on PATH. Both executables exist under `C:/Program Files/PostgreSQL/17/bin`; explicit executable paths avoid permanent PATH changes. A December 11 archive exists but does not prove current schema/permission coverage. Storage metadata counted 53 objects, not backed-up file bytes. Owner says earlier downloaded Storage files were deleted and asks to leave them alone; no current Storage-byte backup is confirmed. Before release, explain and resolve backup coverage with the owner; do not silently waive it or recreate downloads without agreement.
+- Existing corrected runner is outside Git at `%USERPROFILE%/Desktop/qleaves-three-stage-release-corrected`. Its source manifest and receipt are pinned to the exact old 900-path baseline. Housekeeping removals invalidate that source gate. **Do not run old Stage 2 blindly, weaken its gate, or edit its receipt to claim the cleaned tree passed.** Reconcile the changed file set, preserve strict SQL checksums, and have the owner verify the final candidate before release.
+- Remaining gates: dependency compatibility/security disposition, credential-review closure, current recovery coverage, Vercel deployed SHA/configuration/rollback evidence, maintenance freeze, authorized 9k migration and row comparison, deployment, approved live integrations and physical-device/performance acceptance. No production migration, deployment, password rotation, message sending or real order is authorized by this record.
+
+### Takeover candidate checkpoint — December 13, 2026
+
+- P01 isolated owner report: Vitest 4.1.12, corrected web config import, 360 SQLite API + 372 frontend + 23 PostgreSQL tests passed (755 total); application/Vercel, API tooling and browser tooling typechecks passed. The verified lock SHA-256 is `e201ee83af5e99931cc716e30da69af7624f4feea268b6ef68a1a3868b249b5f`. This is candidate evidence, not evidence of application to main or live deployment.
+- P02 Prisma 7.10.1 resolution preflight passed, but both audits still returned exit 1 with three high package findings (`@prisma/config`, `effect`, `prisma`). `@prisma/config` pins Effect 3.20.0, affected by GHSA-7589-6fvf-x4pw. No supported upstream correction was verified at this checkpoint. Do not force an override or install an unreviewed upgrade; Prisma stays 6.16.2 in the current candidate. Dependency security disposition remains a release gate.
+- P03 isolated application candidate: malformed session-cookie decoding returns unauthenticated instead of throwing; snapshot validation rejects missing or malformed photo media; post-commit product/review image cleanup checks retained product and review references; scheduled product-storage cleanup lists further pages without increasing the 200-deletion budget. Existing tests are retained and new cases added. These are static candidate edits; owner-run targeted checks and consolidated regression are required before main application. No historical SQL or production data changed. The reference check protects already-present references, not arbitrary concurrent external database writes.
+- Outage fallback remains intentionally available: immediate unpublication from stale public browser/static caches cannot be guaranteed without a separate availability/freshness policy. Maintenance freeze still requires explicit write quiescence and retained-row verification, not the ordering toggle alone.
+
+- P03 owner report: application/Vercel typecheck passed; 72 affected SQLite API tests and 22 affected frontend tests passed (94 targeted tests).
+- P04 owner report: exact 895-path P01 + P03 candidate verified before and after checks; 363 SQLite API + 373 frontend + 23 disposable PostgreSQL tests passed (759 total), plus root utility tests, Vercel configuration validation and local workspace build (all exit 0). The utility test count was not reported. P05 application bundle preserves the exact P04 executable/configuration bytes and adds this documentation-only evidence. Application to main, local dependency synchronization and live deployment are not established by these reports. Retain the unresolved Prisma security, catalogue publication freshness, recovery coverage, maintenance freeze and release-runner gates.
+
+### Decision history: what changed and why
+
+| Decision | Reason and current result | Evidence / limitation |
+| --- | --- | --- |
+| Remove warehouse stock/reservation restrictions | Owner's reseller model superseded warehouse fulfilment. Published positive-price products can be ordered when ordering is enabled; zero-price and unpublished safeguards remain. | Existing migrations and release history below; do not resurrect old zero-stock checkout rules. |
+| Remove delivery threshold/progress display | Owner removed the QAR 150/free-delivery threshold; later approved wording is Delivery available. Separate reusable progress component was exported elsewhere and removed at owner request. | Earlier discussions of team-confirmed charges do not override the latest customer copy; internal fee confirmation remains. |
+| Archive paid delivered orders instead of deleting | Preserve invoice, audit and sales history while clearing the normal list. | Owner-approved change and 9j history below. |
+| Phone photo hold opens details; ordinary tap opens product | Owner requested an overlay over lower cards without layout movement or an extra disclosure arrow. | Implemented before takeover; retained code/tests, current device acceptance still required. |
+| Optional per-photo catalogue framing | Owner wants reversible cropping for existing/new photos, uncropped default, phone pinch/two-finger movement and desktop square handles/dragging; product-detail photos retain their separate presentation. | 9k adds metadata only. No original image deletion or invented replacements. |
+| Category rail changed more than once | Older notes describe no autoplay; later approved implementation restored controlled autoplay without visible arrow/pause controls. | Exact rationale for each intermediate reversal is not recoverable from the available chat. Inspect current code/tests; do not infer requirements from older paragraphs alone. |
+| Keep both local SQLite and production PostgreSQL | Existing development and hosting architecture; owner declined changing normal local environment isolation. | Compatibility must cover both generated clients and migration paths. |
+
+For future changes append date, requirement, reason, superseded behaviour, affected files/commit and verification status. Clearly separate owner reports, inspected reports, source findings and fresh execution. Never replace missing historical reasons with speculation.
+
+### December 13 housekeeping and retained evidence
+
+The owner requested removal of obsolete artifacts and consolidation of useful history here. No application source, current automated test suite, historical migration SQL, asset, lockfile, environment or working database is changed by this housekeeping.
+
+Retired manual runners (recoverable from baseline Git history; deleted with the owner's exact-list approval on December 13):
+- `scripts/release1-visual.mjs`: old fixed-route native-browser visual capture utility, superseded by current e2e suites and explicit owner acceptance.
+- `scripts/verify-prompt1-closure.mjs`: old native-browser interaction checks including removed rail pause controls and obsolete details geometry.
+- `scripts/verify-prompt1-editor.mjs`: old standalone blog editor fixture runner. Its embedded password was explicitly labelled a disposable local fixture credential; its presence alone does not establish production credential exposure. Current blog tests/e2e sources remain; deleting this file does not purge Git history or establish credential rotation.
+- `scripts/qleaves-recovery/verify-layout.mjs` and `verify-live.mjs`: one-off recovery-era live checks, including fixed 123-product/zero-stock assumptions incompatible with today's reseller catalogue. Recovery SQL, reviewed checksum, manifests and restore utilities remain intact.
+
+Removed disposable local outputs: old `test-results` prompt/visual reports, screenshots, two release browser profiles, stale catalogue snapshots, root log files and three one-off category-edit scripts; six `apps/web/qleaves-*` diagnostic folders, web test output, compiled API/web `dist` and TypeScript build cache where present. Automatic approval review initially blocked deletion; the owner then approved all 49 exact targets. Deletion completed: 5,377 files, 1,311,851,060 bytes (1,251.08 MiB). Hash comparison confirmed all 67 protected files unchanged: tracked SQL/migration locks/dependency manifests, normal API `.env` and local Prisma database files. No application tests, builds, typechecks or browser checks were run. Removing `dist` means the owner must rebuild before using build-preview commands. Historical raw logs are not fresh release evidence. Their summaries showed: old full-web run 350 pass/1 fail followed by 351 pass; old card run 19 pass/1 fail; focused API run 73 pass; old native blog/editor report 25 explicit passes. These overlap and must never be added to the 911 baseline. Missing exit markers are not claimed successes. Screenshots were not visually re-reviewed during cleanup.
+
+Keep installed dependencies/generated Prisma clients needed for normal work, all current tests, deployment/backup utilities, map diagnostics, maps/fonts, image provenance/licences, both migration histories and all original photo URLs. Three byte-identical photo variant pairs remain because filenames are referenced by catalogue/recovery data; deduplication is not safe merely from equal hashes. Keep private recovery exports/databases/certificates and recovery evidence; Markdown cannot replace restorable bytes.
+
+Both old `.worktrees` are left untouched in this cleanup. The owner subsequently requested that the next agent remove them in its package: `product-experience` is clean at `79a0d00`; `qleaves-storefront` is at `4c444f9` with 20 modified/deleted tracked paths plus untracked migration/test/graph artifacts (23 porcelain entries at inspection). It contains early homepage/AR-domain experiments, not the current release. First preserve its unique diff and untracked source privately, verify that recovery copy, then remove each using Git worktree management. Do not merge it into main, delete branch history automatically, or recursively wipe the worktree directory. Keep this operation separate from application patches.
+
+### Exact completed cleanup targets
+
+49 targets, 5,377 files, 1,251.08 MiB removed with explicit approval. Paths below are relative to `C:/Users/HP/Desktop/qleaves`. No worktree, working database, certificate, backup, migration or current test-suite source was included.
+
+```text
+scripts/release1-visual.mjs
+scripts/verify-prompt1-closure.mjs
+scripts/verify-prompt1-editor.mjs
+scripts/qleaves-recovery/verify-layout.mjs
+scripts/qleaves-recovery/verify-live.mjs
+test-results/prompt1-closure
+test-results/prompt1-final
+test-results/release1
+test-results/release1-category-catalogue
+test-results/release1-edge
+test-results/release1-edge-final
+apps/web/qleaves-batch-01-pagination
+apps/web/qleaves-batch-01-visuals
+apps/web/qleaves-batch-02-admin
+apps/web/qleaves-batch-02-final-pagination
+apps/web/qleaves-hover-diagnostic
+apps/web/qleaves-pagination-diagnostic
+apps/web/test-results
+apps/api/dist
+apps/web/dist
+apps/web/tsconfig.tsbuildinfo
+test-results/release1-vitest-output.txt
+test-results/edit-category-consumers.cjs
+test-results/edit-category-integration.cjs
+test-results/update-category-tests.cjs
+test-results/closure-api-regression.log
+test-results/closure-cards-api.log
+test-results/closure-cards-web.log
+test-results/closure-editor-native.log
+test-results/closure-final-build.log
+test-results/closure-final-types.log
+test-results/closure-full-web-final.log
+test-results/closure-full-web.log
+test-results/closure-header.log
+test-results/closure-home-visual.log
+test-results/closure-interactions-final.log
+test-results/closure-interactions-types.log
+test-results/closure-native.log
+test-results/closure-rail-visual.log
+test-results/closure-scroll-web.log
+test-results/closure-vercel.log
+test-results/closure-visual-ar.log
+test-results/closure-visual-en.log
+test-results/prompt1-final-build.log
+test-results/prompt1-final-regression.log
+test-results/prompt1-final-types.log
+test-results/prompt1-final-web-build.log
+test-results/reseller-prisma.log
+test-results/reseller-types-initial.log
+```
+
+The copyable [handover prompt](docs/deployment/handover-prompt.txt) instructs the next chat to first provide a safe current-working-tree ZIP command, then review the uploaded source, deliver consolidated patches and leave execution of tests to the owner. It includes the separately requested removal of the two old worktrees after preservation of unique work. It is an operational handover, not another historical status log.
+
+### Located backups (private; do not upload)
+
+- `%USERPROFILE%/QLeaves-Private-Backups/`: December 11 pre/post C2, release and archive row exports; `qleaves-pre-c2-schema-2026-12-11-025748.dump` with SQL/listing; restored local clusters; December 13 release-preparation folders.
+- Latest successful Stage 1 folder: `qleaves-release-20261213-004114-936/`, containing `PRIVATE-before.json.gz`, `prepared.json`, private logs/runtime copy and sanitized `prepare-verification.txt`. Preserve the runner receipt and artifacts together. Only the report is intended for sharing after review.
+- `%USERPROFILE%/Documents/QLeavesBackups/qleaves-pre-migration-20261205-035532.json.gz`: older historical backup, not a current restore target.
+- Repository-private historical inputs: root `qleaves-recovery-*.db`, recovery reports/CSV/JSON, `qleaves-production-restore/`, and `test-results/recovery/` (including pre-import compressed backups and executed SQL). Do not upload with source or replay against live production.
+- No current Storage object-byte backup confirmed. Existence of older row/schema archives does not prove current full recovery coverage.
+
+---
+
+## Historical record (superseded where the current checkpoint differs)
 
 ## 1. Objective and scope
 
@@ -176,3 +297,8 @@ Owner reports archive migration 9j applied, 57 capitalization corrections and ze
 ## Final stabilization — revised migration boundary
 
 The repository contains 21 PostgreSQL migrations. Verify the actual database history and checksum prefix read-only; do not infer live state from earlier reports. The current release inspector checks `pre-inventory` (9i, 9j, 9k pending), `pre` (9j, 9k pending), `pre-framing` (only 9k pending) and `post` (21 applied, no pending). The 9k migration adds only nullable `ProductMedia.catalogueCrop`; existing values must remain identical and the new field starts null. Before any approved production migration, verify the exact pending set, backup and restore drill, RLS and permissions, and schema diff. Compare before/after snapshots while writes are frozen. Keep the old code and data backup; do not reset, seed or reimport. Local SQLite reconciliation must never be used to replace live PostgreSQL data. Production preview, live configuration and acceptance gates remain pending until separately verified.
+
+
+## P06 — catalogue continuity and Storage preservation
+
+Owner priority: immediate cached browsing, silent background refresh and no manual retry when usable data exists. Start catalogue network requests independently of IndexedDB; retain a newer in-memory copy on failed or older refresh; revalidate active product queries, with automatic detail recovery. Keep a neutral checkout confirmation note during fallback; retain truthful no-data errors and authoritative 404 handling. CDN catalogue stale-while-revalidate shortened to 120 seconds after 60 seconds fresh. Existing server-side price and publication checks remain authoritative. Scheduled Storage deletion paused until the owner completes photo uploads and verifies a new private Storage backup; ordinary explicit photo edits remain unchanged. No production change, migration, or backup is implied by this source candidate. Prisma security and production recovery/freeze gates remain open; P06 verification pending.

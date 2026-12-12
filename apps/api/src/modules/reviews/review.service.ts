@@ -2,6 +2,7 @@ import { prisma } from "../../lib/prisma.js";
 import type { PrismaClient as SqlitePrismaClient } from "../../../generated/sqlite/index.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { removeStoredProductImage, storagePathFromPublicUrl, storeProductImage } from "../admin/product-image-storage.js";
+import { referencedPaths } from "../admin/product-storage-sweep.js";
 import type {
   AdminReview,
   CreateReviewInput,
@@ -114,9 +115,9 @@ async function storeReviewImage(dataUrl: string): Promise<string> {
 
 async function discardImage(url: string | null): Promise<void> {
   if (!url) return;
-  const path = storagePathFromPublicUrl(url);
-  if (!path) return;
   try {
+    const path = storagePathFromPublicUrl(url);
+    if (!path || (await referencedPaths()).has(path)) return;
     await removeStoredProductImage({ url, storagePath: path });
   } catch {
     // The review is already saved; a leftover file is harmless and must not fail the request.

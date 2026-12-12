@@ -108,8 +108,10 @@ export function HomePage() {
     queryKey: ["products", "home", language],
     queryFn: () => productApi.list({ page: 1, sort: "owner", scope: "home", lang: language }),
     staleTime: 60_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
   });
-  const filters = useQuery({ queryKey: ["catalog-filters"], queryFn: () => productApi.filters(), staleTime: 300_000 });
+  const filters = useQuery({ queryKey: ["catalog-filters"], queryFn: () => productApi.filters(), staleTime: 60_000, refetchOnWindowFocus: true, refetchInterval: 60_000 });
   const showingSaved = !products.data && Boolean(savedFeatured?.length);
   const savedCategories = useBootstrap
     ? Object.entries(bootstrap!.categoryCounts).map(([category, count]) => ({ category, categoryAr: bootstrap!.categoryLabelsAr[category] ?? null, count }))

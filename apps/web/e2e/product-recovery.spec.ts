@@ -11,19 +11,23 @@ const snapshot = { version: "test", generatedAt: "2026-01-01T00:00:00Z", product
 test("uses the static catalogue on a cold direct visit and recovers in place", async ({ page }, info) => {
   await page.route("**/catalogue/catalogue.json", (route) => route.fulfill({ json: snapshot }));
   await page.route("**/api/v1/catalogue", (route) => route.abort());
+  test.setTimeout(45_000);
   let available = false;
-  await page.route(`**/api/v1/products/${slug}?*`, (route) =>
-    available ? route.fulfill({ json: { ...plant, name: "Live pothos", priceQar: 80 } }) : route.fulfill({ status: 503 }));
+  let attempts = 0;
+  await page.route(`**/api/v1/products/${slug}?*`, (route) => {
+    attempts++;
+    return available ? route.fulfill({ json: { ...plant, name: "Live pothos", priceQar: 80 } }) : route.fulfill({ status: 503 });
+  });
   await page.goto(`/plants/${slug}`);
   await expect(page.getByRole("heading", { name: "Saved pothos" })).toBeVisible();
   await expect(page.getByText("Saved description")).toBeVisible();
   await expect(page.getByTestId("product-saved")).toBeVisible();
   await page.screenshot({ path: info.outputPath("saved-product.png"), fullPage: true });
-  const retry = page.getByTestId("product-saved").getByRole("button");
-  await expect(retry).toBeEnabled({ timeout: 10_000 });
+  await expect(page.getByTestId("product-saved").getByRole("button")).toHaveCount(0);
+  await expect.poll(() => attempts, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
   available = true;
-  await retry.click();
-  await expect(page.getByRole("heading", { name: "Live pothos" })).toBeVisible();
+  // Recovery is automatic; no click, refresh or navigation.
+  await expect(page.getByRole("heading", { name: "Live pothos" })).toBeVisible({ timeout: 25_000 });
   await expect(page.getByTestId("product-saved")).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/plants/${slug}$`));
 });

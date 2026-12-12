@@ -11,7 +11,14 @@ export function readCookie(cookieHeader: string | undefined, name: string): stri
     const separator = pair.indexOf("=");
     if (separator < 0) continue;
     const key = pair.slice(0, separator).trim();
-    if (key === name) return decodeURIComponent(pair.slice(separator + 1).trim());
+    if (key === name) {
+      try {
+        return decodeURIComponent(pair.slice(separator + 1).trim());
+      } catch (error) {
+        if (error instanceof URIError) return null;
+        throw error;
+      }
+    }
   }
 
   return null;

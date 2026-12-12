@@ -76,6 +76,15 @@ describe("password-only admin authentication", () => {
     expect(expired.status).toBe(401);
   });
 
+  it("rejects malformed encoded session cookies without a server error", async () => {
+    const app = createApp();
+    const malformed = "qleaves_admin=%E0%A4%A";
+    const response = await request(app).get("/api/v1/auth/session").set("Cookie", malformed);
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe("AUTHENTICATION_REQUIRED");
+    await request(app).post("/api/v1/auth/logout").set("Cookie", malformed).expect(204);
+  });
+
   it("throttles repeated incorrect password attempts", async () => {
     const app = createApp();
     for (let attempt = 0; attempt < 5; attempt += 1) {

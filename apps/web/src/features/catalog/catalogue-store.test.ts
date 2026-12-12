@@ -67,6 +67,29 @@ describe("catalogue loading and the browser's saved copy", () => {
     expect(shown.map((catalogue) => catalogue.source)).toEqual(["snapshot", "live"]);
   });
 
+  it("starts both requests before blocked IndexedDB opens", async () => {
+    const openRequest: { onerror?: () => void } = {};
+    vi.stubGlobal("indexedDB", { open: () => openRequest });
+    resetIdbForTests();
+    const fetchMock = serve({ [CATALOGUE_API_URL]: { body: LIVE }, [STATIC_CATALOGUE_URL]: { body: BUILD } });
+    const shown: LoadedCatalogue[] = [];
+    const loading = fetchCatalogue(undefined, item => shown.push(item));
+    await vi.waitFor(() => expect(shown.at(-1)?.generatedAt).toBe(LIVE.generatedAt));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.stubGlobal("indexedDB", undefined);
+    openRequest.onerror?.();
+    expect(await loading).toMatchObject({ generatedAt: LIVE.generatedAt });
+  });
+
+  it("keeps newer in-memory data during a failed or stale background refresh", async () => {
+    const current: LoadedCatalogue = { ...LIVE, source: "live" };
+    const fetchMock = serve({ [CATALOGUE_API_URL]: { body: OLD } });
+    expect(await fetchCatalogue(undefined, undefined, current)).toEqual(current);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    serve({ [CATALOGUE_API_URL]: { fail: true } });
+    expect(await fetchCatalogue(undefined, undefined, current)).toEqual(current);
+  });
+
   it("gives up on an API that never answers after a few seconds and keeps the static copy", async () => {
     // The API request only ends when the loader's own timer aborts it, as a real hung request would.
     vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => url === CATALOGUE_API_URL
@@ -101,6 +124,9 @@ describe("catalogue loading and the browser's saved copy", () => {
     expect(isSnapshot(truncated)).toBe(false);
     expect(isSnapshot({ ...LIVE, products: [{ ...product("x"), priceQar: Number.NaN }] })).toBe(false);
     expect(isSnapshot({ ...LIVE, version: "" })).toBe(false);
+    expect(isSnapshot({ ...LIVE, products: [{ ...product("x"), media: undefined }] })).toBe(false);
+    expect(isSnapshot({ ...LIVE, products: [{ ...product("x"), media: [null] }] })).toBe(false);
+    expect(isSnapshot({ ...LIVE, products: [{ ...product("x"), image: { url: 1 } }] })).toBe(false);
     expect(isSnapshot("<!doctype html>")).toBe(false);
     serve({ [CATALOGUE_API_URL]: { body: truncated }, [STATIC_CATALOGUE_URL]: { body: BUILD } });
     expect(await fetchCatalogue()).toMatchObject({ source: "snapshot", generatedAt: BUILD.generatedAt });
@@ -109,6 +135,12 @@ describe("catalogue loading and the browser's saved copy", () => {
       [STATIC_CATALOGUE_URL]: { body: BUILD },
     });
     expect((await fetchCatalogue()).generatedAt).toBe(BUILD.generatedAt);
+  });
+
+  it("falls back to a valid copy when a fresher snapshot omits media", async () => {
+    const damaged = { ...LIVE, products: LIVE.products.map(item => ({ ...item, media: undefined })) };
+    serve({ [CATALOGUE_API_URL]: { body: damaged }, [STATIC_CATALOGUE_URL]: { body: BUILD } });
+    expect(await fetchCatalogue()).toMatchObject({ source: "snapshot", generatedAt: BUILD.generatedAt });
   });
 
   it("keeps the last good copy through a full outage, and only fails when there is nothing at all", async () => {

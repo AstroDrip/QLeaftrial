@@ -208,6 +208,12 @@ describe("order email notifications", () => {
     const run = await request(app).get("/api/v1/internal/worker").set("Authorization", "Bearer test-cron-secret-0123456789").expect(200);
     expect(run.body.notifications).toMatchObject({ checked: 1, sent: 1 });
     expect(sent).toHaveLength(2);
+    const cleanup = await request(app).get("/api/v1/internal/worker?cleanup=only").set("Authorization", "Bearer test-cron-secret-0123456789").expect(200);
+    expect(cleanup.body).toEqual({ storage: { paused: true, reason: "STORAGE_BACKUP_PENDING" } });
+    const combined = await request(app).get("/api/v1/internal/worker?cleanup=1").set("Authorization", "Bearer test-cron-secret-0123456789").expect(200);
+    expect(combined.body.storage).toEqual({ paused: true, reason: "STORAGE_BACKUP_PENDING" });
+    expect(combined.body.notifications).toBeDefined();
+    expect(sent).toHaveLength(2);
     process.env.CRON_SECRET = "";
     expect((await request(app).get("/api/v1/internal/worker").set("Authorization", "Bearer ")).status).toBe(401);
   });

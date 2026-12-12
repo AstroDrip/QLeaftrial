@@ -14,13 +14,27 @@ type Entry = { name: string; id: string | null; created_at?: string | null; upda
 
 async function list(prefix: string): Promise<Entry[]> {
   const config = productImageStorageConfig();
-  const response = await fetch(`${config.baseUrl}/storage/v1/object/list/${encodeURIComponent(config.bucket)}`, {
-    method: "POST",
-    headers: { ...storageHeaders(config.apiKey, config.legacyBearer), "Content-Type": "application/json" },
-    body: JSON.stringify({ prefix, limit: 1000, offset: 0, sortBy: { column: "name", order: "asc" } }),
-  });
-  if (!response.ok) throw new Error(`Storage listing failed with ${response.status}`);
-  return (await response.json()) as Entry[];
+  const limit = 1000;
+  const entries: Entry[] = [];
+  const names = new Set<string>();
+  for (let offset = 0; ; offset += limit) {
+    const response = await fetch(`${config.baseUrl}/storage/v1/object/list/${encodeURIComponent(config.bucket)}`, {
+      method: "POST",
+      headers: { ...storageHeaders(config.apiKey, config.legacyBearer), "Content-Type": "application/json" },
+      body: JSON.stringify({ prefix, limit, offset, sortBy: { column: "name", order: "asc" } }),
+    });
+    if (!response.ok) throw new Error(`Storage listing failed with ${response.status}`);
+    const page: unknown = await response.json();
+    if (!Array.isArray(page) || page.length > limit) throw new Error("Invalid storage listing");
+    for (const entry of page as Entry[]) {
+      if (!entry || typeof entry.name !== "string" || !entry.name || names.has(entry.name)) {
+        throw new Error("Invalid or unstable storage pagination");
+      }
+      names.add(entry.name);
+      entries.push(entry);
+    }
+    if (page.length < limit) return entries;
+  }
 }
 
 async function remove(path: string): Promise<boolean> {
@@ -35,7 +49,7 @@ const oldEnough = (entry: Entry, now: number) => {
   return Number.isFinite(time) && now - time >= MIN_AGE_MS;
 };
 
-async function referencedPaths(): Promise<Set<string>> {
+export async function referencedPaths(): Promise<Set<string>> {
   const db = prisma as any;
   const [media, reviews] = await Promise.all([
     db.productMedia.findMany({ select: { url: true } }),

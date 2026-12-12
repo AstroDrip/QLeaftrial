@@ -9,7 +9,7 @@ export type ShopCategory = { category: string; label: string; count: number; to:
 /** The categories customers can browse, with real counts: live from the API, or from the saved catalogue. */
 export function useShopCategories(): ShopCategory[] {
   const { isArabic } = useSiteLanguage();
-  const filters = useQuery({ queryKey: ["catalog-filters"], queryFn: () => productApi.filters(), staleTime: 300_000 });
+  const filters = useQuery({ queryKey: ["catalog-filters"], queryFn: () => productApi.filters(), staleTime: 60_000, refetchOnWindowFocus: true, refetchInterval: 60_000 });
   const catalogue = useCatalogue();
   const saved = catalogue.data ? categoryCounts(catalogue.data.products) : [];
   const counts: Record<string, number> = filters.data?.categoryCounts

@@ -90,14 +90,17 @@ describe("product catalogue", () => {
 
     expect(listResponse.status).toBe(200);
     expect(listResponse.headers["content-encoding"]).toBe("gzip");
-    expect(listResponse.headers["cache-control"]).toBe("public, max-age=0, s-maxage=60, stale-while-revalidate=86400");
+    expect(listResponse.headers["cache-control"]).toBe("public, max-age=0, s-maxage=60, stale-while-revalidate=120");
 
     const detailResponse = await request(createApp())
       .get("/api/v1/products/house-plant")
       .set("Accept-Encoding", "gzip");
 
     expect(detailResponse.status).toBe(200);
-    expect(detailResponse.headers["cache-control"]).toBe("public, max-age=0, s-maxage=60, stale-while-revalidate=86400");
+    expect(detailResponse.headers["cache-control"]).toBe("public, max-age=0, s-maxage=60, stale-while-revalidate=120");
+    await prisma.product.update({ where: { slug: "house-plant" }, data: { published: false } });
+    const unpublished = await request(createApp()).get("/api/v1/products/house-plant").expect(404);
+    expect(unpublished.headers["cache-control"]).toBe("no-store");
   });
 
   it("returns Arabic product copy alongside the canonical product fields", async () => {

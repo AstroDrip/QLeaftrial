@@ -36,12 +36,13 @@ export function ProductPage() {
     isError,
     error,
     refetch,
-    isFetching,
   } = useQuery({
     queryKey: ["product", fallbackSlug, language],
     queryFn: ({ signal }) => productApi.detail(`${encodeURIComponent(fallbackSlug)}?lang=${language}`, signal),
-    staleTime: 300_000,
+    staleTime: 60_000,
     refetchOnWindowFocus: true,
+    refetchInterval: (query) => query.state.error instanceof ApiClientError && query.state.error.status === 404
+      ? false : query.state.status === "error" ? 15_000 : 60_000,
     retryDelay: (attempt) => 500 * 2 ** attempt + Math.random() * 250,
   });
   const notFound = error instanceof ApiClientError && error.status === 404;
@@ -146,13 +147,9 @@ export function ProductPage() {
         <span aria-hidden="true">/</span>
         <Link to={product.category ? `/shop?category=${encodeURIComponent(product.category)}` : "/shop"}>{localized.category}</Link>
       </nav>
-      {showingSaved ? (
+      {showingSaved && isError ? (
         <div className="product-detail__saved" role="status" data-testid="product-saved">
           {isArabic ? "نعرض معلومات محفوظة. نؤكد السعر والتوفر عند إتمام الطلب." : "Showing saved details. Price and availability are confirmed at checkout."}
-          {" "}
-          <button type="button" className="button button-secondary" disabled={isFetching} onClick={() => { void refetch(); }}>
-            {content.errors.retry}
-          </button>
         </div>
       ) : null}
       <div className="product-detail__main">

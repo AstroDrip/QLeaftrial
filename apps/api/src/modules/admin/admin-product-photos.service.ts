@@ -3,6 +3,7 @@ import { cropFitsImage, type CatalogueCrop } from "../../lib/photo-framing.js";
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { MAX_PRODUCT_PHOTOS, groupPhotos } from "../../lib/product-photos.js";
+import { referencedPaths } from "./product-storage-sweep.js";
 import { removeStoredProductImage, storagePathFromPublicUrl, storeProductImage } from "./product-image-storage.js";
 import { finalizeProductImages, removeProductImagePaths, type FinalProductImage, type StagedProductImage } from "./product-upload.service.js";
 
@@ -77,10 +78,11 @@ async function prepareUpload(upload: PhotoUpload, slug: string) {
 
 /** Best effort after a committed change: files nothing points to any more, and staging copies. */
 async function removeUnusedFiles(urls: string[], stagingPaths: string[] = []) {
-  const paths = [...urls.map(storagePathFromPublicUrl).filter((path): path is string => Boolean(path)), ...stagingPaths];
-  if (!paths.length) return;
   try {
-    await removeProductImagePaths(paths);
+    const paths = [...urls.map(storagePathFromPublicUrl).filter((path): path is string => Boolean(path)), ...stagingPaths];
+    if (!paths.length) return;
+    const referenced = await referencedPaths();
+    await removeProductImagePaths([...new Set(paths)].filter(path => !referenced.has(path)));
   } catch (error) {
     console.error(JSON.stringify({ level: "error", event: "product-photo-cleanup-failed", errorType: error instanceof Error ? error.name : typeof error }));
   }

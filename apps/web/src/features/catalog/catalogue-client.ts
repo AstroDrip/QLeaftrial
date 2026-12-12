@@ -5,7 +5,7 @@ import { compareCategories } from "./shop-categories";
  * What is shown, in the order it becomes available:
  *  1. the copy this browser saved on an earlier visit (at once);
  *  2. /catalogue/catalogue.json, the snapshot written at build time, served by the static host;
- *  3. GET /api/v1/catalogue, CDN-cached for a minute and served stale for up to a day while it refreshes.
+ *  3. GET /api/v1/catalogue, CDN-cached for a minute with a short stale-while-revalidate window while it refreshes.
  * The static and the live copy are requested together, not one after the other, so a slow API never holds back
  * the static one. Whichever valid copy was generated most recently is shown, and an older copy never replaces a
  * newer one. The freshest copy is saved in this browser for the next visit.
@@ -26,6 +26,7 @@ const CATALOGUE_RECORD = "current";
 // The live copy gets a short wait: the static copy and the saved copy are already on screen by then.
 const LIVE_TIMEOUT_MS = 4_000;
 const STATIC_TIMEOUT_MS = 8_000;
+const STORAGE_WAIT_MS = 3_500;
 // A saved copy older than this is not shown at all: better a short loading state than week-old prices.
 const MAX_CACHED_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 // localStorage is read synchronously on every page load, so it only holds a catalogue that is small enough to
@@ -43,6 +44,12 @@ interface CachedCatalogue {
   savedAt: number;
 }
 
+function isCatalogueMedia(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const media = value as Record<string, unknown>;
+  return typeof media.url === "string" && Boolean(media.url) && typeof media.altText === "string";
+}
+
 export function isSnapshot(body: unknown): body is CatalogueSnapshot {
   if (!body || typeof body !== "object") return false;
   const snapshot = body as Partial<CatalogueSnapshot>;
@@ -53,7 +60,9 @@ export function isSnapshot(body: unknown): body is CatalogueSnapshot {
       Boolean(product) && typeof product.id === "string" && Boolean(product.id) &&
       typeof product.slug === "string" && Boolean(product.slug) &&
       typeof product.name === "string" && Boolean(product.name) &&
-      typeof product.priceQar === "number" && Number.isFinite(product.priceQar));
+      typeof product.priceQar === "number" && Number.isFinite(product.priceQar) &&
+      Array.isArray(product.media) && product.media.every(isCatalogueMedia) &&
+      (product.image == null || isCatalogueMedia(product.image)));
 }
 
 /**
@@ -136,38 +145,52 @@ async function fetchJson(url: string, timeoutMs: number, signal?: AbortSignal): 
  * Loads the catalogue. `onProgress` is called each time a fresher copy becomes available (saved, static, live), so
  * the page can show the first one it gets instead of waiting for the slowest request.
  */
-export async function fetchCatalogue(signal?: AbortSignal, onProgress?: (catalogue: LoadedCatalogue) => void): Promise<LoadedCatalogue> {
+export async function fetchCatalogue(signal?: AbortSignal, onProgress?: (catalogue: LoadedCatalogue) => void, current?: LoadedCatalogue): Promise<LoadedCatalogue> {
   let best: LoadedCatalogue | null = null;
   let savedFreshness = 0;
+  let bestFromNetwork = false;
   // The live copy wins a tie (it is the same data, straight from the shop); any other copy must be strictly newer.
-  const offer = (snapshot: CatalogueSnapshot, source: CatalogueSource): boolean => {
+  const offer = (snapshot: CatalogueSnapshot, source: CatalogueSource, network = false): boolean => {
+    if (signal?.aborted) return false;
     const mine = catalogueFreshness(snapshot);
     const theirs = catalogueFreshness(best);
     if (best && (source === "live" ? mine < theirs : mine <= theirs)) return false;
     best = { ...snapshot, source };
+    bestFromNetwork = network;
     onProgress?.(best);
     return true;
   };
 
-  const stored = await readStoredCatalogue();
-  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-  if (stored) {
-    savedFreshness = catalogueFreshness(stored.snapshot);
-    offer(stored.snapshot, "snapshot");
+  // A failed background refresh must never replace a valid in-memory catalogue with an older copy.
+  if (current && isSnapshot(current)) best = current;
+  const local = readCachedCatalogue();
+  if (local) {
+    savedFreshness = catalogueFreshness(local.snapshot);
+    offer(local.snapshot, "snapshot");
   }
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
 
   const accept = (source: CatalogueSource) => (body: unknown) => {
-    if (isSnapshot(body)) offer(body, source);
+    if (isSnapshot(body)) offer(body, source, true);
   };
-  await Promise.allSettled([
-    fetchJson(CATALOGUE_API_URL, LIVE_TIMEOUT_MS, signal).then(accept("live")),
-    fetchJson(STATIC_CATALOGUE_URL, STATIC_TIMEOUT_MS, signal).then(accept("snapshot")),
-  ]);
+  // Start network requests before waiting on IndexedDB, which can be blocked or slow on mobile.
+  const pending: Promise<unknown>[] = [fetchJson(CATALOGUE_API_URL, LIVE_TIMEOUT_MS, signal).then(accept("live"))];
+  if (!current || current.source !== "live") {
+    pending.push(fetchJson(STATIC_CATALOGUE_URL, STATIC_TIMEOUT_MS, signal).then(accept("snapshot")));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), STORAGE_WAIT_MS); });
+    pending.push(Promise.race([readStoredCatalogue(), deadline]).then(stored => {
+      if (!stored) return;
+      savedFreshness = Math.max(savedFreshness, catalogueFreshness(stored.snapshot));
+      offer(stored.snapshot, "snapshot");
+    }).finally(() => clearTimeout(timer)));
+  }
+  await Promise.allSettled(pending);
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
 
   const loaded = best as LoadedCatalogue | null;
   if (!loaded) throw new Error("The catalogue could not be loaded");
-  if (catalogueFreshness(loaded) > savedFreshness || (loaded.source === "live" && !readCachedCatalogue())) {
+  if (bestFromNetwork && (catalogueFreshness(loaded) > savedFreshness || (loaded.source === "live" && !readCachedCatalogue()))) {
     const { source: _source, ...snapshot } = loaded;
     writeCachedCatalogue(snapshot);
   }
@@ -187,15 +210,17 @@ export function useCatalogue(enabled = true) {
         const difference = catalogueFreshness(catalogue) - catalogueFreshness(current);
         return difference > 0 || (difference === 0 && catalogue.source === "live") ? catalogue : current;
       });
-    }),
+    }, queryClient.getQueryData<LoadedCatalogue>(CATALOGUE_QUERY_KEY)),
     initialData: () => {
       const cached = readCachedCatalogue();
       return cached ? { ...cached.snapshot, source: "snapshot" as const } : undefined;
     },
-    initialDataUpdatedAt: () => readCachedCatalogue()?.savedAt,
+    // A disk copy is immediately usable but should always be checked on the first visit.
+    initialDataUpdatedAt: 0,
     staleTime: 60_000,
     retry: 1,
     refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
   });
 }
 

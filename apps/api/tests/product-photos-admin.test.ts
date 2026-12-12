@@ -258,6 +258,33 @@ describe("admin product photos", () => {
       expect(deleted.some((url) => new URL(url).pathname === oldCatalog)).toBe(true);
     });
 
+    it("preserves a removed photo's storage object while another record references it", async () => {
+      const { admin, id } = await created();
+      vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+      const calls = storage();
+      const added = await admin.post(`/api/v1/admin/products/${id}/photos`).send({
+        stagedImages: [staged("catalog", "550e8400-e29b-41d4-a716-446655440000"), staged("detail", "6ba7b810-9dad-41d1-80b4-00c04fd430c8")],
+        imageAltText: "Second photo", contentHash: hash(2),
+      }).expect(201);
+      const second = added.body.photos[1];
+      const reviewData = { customerName: "Test customer", body: "Shared photo for the cleanup test.", rating: 5, sortOrder: 0, imageUrl: second.url };
+      const firstReview = await db.review.create({ data: reviewData });
+      const objectUrl = (url: string) => url.replace("/object/public/", "/object/");
+      calls.length = 0;
+      await admin.delete(`/api/v1/admin/reviews/${firstReview.id}`).expect(204);
+      expect(calls.filter(call => call.method === "DELETE").map(call => call.url)).not.toContain(objectUrl(second.url));
+      const review = await db.review.create({ data: reviewData });
+      calls.length = 0;
+      await admin.delete(`/api/v1/admin/products/${id}/photos/${second.key}`).expect(200);
+      const deleted = calls.filter(call => call.method === "DELETE").map(call => call.url);
+      expect(deleted).not.toContain(objectUrl(second.url));
+      expect(deleted).toContain(objectUrl(second.detailUrl));
+      expect((await db.review.findUnique({ where: { id: review.id } })).imageUrl).toBe(second.url);
+      calls.length = 0;
+      await admin.delete(`/api/v1/admin/reviews/${review.id}`).expect(204);
+      expect(calls.filter(call => call.method === "DELETE").map(call => call.url)).toContain(objectUrl(second.url));
+    });
+
     it("refuses inline images in production, and removes the copied files when saving fails", async () => {
       const { admin, id } = await created();
       vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
@@ -294,6 +321,28 @@ describe("admin product photos", () => {
       const summary = await sweepProductStorage();
       expect(summary).toMatchObject({ configured: true, staging: 1, unused: 1, failed: 0 });
       expect(deleted.sort()).toEqual(["products/photo-fern/catalog-replaced.webp", "products/staging/abandoned/catalog.webp"]);
+    });
+
+    it("finds unused files beyond the first storage listing page", async () => {
+      const old = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+      const recent = new Date().toISOString();
+      const first = Array.from({ length: 1000 }, (_, i) => ({ name: `a-${i}.webp`, id: String(i), created_at: recent }));
+      const offsets: number[] = [];
+      const deleted: string[] = [];
+      vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).includes("/object/list/")) {
+          const { prefix, offset } = JSON.parse(String(init!.body));
+          if (prefix === "products/") return new Response(JSON.stringify([{ name: "fern", id: null }]));
+          offsets.push(offset);
+          return new Response(JSON.stringify(offset === 0 ? first : [{ name: "z-unused.webp", id: "last", created_at: old }]));
+        }
+        if (init?.method === "DELETE") { deleted.push(String(url)); return new Response(null, { status: 200 }); }
+        return new Response(null, { status: 404 });
+      }));
+      expect(await sweepProductStorage()).toMatchObject({ configured: true, staging: 0, unused: 1, failed: 0 });
+      expect(offsets).toEqual([0, 1000]);
+      expect(deleted).toHaveLength(1);
+      expect(deleted[0]).toContain("/products/fern/z-unused.webp");
     });
 
     it("does nothing when storage is not set up", async () => {

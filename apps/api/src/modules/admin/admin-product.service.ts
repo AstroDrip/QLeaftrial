@@ -9,6 +9,7 @@ import { ApiError } from "../../middleware/error-handler.js";
 import type { CreateAdminProductInput, ReplaceProductImagesInput, UpdateAdminProductInput } from "./admin-product.schemas.js";
 import { removeStoredProductImage, storagePathFromPublicUrl, storeProductImage } from "./product-image-storage.js";
 import { finalizeProductImages, removeProductImagePaths } from "./product-upload.service.js";
+import { referencedPaths } from "./product-storage-sweep.js";
 import { MEDIA_SELECTION, photosFromMedia, type AdminPhoto, type MediaRecord } from "./admin-product-photos.service.js";
 import { randomUUID } from "node:crypto";
 import { newProductIdentity, capitalizeProductName } from "../../lib/product-identity.js";
@@ -610,20 +611,21 @@ export async function replaceAdminProductImages(id: string, input: ReplaceProduc
   }
 
   // The new photos are saved; old files and staging copies are best-effort cleanup.
-  const obsolete = [
-    ...existing.media.map((media) => storagePathFromPublicUrl(media.url)).filter((path): path is string => Boolean(path)),
-    ...(input.stagedImages?.map((image) => image.stagingPath) ?? []),
-  ];
-  if (obsolete.length > 0) {
-    try {
-      await removeProductImagePaths(obsolete);
-    } catch (cleanupError) {
-      console.error(JSON.stringify({
-        level: "error",
-        event: "replaced-product-image-cleanup-failed",
-        errorType: cleanupError instanceof Error ? cleanupError.name : typeof cleanupError,
-      }));
+  try {
+    const obsolete = [
+      ...existing.media.map((media) => storagePathFromPublicUrl(media.url)).filter((path): path is string => Boolean(path)),
+      ...(input.stagedImages?.map((image) => image.stagingPath) ?? []),
+    ];
+    if (obsolete.length) {
+      const referenced = await referencedPaths();
+      await removeProductImagePaths([...new Set(obsolete)].filter(path => !referenced.has(path)));
     }
+  } catch (cleanupError) {
+    console.error(JSON.stringify({
+      level: "error",
+      event: "replaced-product-image-cleanup-failed",
+      errorType: cleanupError instanceof Error ? cleanupError.name : typeof cleanupError,
+    }));
   }
   return toAdminProduct(product!);
 }
