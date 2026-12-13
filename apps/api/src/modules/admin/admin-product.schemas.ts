@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isCatalogueCrop, cropFitsImage, type CatalogueCrop } from "../../lib/photo-framing.js";
 
 const catalogueCrop = z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).strict()
-  .refine(isCatalogueCrop, "Crop must stay inside the photograph");
+  .refine(isCatalogueCrop, "Framing must overlap the photograph and use bounded coordinates");
 export const frameProductPhotoSchema = z.object({
   crop: catalogueCrop.nullable(),
   expectedCrop: z.string().max(500).nullable(),

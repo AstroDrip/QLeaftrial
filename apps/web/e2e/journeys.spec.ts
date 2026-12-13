@@ -496,10 +496,12 @@ test.describe("admin", () => {
       await expect(category.locator(".admin-priority-summary")).toContainText("Auto (0)");
       await card.getByRole("button", { name: "Adjust card photo" }).click();
       const editor = card.locator(".photo-framing");
-      await expect(editor.getByRole("button", { name: "Zoom in" })).toBeEnabled();
+      await expect(editor.getByRole("button", { name: "Save framing" })).toBeEnabled();
+      if (info.project.name === "phone") await expect(editor.getByRole("button", { name: "Zoom in" })).toBeHidden();
+      else await expect(editor.getByRole("button", { name: "Zoom in" })).toBeVisible();
       const layoutProblems = await editor.evaluate(root => {
         const bounds = root.getBoundingClientRect();
-        const buttons = [...root.querySelectorAll("button")].map(button => button.getBoundingClientRect());
+        const buttons = [...root.querySelectorAll("button")].map(button => button.getBoundingClientRect()).filter(box => box.width && box.height);
         const problems: string[] = [];
         if (document.documentElement.scrollWidth > innerWidth + 1) problems.push("page overflow");
         for (const [index, box] of buttons.entries()) {
@@ -512,7 +514,7 @@ test.describe("admin", () => {
         return problems;
       });
       expect(layoutProblems).toEqual([]);
-      await editor.getByRole("button", { name: "Zoom in" }).click();
+      if (info.project.name !== "phone") await editor.getByRole("button", { name: "Zoom in" }).click();
       const cropPreview = editor.locator(".photo-framing__preview img");
       const cropWidth = () => cropPreview.evaluate(image => image.style.width);
       if (info.project.name === "phone") {
@@ -528,6 +530,10 @@ test.describe("admin", () => {
         }
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await expect.poll(cropWidth).not.toEqual(initialWidth);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x - 80, y }, { x: x + 80, y }] });
+        for (let distance = 75; distance >= 15; distance -= 5) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - distance, y }, { x: x + distance, y }] });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await expect.poll(cropWidth).toEqual("75%");
         await cdp.detach();
       } else {
         const stencil = editor.locator(".advanced-cropper-rectangle-stencil__draggable-area");
@@ -539,6 +545,8 @@ test.describe("admin", () => {
         await page.mouse.move(box.x + box.width / 2 - 50, box.y + box.height / 2, { steps: 16 });
         await page.mouse.up();
         await expect.poll(() => cropPreview.evaluate(image => image.style.left)).not.toEqual(initialPosition);
+        for (let step = 0; step < 12; step++) await editor.getByRole("button", { name: "Zoom out" }).click();
+        await expect.poll(cropWidth).toEqual("75%");
       }
       await editor.getByRole("button", { name: "Save framing" }).click();
       await expect(card.getByText("Framing saved")).toBeVisible();
@@ -557,8 +565,8 @@ test.describe("admin", () => {
       const reopened = await (await page.request.get("/api/v1/products/e2e-care-fern")).json();
       expect(JSON.parse(reopened.media[0].catalogueCrop)).toEqual(savedCrop);
       await card.getByRole("button", { name: "Adjust card photo" }).click();
-      await expect(editor.getByRole("button", { name: "Zoom in" })).toBeEnabled();
-      await editor.getByRole("button", { name: "Zoom in" }).click();
+      await expect(editor.getByRole("button", { name: "Save framing" })).toBeEnabled();
+      await editor.getByRole("button", { name: "Reset to full photo" }).click();
       await editor.getByRole("button", { name: "Cancel", exact: true }).click();
       const cancelled = await (await page.request.get("/api/v1/products/e2e-care-fern")).json();
       expect(cancelled.media[0].catalogueCrop).toEqual(reopened.media[0].catalogueCrop);

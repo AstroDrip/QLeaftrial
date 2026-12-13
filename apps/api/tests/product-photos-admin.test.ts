@@ -52,6 +52,19 @@ describe("admin product photos", () => {
     await admin.patch(endpoint).send({ crop: { x: .9, y: 0, width: .5, height: .5 }, expectedCrop: null }).expect(400);
   });
 
+  it("persists portrait white margins without changing image rows or URLs", async () => {
+    const { admin, id, product } = await created();
+    await db.productMedia.updateMany({ where: { productId: id }, data: { width: 600, height: 1200 } });
+    const before = await rows(id);
+    const endpoint = `/api/v1/admin/products/${id}/photos/${encodeURIComponent(product.photos[0].key)}/framing`;
+    const crop = { x: -.5, y: 0, width: 2, height: 1 };
+    const response = await admin.patch(endpoint).send({ crop, expectedCrop: null }).expect(200);
+    expect(JSON.parse(response.body.photos[0].catalogueCrop)).toEqual(crop);
+    expect((await rows(id)).map((row: any) => ({ id: row.id, url: row.url }))).toEqual(before.map((row: any) => ({ id: row.id, url: row.url })));
+    await admin.patch(endpoint).send({ crop: null, expectedCrop: null }).expect(409);
+    await admin.patch(endpoint).send({ crop: null, expectedCrop: JSON.stringify(crop) }).expect(200);
+  });
+
   it("saves pre-creation crop metadata with each photo without duplicating image rows", async () => {
     const admin = await loggedInAgent();
     const crop = { x: .25, y: .25, width: .5, height: .5 };

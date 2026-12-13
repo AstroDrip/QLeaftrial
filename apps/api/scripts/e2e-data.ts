@@ -11,11 +11,11 @@ const CATEGORIES = [["Indoor Plants", "نباتات داخلية"], ["Indoor Pla
 
 function photos(name: string, index: number, count: number) {
   return Array.from({ length: count }, (_, photo) => {
-    const url = E2E_PHOTOS[(index * 3 + photo) % E2E_PHOTOS.length];
+    const url = index === 200 ? "/media/plants/hybrid-bougainvillea-1-640.webp" : E2E_PHOTOS[(index * 3 + photo) % E2E_PHOTOS.length];
     const photoKey = `e2e-${index}-${photo}`;
     return [
-      { url, altText: `${name} photo ${photo + 1}`, purpose: "catalog", sortOrder: photo * 2, photoKey, width: 640, height: 640 },
-      { url, altText: `${name} photo ${photo + 1}`, purpose: "detail", sortOrder: photo * 2 + 1, photoKey, width: 640, height: 640 },
+      { url, altText: `${name} photo ${photo + 1}`, purpose: "catalog", sortOrder: photo * 2, photoKey, width: index === 200 ? 480 : 640, height: 640 },
+      { url, altText: `${name} photo ${photo + 1}`, purpose: "detail", sortOrder: photo * 2 + 1, photoKey, width: index === 200 ? 480 : 640, height: 640 },
     ];
   }).flat();
 }

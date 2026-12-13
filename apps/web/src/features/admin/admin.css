@@ -604,3 +604,6 @@ html[lang="ar"] .admin-location__title { letter-spacing: 0; }
 .photo-framing__cropper { width: 100%; height: min(65vh, 420px); direction: ltr; }
 .photo-framing__preview { position: relative; width: min(100%, 240px); aspect-ratio: 1; overflow: hidden; background: #fff; }
 .photo-framing__preview > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+.photo-framing__cropper, .photo-framing__cropper .advanced-cropper__background { background: #fff; }
+@media (hover: none) and (pointer: coarse) { .photo-framing__zoom { display: none; } }
