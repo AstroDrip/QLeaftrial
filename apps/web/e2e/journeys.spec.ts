@@ -469,7 +469,7 @@ test.describe("admin", () => {
     await expect(page).toHaveURL(/\/admin\/orders$/);
   });
 
-  test("admin saves visible priority and non-destructive photo framing", async ({ page }) => {
+  test("admin saves visible priority and non-destructive photo framing", async ({ page }, info) => {
     test.setTimeout(90_000);
     const response = await page.request.get("/api/v1/products/e2e-care-fern");
     expect(response.ok()).toBe(true);
@@ -497,12 +497,71 @@ test.describe("admin", () => {
       await card.getByRole("button", { name: "Adjust card photo" }).click();
       const editor = card.locator(".photo-framing");
       await expect(editor.getByRole("button", { name: "Zoom in" })).toBeEnabled();
+      const layoutProblems = await editor.evaluate(root => {
+        const bounds = root.getBoundingClientRect();
+        const buttons = [...root.querySelectorAll("button")].map(button => button.getBoundingClientRect());
+        const problems: string[] = [];
+        if (document.documentElement.scrollWidth > innerWidth + 1) problems.push("page overflow");
+        for (const [index, box] of buttons.entries()) {
+          if (box.left < bounds.left - 1 || box.right > bounds.right + 1) problems.push(`button ${index} outside editor`);
+          for (const other of buttons.slice(index + 1)) if (Math.min(box.right, other.right) - Math.max(box.left, other.left) > 1 && Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 1) problems.push("overlapping buttons");
+        }
+        const cropper = root.querySelector(".photo-framing__cropper")!.getBoundingClientRect();
+        const preview = root.querySelector(".photo-framing__preview")!.getBoundingClientRect();
+        if (cropper.bottom > preview.top + 1) problems.push("preview overlaps cropper");
+        return problems;
+      });
+      expect(layoutProblems).toEqual([]);
       await editor.getByRole("button", { name: "Zoom in" }).click();
+      const cropPreview = editor.locator(".photo-framing__preview img");
+      const cropWidth = () => cropPreview.evaluate(image => image.style.width);
+      if (info.project.name === "phone") {
+        const boundary = editor.locator(".photo-framing__cropper");
+        await boundary.scrollIntoViewIfNeeded();
+        const box = (await boundary.boundingBox())!;
+        const x = box.x + box.width / 2, y = box.y + box.height / 2;
+        const initialWidth = await cropWidth();
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x - 25, y }, { x: x + 25, y }] });
+        for (let distance = 30; distance <= 65; distance += 5) {
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - distance, y }, { x: x + distance, y }] });
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await expect.poll(cropWidth).not.toEqual(initialWidth);
+        await cdp.detach();
+      } else {
+        const stencil = editor.locator(".advanced-cropper-rectangle-stencil__draggable-area");
+        await stencil.scrollIntoViewIfNeeded();
+        const box = (await stencil.boundingBox())!;
+        const initialPosition = await cropPreview.evaluate(image => image.style.left);
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width / 2 - 50, box.y + box.height / 2, { steps: 16 });
+        await page.mouse.up();
+        await expect.poll(() => cropPreview.evaluate(image => image.style.left)).not.toEqual(initialPosition);
+      }
       await editor.getByRole("button", { name: "Save framing" }).click();
       await expect(card.getByText("Framing saved")).toBeVisible();
       const after = await (await page.request.get("/api/v1/products/e2e-care-fern")).json();
       expect(after.media.map((media: { url: string }) => media.url)).toEqual(urls);
       expect(after.media[0].catalogueCrop).toBeTruthy();
+      await card.getByRole("button", { name: "Adjust card photo" }).click();
+      await expect(editor.getByRole("button", { name: "Save framing" })).toBeEnabled();
+      const savedCrop = JSON.parse(after.media[0].catalogueCrop);
+      const preview = editor.locator(".photo-framing__preview img");
+      await expect(preview).toHaveCSS("position", "absolute");
+      // Resizing/reopening must not silently commit a different selection.
+      await page.setViewportSize({ width: 720, height: 900 });
+      await editor.getByRole("button", { name: "Save framing" }).click();
+      await expect(editor).toHaveCount(0);
+      const reopened = await (await page.request.get("/api/v1/products/e2e-care-fern")).json();
+      expect(JSON.parse(reopened.media[0].catalogueCrop)).toEqual(savedCrop);
+      await card.getByRole("button", { name: "Adjust card photo" }).click();
+      await expect(editor.getByRole("button", { name: "Zoom in" })).toBeEnabled();
+      await editor.getByRole("button", { name: "Zoom in" }).click();
+      await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+      const cancelled = await (await page.request.get("/api/v1/products/e2e-care-fern")).json();
+      expect(cancelled.media[0].catalogueCrop).toEqual(reopened.media[0].catalogueCrop);
       await card.getByRole("button", { name: "Adjust card photo" }).click();
       await editor.getByRole("button", { name: "Reset to full photo" }).click();
       await expect(editor.getByRole("button", { name: "Save framing" })).toBeEnabled();

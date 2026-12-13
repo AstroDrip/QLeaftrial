@@ -9,6 +9,9 @@ import { installPagedFakes } from "./test-pages";
 import { ProductCategoryEditor } from "./ProductCategoryEditor";
 import { blogRequest } from "../blog/blog-api";
 
+// Cropper geometry/gestures require a real browser; this mock checks metadata submission only.
+vi.mock("./PhotoFramingEditor", () => ({ PhotoFramingEditor: ({ photo, onSave }: { photo: AdminPhoto; onSave: (crop: unknown, expected: string | null) => void }) => <section aria-label="Adjust card photo"><img src={photo.url} alt={photo.altText} /><button type="button">Zoom in</button><button type="button" onClick={() => onSave({ x: 0.1, y: 0.1, width: 0.5, height: 0.5 }, photo.catalogueCrop ?? null)}>Apply framing</button></section> }));
+
 vi.mock("../blog/blog-api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../blog/blog-api")>()), blogRequest: vi.fn() }));
 
 vi.mock("./admin-api", async (importOriginal) => ({

@@ -96,7 +96,7 @@ export default defineConfig({
       output: {
         // Shared framework code in one long-cached chunk; pages are split by route. The map libraries are only used
         // by the checkout location step and admin order locations, so they stay in their own lazily loaded chunks.
-        manualChunks: (id) => (id.includes("/node_modules/") && !/\/node_modules\/(maplibre-gl|pmtiles|@protomaps)\//.test(id) ? "vendor" : undefined),
+        manualChunks: (id) => (id.includes("/node_modules/") && !/\/node_modules\/(maplibre-gl|pmtiles|@protomaps|react-advanced-cropper|advanced-cropper)\//.test(id) ? "vendor" : undefined),
       },
     },
   },
