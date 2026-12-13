@@ -174,7 +174,7 @@ function ProductDetailsEditor({ product, language }: { product: AdminProduct; la
             <div className="admin-product-details-form__group-fields">
           <label>{t.light}<input maxLength={160} aria-label={`${product.name} ${suffix} light`} {...field("light")} /></label>
           <p className="admin-product-details-form__full admin-product-details-form__hint">{t.careHint}</p>
-          <label>{t.watering}<input maxLength={200} aria-label={`${product.name} ${suffix} watering`} {...field("watering")} /></label>
+          <label>{t.watering}<input maxLength={250} aria-label={`${product.name} ${suffix} watering`} {...field("watering")} /></label>
           <label>{t.humidity}<input maxLength={200} aria-label={`${product.name} ${suffix} humidity`} {...field("humidity")} /></label>
           <label>{t.soil}<input maxLength={200} aria-label={`${product.name} ${suffix} soil`} {...field("soil")} /></label>
           <label>{t.temperature}<input maxLength={200} aria-label={`${product.name} ${suffix} temperature`} {...field("temperature")} /></label>
