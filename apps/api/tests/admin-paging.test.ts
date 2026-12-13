@@ -40,6 +40,26 @@ describe("paged admin lists", () => {
     expect((await agent.get("/api/v1/admin/products?page=1&pageSize=7")).status).toBe(400);
   });
 
+  it("combines product filters before paging and validates ranges", async () => {
+    const agent = await loggedInAgent();
+    const all = (await agent.get("/api/v1/admin/products")).body.items as Array<{ id: string }>;
+    await prisma.product.update({ where: { id: all[0].id }, data: { priceQar: 10, published: true, featured: true, needsReview: true, searchAliases: "uniquealiasphrase", nameAr: " \t ", descriptionAr: "valid description" } });
+    await prisma.product.update({ where: { id: all[1].id }, data: { priceQar: 0, featured: true, needsReview: true } });
+    const result = await agent.get("/api/v1/admin/products?page=1&priceMode=range&priceMin=1&priceMax=99&featured=true&review=required&q=uniquealiasphrase");
+    expect(result.status).toBe(200);
+    expect(result.body.totalItems).toBe(1);
+    expect(result.body.items[0].id).toBe(all[0].id);
+    const missingArabic = await agent.get("/api/v1/admin/products?page=1&arabic=missing-name&q=uniquealiasphrase");
+    expect(missingArabic.body.items.map((item: { id: string }) => item.id)).toEqual([all[0].id]);
+    const legacyArabic = await agent.get("/api/v1/admin/products?page=1&view=missing-arabic&q=uniquealiasphrase");
+    expect(legacyArabic.body.counts["missing-arabic"]).toBe(1);
+    const legacy = await agent.get("/api/v1/admin/products?page=1&view=unpriced&priceMode=range&priceMin=1&priceMax=99");
+    expect(legacy.body.totalItems).toBe(0);
+    for (const query of ["category=invalid", "photo=invalid", "priceMode=range&priceMin=10&priceMax=9", "priceMode=range&priceMin=-1", "priceMin=10", "priceMode=range&priceMin=1.5"]) {
+      expect((await agent.get(`/api/v1/admin/products?page=1&${query}`)).status).toBe(400);
+    }
+  });
+
   it("pages orders by status tab with search, sort and counts, and clears a whole finished tab", async () => {
     const { ids } = await placeOrders(4);
     const agent = await loggedInAgent();

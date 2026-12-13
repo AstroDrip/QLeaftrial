@@ -167,7 +167,7 @@ describe("AdminProductsPage", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Monstera" })).toBeInTheDocument();
     expect(screen.queryByLabelText(/monstera english description/i)).not.toBeInTheDocument();
     expect(screen.queryByText("A lovely plant for your home.")).not.toBeInTheDocument();
-    expect(screen.getByText("Published")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Published" })).toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: /monstera price/i })).toBeVisible();
     await expandProduct();
     expect(screen.getByRole("spinbutton", { name: /monstera price/i })).toBeVisible();
@@ -614,10 +614,13 @@ describe("AdminProductsPage", () => {
 
     await expandProduct("Calathea Ornata");
     expect(await screen.findByText(/needs review: confirm the variety/i)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /needs review 1/i }));
+    await user.click(screen.getByRole("button", { name: /filters \(0\)/i }));
+    await user.click(screen.getByRole("checkbox", { name: "Needs review" }));
+    await screen.findByText("1 matching products");
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toContain("Calathea Ornata");
     expect(screen.queryByRole("heading", { name: "Monstera" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /^all 2/i }));
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    await screen.findByText("2 matching products");
 
     const card = screen.getByRole("heading", { name: "Monstera" }).closest("li")!;
     await expandProduct();
@@ -632,5 +635,23 @@ describe("AdminProductsPage", () => {
     expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", {
       featured: true, compareAtPriceQar: 220, careLevel: "easy", scientificName: "Monstera deliciosa",
     });
+  });
+
+  it("keeps an open product editor and its draft when a filter removes the product", async () => {
+    vi.mocked(adminApi.products).mockResolvedValue([product]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
+    await expandProduct();
+    await user.click(screen.getByText("Edit details"));
+    const description = screen.getByRole("textbox", { name: /monstera .*description/i });
+    await user.clear(description);
+    await user.type(description, "Unfinished product description");
+    await user.click(screen.getByRole("button", { name: /filters \(0\)/i }));
+    await user.selectOptions(screen.getByLabelText("Publication"), "unpublished");
+    expect(await screen.findByText(/products being edited remain visible/i)).toBeInTheDocument();
+    expect(description).toHaveValue("Unfinished product description");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Monstera" })).not.toBeInTheDocument());
   });
 });

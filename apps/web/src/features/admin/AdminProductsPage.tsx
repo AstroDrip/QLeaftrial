@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type SiteLanguage } from "../../content/locales";
 import { ApiClientError } from "../../lib/api-error";
 import { useSiteLanguage } from "../../app/providers";
-import { MAX_PRODUCT_PHOTOS, adminApi, photoFingerprint, type AdminProduct, type AdminProductPatch, type CreateAdminProductFields, type PhotoProgress, type ProductPageParams, type ProductView } from "./admin-api";
+import { MAX_PRODUCT_PHOTOS, adminApi, photoFingerprint, type AdminProduct, type AdminProductPatch, type CreateAdminProductFields, type PhotoProgress, type ProductPageParams } from "./admin-api";
 import { useBlocker } from "react-router-dom";
 import { PhotoFramingEditor } from "./PhotoFramingEditor";
 import { catalogueCropStyle, type CatalogueCrop } from "../../../../api/src/lib/photo-framing";
@@ -229,7 +229,7 @@ function ProductDetailsEditor({ product, language }: { product: AdminProduct; la
   );
 }
 
-function ProductRow({ product }: { product: AdminProduct }) {
+function ProductRow({ product, onHoldChange }: { product: AdminProduct; onHoldChange: (id: string, hold: boolean) => void }) {
   const { isArabic: adminIsArabic, language: adminLanguage } = useSiteLanguage();
   const t = adminIsArabic
     ? { price: "السعر (ر.ق)", invalid: "يجب أن يكون رقمًا صحيحًا غير سالب", priceFail: "فشل حفظ السعر", saving: "جارٍ الحفظ…", saved: "تم الحفظ", published: "منشور", draft: "غير منشور", publish: "انقر للنشر", unpublish: "انقر لإلغاء النشر", remove: "حذف", removing: "جارٍ الحذف…", removeFail: "فشل الحذف", hasOrders: "لا يمكن حذف هذا المنتج لأنه موجود في طلبات سابقة. ألغِ نشره بدلًا من ذلك.", cardLanguage: "لغة البطاقة", noArabic: "لا يوجد نص عربي بعد؛ يظهر النص الإنجليزي للعملاء.", confirmDelete: (name: string) => `حذف "${name}"؟ لا يمكن التراجع عن هذا الإجراء.` }
@@ -250,6 +250,7 @@ function ProductRow({ product }: { product: AdminProduct }) {
     onError: error => setNameError(friendlyError(error, adminLanguage)),
   });
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<"priceQar" | "published", string>>>({});
+  const [editorOpen, setEditorOpen] = useState(false);
   const timers = useRef<Partial<Record<"priceQar", ReturnType<typeof setTimeout>>>>({});
 
   useEffect(() => { setCardLanguage(adminLanguage); setEditingName(false); setNameError(""); }, [adminLanguage]);
@@ -275,6 +276,10 @@ function ProductRow({ product }: { product: AdminProduct }) {
       void queryClient.invalidateQueries({ queryKey: ["products"] });
     },
   });
+
+  const hold = editorOpen || editingName || price !== String(product.priceQar) || save.isPending || nameSave.isPending || Boolean(fieldErrors.priceQar || fieldErrors.published);
+  useEffect(() => { onHoldChange(product.id, hold); }, [product.id, hold, onHoldChange]);
+  useEffect(() => () => onHoldChange(product.id, false), [product.id, onHoldChange]);
 
   function persist(field: "priceQar", rawValue: string) {
     const activeTimer = timers.current[field];
@@ -323,7 +328,7 @@ function ProductRow({ product }: { product: AdminProduct }) {
   }
 
   return (
-    <li className={`admin-product-card${isPublished ? "" : " is-draft"}`}>
+    <li className={`admin-product-card${isPublished ? "" : " is-draft"}`} onToggle={event => setEditorOpen(Boolean(event.currentTarget.querySelector("details[open]")))}>
       <ProductPhotosEditor product={product} onSaved={updated => { applyUpdate(updated); if (Boolean(product.image) !== Boolean(updated.image)) void queryClient.invalidateQueries({ queryKey: ["admin", "products", "page"] }); }} onStale={() => void queryClient.invalidateQueries({ queryKey: ["admin", "products"] })} showDescription={expanded} identity={(
         <div className="admin-product-card__details admin-product-card__identity" dir={isArabic ? "rtl" : "ltr"} lang={cardLanguage}>
           {editingName ? <form className="admin-product-inline-name" onSubmit={event => { event.preventDefault(); const value = nameDraft.trim(); if (value.length < 2) return; nameSave.mutate(isArabic ? { nameAr: value } : { name: value }); }}>
@@ -417,16 +422,32 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState("");
   const [search, setSearch] = useState("");
-  const [view, setView] = useState<ProductView>("all");
+  const [filters, setFilters] = useState<Partial<ProductPageParams>>({});
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [priceChoice, setPriceChoice] = useState("");
+  const [minDraft, setMinDraft] = useState("");
+  const [maxDraft, setMaxDraft] = useState("");
+  const [priceError, setPriceError] = useState(false);
+  const changeFilters = (next: Partial<ProductPageParams>) => { setPage(1); setFilters(current => ({ ...current, ...next })); };
+  const clearFilters = () => { setPage(1); setFilters({}); setPriceChoice(""); setMinDraft(""); setMaxDraft(""); setPriceError(false); };
   const [sort, setSort] = useState<NonNullable<ProductPageParams["sort"]>>("name");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSize>(25);
+  const [heldIds, setHeldIds] = useState<Set<string>>(() => new Set());
+  const heldProducts = useRef(new Map<string, AdminProduct>());
+  const onHoldChange = useCallback((id: string, hold: boolean) => setHeldIds(current => {
+    if (current.has(id) === hold) return current;
+    const next = new Set(current); if (hold) next.add(id); else next.delete(id); return next;
+  }), []);
   const q = useDebounced(search.trim());
-  useEffect(() => { setPage(1); }, [q, view, sort, pageSize]);
+  const lastQuery = useRef(q);
+  const effectivePage = lastQuery.current === q ? page : 1;
+  useEffect(() => { if (lastQuery.current !== q) { lastQuery.current = q; setPage(1); } }, [q]);
   // One page at a time from the server (search, view and sort happen there); the previous page stays on screen
   // while the next one loads, so the list does not jump.
-  const params: ProductPageParams = { page, pageSize, q: q || undefined, view, sort };
+  const params: ProductPageParams = { page: effectivePage, pageSize, q: q || undefined, sort, ...filters };
   const products = useQuery({ queryKey: ["admin", "products", "page", params], queryFn: () => adminApi.productsPage(params), placeholderData: keepPreviousData });
+  useEffect(() => { if (!products.isPlaceholderData && products.data && page > products.data.totalPages) setPage(products.data.totalPages); }, [products.data, products.isPlaceholderData, page]);
   const [formOpen, setFormOpen] = useState(false);
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const photoSelection = useRef(0);
@@ -539,14 +560,29 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const views: Record<ProductView, string> = isArabic
-    ? { all: "الكل", drafts: "غير منشور", review: "يحتاج مراجعة", featured: "مميز", unpriced: "السعر غير مؤكد", "no-photo": "بلا صورة", uncategorized: "بلا تصنيف", "missing-arabic": "نص عربي ناقص" }
-    : { all: "All", drafts: "Unpublished", review: "Needs review", featured: "Featured", unpriced: "Price not confirmed", "no-photo": "No photo", uncategorized: "No category", "missing-arabic": "Missing Arabic" };
   const listCopy = isArabic
     ? { search: "البحث في المنتجات", placeholder: "الاسم أو الرمز أو الاسم العلمي…", sort: "الترتيب", sorts: { name: "الاسم", newest: "الأحدث", "price-asc": "السعر: الأقل أولًا", "price-desc": "السعر: الأعلى أولًا" }, empty: "لا توجد منتجات مطابقة." }
     : { search: "Search products", placeholder: "Name, SKU or botanical name…", sort: "Sort", sorts: { name: "Name", newest: "Newest", "price-asc": "Price: low to high", "price-desc": "Price: high to low" }, empty: "No products match." };
-  const filteredProducts = products.data?.items ?? [];
-  const counts = products.data?.counts;
+  const matchingProducts = products.data?.items ?? [];
+  for (const product of matchingProducts) heldProducts.current.set(product.id, product);
+  const retainedProducts = [...heldIds].filter(id => !matchingProducts.some(product => product.id === id)).map(id => heldProducts.current.get(id)).filter((product): product is AdminProduct => Boolean(product));
+  const filteredProducts = [...matchingProducts, ...retainedProducts];
+  const parent = SHOP_CATEGORIES.find(c => c.key === filters.category)?.parent ?? filters.category ?? "";
+  const children = SHOP_CATEGORIES.filter(c => c.parent === parent);
+  const activeCount = [filters.category, filters.publication, filters.photo, filters.priceMode, filters.review, filters.featured, filters.arabic].filter(Boolean).length;
+  const selectPrice = (choice: string) => {
+    setPriceChoice(choice); setPriceError(false);
+    const next: Partial<ProductPageParams> = { priceMode: undefined, priceMin: undefined, priceMax: undefined };
+    if (choice === "unset" || choice === "candidates") next.priceMode = choice;
+    if (choice === "10" || choice === "99") { next.priceMode = "range"; next.priceMin = Number(choice); next.priceMax = Number(choice); }
+    if (choice === "under") { next.priceMode = "range"; next.priceMin = 1; next.priceMax = 99; }
+    changeFilters(next);
+  };
+  const applyRange = () => {
+    const valid = (v: string) => !v || (/^\d+$/.test(v) && Number(v) <= 2147483647);
+    if (!valid(minDraft) || !valid(maxDraft) || (minDraft !== "" && maxDraft !== "" && Number(minDraft) > Number(maxDraft))) { setPriceError(true); return; }
+    setPriceError(false); changeFilters({ priceMode: minDraft || maxDraft ? "range" : undefined, priceMin: minDraft ? Number(minDraft) : undefined, priceMax: maxDraft ? Number(maxDraft) : undefined });
+  };
 
   return (
     <section className="page-shell admin-page" data-testid="admin-products-page">
@@ -602,38 +638,36 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
       </section>
 
       <div className="table-card admin-products-panel">
-        <div className="admin-products-search">
-          <label htmlFor="admin-products-search-input" className="admin-products-search__label">{listCopy.search}</label>
-          <input
-            id="admin-products-search-input"
-            type="search"
-            className="admin-products-search__input"
-            placeholder={listCopy.placeholder}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          <label className="admin-products-sort">
-            <span>{listCopy.sort}</span>
-            <select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
-              {(Object.keys(listCopy.sorts) as Array<keyof typeof listCopy.sorts>).map((key) => <option key={key} value={key}>{listCopy.sorts[key]}</option>)}
-            </select>
-          </label>
-          <div className="segmented admin-products-views" role="group" aria-label={isArabic ? "عرض المنتجات" : "Show products"}>
-            {(Object.keys(views) as ProductView[]).map((key) => (
-              <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>
-                {views[key]} {counts ? <span className="admin-products-views__count">{counts[key]}</span> : null}
-              </button>
-            ))}
+        <div className="product-filters">
+          <div className="product-filters__top">
+            <label>{listCopy.search}<input id="admin-products-search-input" type="search" placeholder={listCopy.placeholder} value={search} onChange={event => setSearch(event.target.value)} /></label>
+            <label>{listCopy.sort}<select value={sort} onChange={event => { setPage(1); setSort(event.target.value as typeof sort); }}>{(Object.keys(listCopy.sorts) as Array<keyof typeof listCopy.sorts>).map(key => <option key={key} value={key}>{listCopy.sorts[key]}</option>)}</select></label>
+            <button type="button" aria-expanded={filtersOpen} aria-controls="product-filter-options" onClick={() => setFiltersOpen(value => !value)}>{isArabic ? "عوامل التصفية" : "Filters"} ({activeCount})</button>
+          </div>
+          <div className="product-filters__category">
+            <label>{isArabic ? "التصنيف" : "Category"}<select value={parent} onChange={event => changeFilters({ category: event.target.value || undefined })}><option value="">{isArabic ? "كل التصنيفات" : "All categories"}</option>{SHOP_CATEGORIES.filter(c => !c.parent).map(c => <option key={c.key} value={c.key}>{isArabic ? c.ar : c.en}</option>)}<option value="uncategorized">{isArabic ? "بلا تصنيف" : "No category"}</option></select></label>
+            {children.length ? <label>{isArabic ? "التصنيف الفرعي" : "Subcategory"}<select value={filters.category === parent ? "" : filters.category ?? ""} onChange={event => changeFilters({ category: event.target.value || parent })}><option value="">{isArabic ? "كل التصنيفات الفرعية" : "All subcategories"}</option>{children.map(c => <option key={c.key} value={c.key}>{isArabic ? c.ar : c.en}{c.key === "rare-exotic-plants" ? (isArabic ? " (قد يكون فارغاً)" : " (may be empty)") : ""}</option>)}</select></label> : null}
+            <div className="product-filters__summary"><span aria-live="polite">{products.isPlaceholderData ? (isArabic ? "جارٍ تحديث النتائج…" : "Updating results…") : products.data ? (isArabic ? `المنتجات المطابقة: ${products.data.totalItems}` : `${products.data.totalItems} matching products`) : ""}</span><button type="button" onClick={clearFilters} disabled={!activeCount && !priceChoice}>{isArabic ? "مسح عوامل التصفية" : "Clear filters"}</button></div>
+          </div>
+          <div id="product-filter-options" className="product-filters__grid" hidden={!filtersOpen}>
+            <label>{isArabic ? "حالة النشر" : "Publication"}<select value={filters.publication ?? ""} onChange={e => changeFilters({ publication: (e.target.value || undefined) as ProductPageParams["publication"] })}><option value="">{isArabic ? "الكل" : "All"}</option><option value="published">{isArabic ? "منشور" : "Published"}</option><option value="unpublished">{isArabic ? "غير منشور" : "Unpublished"}</option></select></label>
+            <label>{isArabic ? "الصور" : "Photos"}<select value={filters.photo ?? ""} onChange={e => changeFilters({ photo: (e.target.value || undefined) as ProductPageParams["photo"] })}><option value="">{isArabic ? "الكل" : "Any"}</option><option value="missing">{isArabic ? "بلا صورة" : "No photo"}</option><option value="present">{isArabic ? "لديه صورة" : "Has photo"}</option></select></label>
+            <label>{isArabic ? "السعر" : "Price"}<select value={priceChoice} onChange={e => selectPrice(e.target.value)}><option value="">{isArabic ? "الكل" : "Any"}</option><option value="unset">{isArabic ? "السعر غير محدد" : "Price not set"}</option><option value="10">{isArabic ? "10 ر.ق للمراجعة" : "10 QAR review"}</option><option value="99">{isArabic ? "99 ر.ق للمراجعة" : "99 QAR review"}</option><option value="candidates">{isArabic ? "10 أو 99 ر.ق للمراجعة" : "Possible temporary (10 or 99 QAR)"}</option><option value="under">{isArabic ? "أقل من 100 ر.ق" : "Under 100 QAR"}</option><option value="custom">{isArabic ? "نطاق مخصص" : "Custom range"}</option></select></label>
+            {priceChoice === "custom" ? <div className="product-filters__range"><label>{isArabic ? "الحد الأدنى (ر.ق)" : "Minimum (QAR)"}<input inputMode="numeric" value={minDraft} aria-invalid={priceError} onChange={e => setMinDraft(e.target.value)} /></label><label>{isArabic ? "الحد الأقصى (ر.ق)" : "Maximum (QAR)"}<input inputMode="numeric" value={maxDraft} aria-invalid={priceError} onChange={e => setMaxDraft(e.target.value)} /></label><button type="button" onClick={applyRange}>{isArabic ? "تطبيق" : "Apply"}</button>{priceError ? <p role="alert">{isArabic ? "أدخل نطاقاً صحيحاً بأعداد صحيحة غير سالبة." : "Enter a valid range of non-negative whole numbers."}</p> : null}</div> : null}
+            <label>{isArabic ? "النص العربي" : "Arabic"}<select value={filters.arabic ?? ""} onChange={e => changeFilters({ arabic: (e.target.value || undefined) as ProductPageParams["arabic"] })}><option value="">{isArabic ? "الكل" : "Any"}</option><option value="missing-any">{isArabic ? "اسم أو وصف ناقص" : "Missing Arabic name or description"}</option><option value="missing-name">{isArabic ? "الاسم ناقص" : "Missing Arabic name"}</option><option value="missing-description">{isArabic ? "الوصف ناقص" : "Missing Arabic description"}</option></select></label>
+            <label className="product-filters__check"><input type="checkbox" checked={!!filters.review} onChange={e => changeFilters({ review: e.target.checked ? "required" : undefined })} />{isArabic ? "يحتاج مراجعة" : "Needs review"}</label>
+            <label className="product-filters__check"><input type="checkbox" checked={!!filters.featured} onChange={e => changeFilters({ featured: e.target.checked ? "true" : undefined })} />{isArabic ? "مميز" : "Featured"}</label>
           </div>
         </div>
 
+        {retainedProducts.length ? <p role="status">{isArabic ? "تظل المنتجات قيد التعديل ظاهرة حتى تنتهي من تعديلها، ولا تُحتسب ضمن النتائج المطابقة." : "Products being edited remain visible until editing is finished; they are not included in the matching count."}</p> : null}
         <ul className="admin-product-list" aria-busy={products.isFetching || undefined}>
-          {filteredProducts.map((product) => <ProductRow key={product.id} product={product} />)}
+          {filteredProducts.map((product) => <ProductRow key={product.id} product={product} onHoldChange={onHoldChange} />)}
         </ul>
         {products.isSuccess && filteredProducts.length === 0 ? <p className="admin-products-search__empty">{listCopy.empty}</p> : null}
         {products.data ? (
           <AdminPager page={products.data.page} pageSize={products.data.pageSize} totalItems={products.data.totalItems} totalPages={products.data.totalPages}
-            isArabic={isArabic} busy={products.isFetching} onPage={(next) => { setPage(next); window.scrollTo({ top: 0, behavior: "smooth" }); }} onPageSize={setPageSize} />
+            isArabic={isArabic} busy={products.isFetching} onPage={(next) => { setPage(next); window.scrollTo({ top: 0, behavior: "smooth" }); }} onPageSize={(size) => { setPage(1); setPageSize(size); }} />
         ) : null}
         {products.isPending ? <p>{t.loading}</p> : null}
         {products.isError ? <p role="alert">{t.loadError}</p> : null}

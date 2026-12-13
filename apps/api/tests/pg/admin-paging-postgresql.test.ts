@@ -20,6 +20,17 @@ describe("paged admin lists on PostgreSQL", () => {
     await prisma.$disconnect();
   });
 
+  it("matches whitespace-only Arabic fields in new and legacy views", async () => {
+    const product = await seededProduct("snake-plant");
+    await prisma.product.update({ where: { id: product.id }, data: { nameAr: " \t ", descriptionAr: "نص عربي" } });
+    const agent = await loggedInAgent();
+    const current = await agent.get("/api/v1/admin/products?page=1&arabic=missing-name&q=snake-plant");
+    expect(current.status).toBe(200);
+    expect(current.body.items.map((item: { id: string }) => item.id)).toContain(product.id);
+    const legacy = await agent.get("/api/v1/admin/products?page=1&view=missing-arabic&q=snake-plant");
+    expect(legacy.body.items.map((item: { id: string }) => item.id)).toContain(product.id);
+  });
+
   it("searches without regard to case, counts tabs and adds up invoices", async () => {
     const product = await seededProduct("snake-plant");
     const app = createApp();
