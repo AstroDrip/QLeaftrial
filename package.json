@@ -7,29 +7,22 @@
     "apps/*"
   ],
   "scripts": {
-    "setup": "npm run prisma:generate -w @qleaves/api && npm run prisma:migrate -w @qleaves/api && npm run prisma:seed -w @qleaves/api && npm run catalog:import -w @qleaves/api",
+    "setup": "npm run dev:disposable -w @qleaves/api",
     "dev": "concurrently \"npm run dev -w @qleaves/api\" \"npm run dev -w @qleaves/web\"",
-    "test": "npm run test --workspaces",
+    "test": "npm run test -w @qleaves/api && npm run test -w @qleaves/web",
     "typecheck": "npm run typecheck --workspaces && npm run typecheck:vercel",
     "typecheck:vercel": "tsc --noEmit --target ES2024 --module NodeNext --moduleResolution NodeNext --strict --esModuleInterop --skipLibCheck --types node api/index.ts",
     "build": "npm run build --workspaces",
     "verify:vercel-config": "node scripts/verify-vercel-config.mjs",
-    "vercel-build": "npm run verify:vercel-config && node scripts/verify-vercel-env.mjs && node apps/api/scripts/check-migrations.mjs && npm run prisma:generate -w @qleaves/api && npm run typecheck && npm run catalog:generate:release -w @qleaves/api && npm run build",
-    "supabase:generate": "npm run prisma:generate:production -w @qleaves/api",
-    "supabase:validate": "npm run prisma:validate:production -w @qleaves/api",
-    "supabase:check": "npm run prisma:check:production -w @qleaves/api",
-    "supabase:status": "npm run prisma:status:production -w @qleaves/api",
-    "supabase:deploy": "npm run prisma:deploy:production -w @qleaves/api",
-    "supabase:seed": "npm run prisma:seed -w @qleaves/api",
-    "supabase:catalog": "npm run catalog:import -w @qleaves/api"
+    "vercel-build": "npm run verify:vercel-config && node scripts/verify-vercel-env.mjs && node apps/api/scripts/check-migrations.mjs && npm run typecheck && npm run catalog:generate:release -w @qleaves/api && npm run build",
+    "supabase:check": "npm run db:check -w @qleaves/api",
+    "supabase:status": "npm run db:status -w @qleaves/api",
+    "supabase:deploy": "node scripts/no-automatic-migration.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"
   },
   "allowScripts": {
-    "prisma@6.16.2": true,
-    "@prisma/client@6.16.2": true,
-    "@prisma/engines@6.16.2": true,
     "argon2@0.44.0": true,
     "esbuild@0.28.2": true
   },

@@ -1,27 +1,28 @@
+import { fixtureWrite } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { seedDatabase } from "../prisma/seed";
+import { seedDatabase } from "../scripts/seed";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { clearLoginAttempts } from "../src/modules/auth/login-rate-limit";
 
 describe("password-only admin authentication", () => {
   beforeEach(async () => {
     await clearLoginAttempts();
-    await prisma.session.deleteMany();
-    await prisma.orderItem.deleteMany();
-    await prisma.order.deleteMany();
-    await prisma.product.deleteMany();
-    await prisma.adminUser.deleteMany();
+    await fixtureWrite("DELETE FROM public.\"Session\"",[]);
+    await fixtureWrite("DELETE FROM public.\"OrderItem\"",[]);
+    await fixtureWrite("DELETE FROM public.\"Order\"",[]);
+    await fixtureWrite("DELETE FROM public.\"Product\"",[]);
+    await fixtureWrite("DELETE FROM public.\"AdminUser\"",[]);
     await seedDatabase();
   });
 
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   it("logs in with only a password and never exposes credentials", async () => {
     const response = await request(createApp())
       .post("/api/v1/auth/login")
-      .send({ password: "taimuomar" });
+      .send({ password: process.env.QLEAVES_ADMIN_SEED_PASSWORD });
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
@@ -56,7 +57,7 @@ describe("password-only admin authentication", () => {
     const agent = request.agent(createApp());
     const login = await agent
       .post("/api/v1/auth/login")
-      .send({ password: "taimuomar" });
+      .send({ password: process.env.QLEAVES_ADMIN_SEED_PASSWORD });
     expect(login.status).toBe(200);
 
     const authenticated = await agent.get("/api/v1/auth/session");

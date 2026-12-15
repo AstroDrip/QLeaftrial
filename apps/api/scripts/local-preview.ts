@@ -40,7 +40,7 @@ export async function runLocalPreview(url: string, dataDir: string, stopped: Pro
   // Current integrations all use fetch. Refuse even an accidentally configured provider, not just known hosts.
   globalThis.fetch = async () => { throw new Error("Outbound server HTTP is disabled in local preview"); };
   const password = await resetLocalAuthentication(url, dataDir);
-  const { disconnectDatabase } = await import("../src/lib/prisma.js");
+  const { closePool } = await import("../src/lib/pg-pool.js");
   try {
     const { createApp } = await import("../src/app.js");
     const { setStandaloneHeaders, mountStandaloneStorefront } = await import("../src/standalone-storefront.js");
@@ -67,5 +67,5 @@ export async function runLocalPreview(url: string, dataDir: string, stopped: Pro
       await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); });
       await settleBackgroundWork();
     }
-  } finally { await disconnectDatabase(); }
+  } finally { await closePool(); }
 }

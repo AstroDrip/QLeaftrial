@@ -1,8 +1,9 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { localeContent, type SiteLanguage } from "../content/locales";
 import { isLocalizedPath } from "../../../api/src/lib/public-language";
 
+import type { BrowserLanguageLocation } from "./browser-language-location";
 import { ApiClientError } from "../lib/api-error";
 
 const queryClient = new QueryClient({
@@ -31,12 +32,19 @@ const LanguageContext = createContext<{
   isArabic: boolean;
   content: typeof localeContent.en | typeof localeContent.ar;
   setLanguage: (language: SiteLanguage) => void;
+  browserLanguage: boolean;
+  browserManaged: boolean;
 }>({
   language: defaultLanguage,
   isArabic: false,
   content: localeContent.en,
   setLanguage: () => undefined,
+  browserLanguage: false,
+  browserManaged: false,
 });
+
+const BrowserLocationContext = createContext("");
+export function useBrowserLanguageSnapshot() { return useContext(BrowserLocationContext); }
 
 export function useSiteLanguage() {
   return useContext(LanguageContext);
@@ -73,17 +81,31 @@ export function useStoreSettings() {
   });
 }
 
-export function Providers({ children, client = queryClient }: { children: ReactNode; client?: QueryClient }) {
-  const [language, setLanguage] = useState<SiteLanguage>(() => {
+const emptyLocation = () => "";
+const noLocationSubscription = () => () => {};
+
+export function Providers({ children, client = queryClient, browserLocation }: { children: ReactNode; client?: QueryClient; browserLocation?: BrowserLanguageLocation }) {
+  const [preference, setLanguage] = useState<SiteLanguage>(() => {
     const explicit = typeof window !== "undefined" && isLocalizedPath(window.location.pathname) ? new URLSearchParams(window.location.search).get("lang") : null;
     if (explicit === "ar" || explicit === "en") return explicit;
     let stored: string | null = null;
     try { if (typeof window !== "undefined") stored = window.localStorage.getItem("qleaves-language"); } catch { /* Private browsing can deny storage. */ }
     return stored === "ar" ? "ar" : defaultLanguage;
   });
+  const snapshot = useSyncExternalStore(browserLocation?.subscribe ?? noLocationSubscription, browserLocation?.getSnapshot ?? emptyLocation, emptyLocation);
+  const url = snapshot ? new URL(snapshot.slice(1), "https://qleaves.qa") : null;
+  const browserManaged = Boolean(browserLocation);
+  const browserLanguage = Boolean(url && isLocalizedPath(url.pathname));
+  const requested = url?.searchParams.get("lang");
+  // Once a real browser history entry is selected, its URL wins, not a competing state update.
+  // Only the initial unqualified legacy visit may inherit the stored preference.
+  const language: SiteLanguage = browserLanguage
+    ? requested === "ar" ? "ar" : requested === "en" ? "en" : snapshot[0] === "1" ? preference : "en"
+    : preference;
   const isArabic = language === "ar";
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    setLanguage(language);
     if (typeof window !== "undefined") {
       try { window.localStorage.setItem("qleaves-language", language); } catch { /* Language still works without storage. */ }
     }
@@ -96,13 +118,15 @@ export function Providers({ children, client = queryClient }: { children: ReactN
   }, [language, isArabic]);
 
   const value = useMemo(
-    () => ({ language, isArabic, content: localeContent[language], setLanguage }),
-    [language, isArabic],
+    () => ({ language, isArabic, content: localeContent[language], setLanguage, browserLanguage, browserManaged }),
+    [language, isArabic, browserLanguage, browserManaged],
   );
 
   return (
-    <LanguageContext.Provider value={value}>
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    </LanguageContext.Provider>
+    <BrowserLocationContext.Provider value={snapshot}>
+      <LanguageContext.Provider value={value}>
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      </LanguageContext.Provider>
+    </BrowserLocationContext.Provider>
   );
 }

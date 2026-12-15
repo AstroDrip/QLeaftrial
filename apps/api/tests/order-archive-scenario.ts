@@ -1,7 +1,9 @@
+import { rows } from "../src/lib/db-query.js";
+import type { ProductRow, OrderRow, AdminAuditLogRow } from "../src/lib/db-rows.js";
+import { fixtureWriteRow } from "./sql-fixtures.js";
 import request from "supertest";
 import { expect } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { listOrders } from "../src/modules/orders/order.service";
 import { qualifiesForSheet, orderToRow } from "../src/modules/sheets/order-sheet";
 import { loggedInAgent, seededProduct, validOrder } from "./helpers";
@@ -10,7 +12,7 @@ import { loggedInAgent, seededProduct, validOrder } from "./helpers";
 export async function verifyPaidOrderArchive() {
   const app = createApp();
   const product = await seededProduct("house-plant");
-  await prisma.product.update({ where: { id: product.id }, data: { priceQar: 100 } });
+  await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[100,new Date(),product.id]);
   const admin = await loggedInAgent();
   const { body: order } = await request(app).post("/api/v1/orders").set("Idempotency-Key", `archive-${crypto.randomUUID()}`)
     .send(validOrder({ items: [{ productId: product.id, quantity: 2 }] })).expect(201);
@@ -24,7 +26,7 @@ export async function verifyPaidOrderArchive() {
   await admin.patch(`${path}/archive`).send({ archived: true }).expect(409);
   await admin.patch(`${path}/payment`).send({ paymentStatus: "PAID" }).expect(200);
   // Simulate an already synced row without contacting Google.
-  await prisma.order.update({ where: { id: order.id }, data: { sheetSyncedAt: new Date("2026-12-11T00:00:00Z") } });
+  await fixtureWriteRow<OrderRow>("UPDATE public.\"Order\" SET \"sheetSyncedAt\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[new Date("2026-12-11T00:00:00Z"),new Date(),order.id]);
   const { body: before } = await admin.get(path).expect(200);
   const { body: salesBefore } = await admin.get("/api/v1/admin/sales").expect(200);
   const { body: invoicesBefore } = await admin.get("/api/v1/admin/invoices?page=1").expect(200);
@@ -66,12 +68,12 @@ export async function verifyPaidOrderArchive() {
   await admin.patch(`${path}/status`).send({ status: "DELIVERED" }).expect(200);
   await admin.patch(`${path}/payment`).send({ paymentStatus: "PENDING" }).expect(200);
   // Even without a Sheet timestamp, the paid history must prohibit deleting this order.
-  await prisma.order.update({ where: { id: order.id }, data: { sheetSyncedAt: null } });
+  await fixtureWriteRow<OrderRow>("UPDATE public.\"Order\" SET \"sheetSyncedAt\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[null,new Date(),order.id]);
   await admin.delete(path).expect(409);
   expect((await admin.get(path).expect(200)).body.hasFinancialHistory).toBe(true);
   await admin.patch(`${path}/payment`).send({ paymentStatus: "PAID" }).expect(200);
   expect((await admin.get("/api/v1/admin/sales").expect(200)).body).toEqual(salesBefore);
-  const logs = await prisma.adminAuditLog.findMany({ where: { orderId: order.id, action: { in: ["order.archive", "order.unarchive"] } } });
+  const logs = await rows<AdminAuditLogRow>("SELECT * FROM public.\"AdminAuditLog\" WHERE \"orderId\" IS NOT DISTINCT FROM $1 AND \"action\"=ANY($2::text[])",[order.id,["order.archive", "order.unarchive"]]);
   expect(logs.map(entry => entry.action).sort()).toEqual(["order.archive", "order.unarchive"]);
   expect(logs.every(entry => Boolean(entry.adminUserId))).toBe(true);
 }

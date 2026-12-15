@@ -1,13 +1,15 @@
+import type { ProductRow, OrderRow } from "../src/lib/db-rows.js";
+import { fixtureWriteRow, fixtureCount, requireRow } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
 
 // Admin lists in pages: products, orders and invoices are filtered, counted and added up in the database.
 describe("paged admin lists", () => {
   beforeEach(resetDatabase);
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   async function placeOrders(count: number) {
     const product = await seededProduct("snake-plant");
@@ -25,7 +27,7 @@ describe("paged admin lists", () => {
     const agent = await loggedInAgent();
     const all = (await agent.get("/api/v1/admin/products")).body.items as Array<{ id: string; name: string }>;
     expect(all.length).toBeGreaterThan(2);
-    await prisma.product.update({ where: { id: all[0].id }, data: { published: false, priceQar: 0 } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"published\"=$1,\"priceQar\"=$2,\"updatedAt\"=$3 WHERE \"id\" IS NOT DISTINCT FROM $4 RETURNING *",[false,0,new Date(),all[0].id]);
 
     const first = await agent.get("/api/v1/admin/products?page=1&pageSize=25&sort=name");
     expect(first.status).toBe(200);
@@ -43,8 +45,8 @@ describe("paged admin lists", () => {
   it("combines product filters before paging and validates ranges", async () => {
     const agent = await loggedInAgent();
     const all = (await agent.get("/api/v1/admin/products")).body.items as Array<{ id: string }>;
-    await prisma.product.update({ where: { id: all[0].id }, data: { priceQar: 10, published: true, featured: true, needsReview: true, searchAliases: "uniquealiasphrase", nameAr: " \t ", descriptionAr: "valid description" } });
-    await prisma.product.update({ where: { id: all[1].id }, data: { priceQar: 0, featured: true, needsReview: true } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"published\"=$2,\"featured\"=$3,\"needsReview\"=$4,\"searchAliases\"=$5,\"nameAr\"=$6,\"descriptionAr\"=$7,\"updatedAt\"=$8 WHERE \"id\" IS NOT DISTINCT FROM $9 RETURNING *",[10,true,true,true,"uniquealiasphrase"," \t ","valid description",new Date(),all[0].id]);
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"featured\"=$2,\"needsReview\"=$3,\"updatedAt\"=$4 WHERE \"id\" IS NOT DISTINCT FROM $5 RETURNING *",[0,true,true,new Date(),all[1].id]);
     const result = await agent.get("/api/v1/admin/products?page=1&priceMode=range&priceMin=1&priceMax=99&featured=true&review=required&q=uniquealiasphrase");
     expect(result.status).toBe(200);
     expect(result.body.totalItems).toBe(1);
@@ -63,9 +65,9 @@ describe("paged admin lists", () => {
   it("pages orders by status tab with search, sort and counts, and clears a whole finished tab", async () => {
     const { ids } = await placeOrders(4);
     const agent = await loggedInAgent();
-    await prisma.order.update({ where: { id: ids[0] }, data: { status: "DELIVERED" } });
-    await prisma.order.update({ where: { id: ids[1] }, data: { status: "CONFIRMED", subtotalQar: 9_999 } });
-    await prisma.order.update({ where: { id: ids[2] }, data: { createdAt: new Date("2026-01-01T10:00:00Z") } });
+    await fixtureWriteRow<OrderRow>("UPDATE public.\"Order\" SET \"status\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",["DELIVERED",new Date(),ids[0]]);
+    await fixtureWriteRow<OrderRow>("UPDATE public.\"Order\" SET \"status\"=$1,\"subtotalQar\"=$2,\"updatedAt\"=$3 WHERE \"id\" IS NOT DISTINCT FROM $4 RETURNING *",["CONFIRMED",9_999,new Date(),ids[1]]);
+    await fixtureWriteRow<OrderRow>("UPDATE public.\"Order\" SET \"createdAt\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[new Date("2026-01-01T10:00:00Z"),new Date(),ids[2]]);
 
     const pending = await agent.get("/api/v1/admin/orders?page=1&pageSize=25&tab=PENDING");
     expect(pending.body.counts).toEqual({ PENDING: 2, CONFIRMED: 1, CANCELLED: 0, DELIVERED: 1 });
@@ -83,18 +85,18 @@ describe("paged admin lists", () => {
     expect((await agent.post("/api/v1/admin/orders/clear-tab").send({ tab: "PENDING" })).status).toBe(400);
     const cleared = await agent.post("/api/v1/admin/orders/clear-tab").send({ tab: "DELIVERED" });
     expect(cleared.body).toEqual({ deleted: 1 });
-    expect(await prisma.order.count()).toBe(3);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(3);
   });
 
   it("pages invoices with totals for the whole filter and whole-day totals, admin only", async () => {
     const { ids } = await placeOrders(3);
-    await prisma.order.update({ where: { id: ids[0] }, data: { status: "CANCELLED" } });
-    await prisma.order.update({ where: { id: ids[1] }, data: { paymentStatus: "PAID" } });
+    await fixtureWriteRow<OrderRow>("UPDATE public.\"Order\" SET \"status\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",["CANCELLED",new Date(),ids[0]]);
+    await fixtureWriteRow<OrderRow>("UPDATE public.\"Order\" SET \"paymentStatus\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",["PAID",new Date(),ids[1]]);
     expect((await request(createApp()).get("/api/v1/admin/invoices")).status).toBe(401);
 
     const agent = await loggedInAgent();
     const invoices = await agent.get("/api/v1/admin/invoices?page=1&pageSize=25");
-    const subtotal = (await prisma.order.findUniqueOrThrow({ where: { id: ids[1] } })).subtotalQar;
+    const subtotal = (await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[ids[1]])).subtotalQar;
     expect(invoices.body.totals).toEqual({ count: 2, totalQar: subtotal * 2, paidQar: subtotal, unpaidQar: subtotal });
     expect(invoices.body.items.map((order: { id: string }) => order.id)).toEqual([ids[2], ids[1]]);
     expect(Object.values(invoices.body.dayTotals)).toEqual([subtotal * 2]);

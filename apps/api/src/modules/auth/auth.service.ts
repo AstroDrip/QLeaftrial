@@ -1,6 +1,6 @@
 import argon2 from "argon2";
-import { createHash, randomBytes } from "node:crypto";
-import { prisma } from "../../lib/prisma.js";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { rows, first, execute, transaction } from "../../lib/db-query.js";
 
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -10,37 +10,7 @@ type AdminRecord = {
   passwordHash: string;
 };
 
-type SessionRecord = {
-  tokenHash: string;
-  expiresAt: Date;
-  adminUser: { id: string; name: string };
-};
-
-type AdminRepository = {
-  findMany(args: {
-    orderBy: { createdAt: "asc" };
-    select: { id: true; name: true; passwordHash: true };
-    take: number;
-  }): Promise<AdminRecord[]>;
-};
-
-// The shop has a handful of admin accounts at most; a password-only login checks each of them.
 const MAX_ADMIN_ACCOUNTS = 10;
-
-type SessionRepository = {
-  findUnique(args: {
-    where: { tokenHash: string };
-    select: {
-      tokenHash: true;
-      expiresAt: true;
-      adminUser: { select: { id: true; name: true } };
-    };
-  }): Promise<SessionRecord | null>;
-  deleteMany(args: { where: { tokenHash?: string; expiresAt?: { lte: Date } } }): Promise<unknown>;
-};
-
-const adminRepository = prisma.adminUser as unknown as AdminRepository;
-const sessionRepository = prisma.session as unknown as SessionRepository;
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -53,11 +23,7 @@ export async function authenticatePassword(password: string): Promise<{
   // Every admin account is checked, not only the oldest: with two accounts (for example one re-seeded with a
   // new password) the newer password must work too. Database errors propagate and become a 503, never
   // an "Invalid credentials" answer.
-  const admins = await adminRepository.findMany({
-    orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, passwordHash: true },
-    take: MAX_ADMIN_ACCOUNTS,
-  });
+  const admins = await rows<AdminRecord>('SELECT "id", "name", "passwordHash" FROM public."AdminUser" ORDER BY "createdAt" ASC LIMIT $1', [MAX_ADMIN_ACCOUNTS]);
 
   let admin: AdminRecord | null = null;
   for (const candidate of admins) {
@@ -72,17 +38,12 @@ export async function authenticatePassword(password: string): Promise<{
   // must not allow a late login with the old password to survive session invalidation.
   const verified = admin;
   const token = randomBytes(32).toString("base64url");
-  const issued = await prisma.$transaction(async (tx) => {
-    const current = process.env.QLEAVES_DATABASE_PROVIDER === "postgresql"
-      ? (await tx.$queryRaw<Array<{ passwordHash: string }>>`SELECT "passwordHash" FROM public."AdminUser" WHERE id=${verified.id} FOR SHARE`)[0]
-      : await tx.adminUser.findUnique({ where: { id: verified.id }, select: { passwordHash: true } });
+  const issued = await transaction(async tx => {
+    const current = await first<{ passwordHash: string }>('SELECT "passwordHash" FROM public."AdminUser" WHERE "id"=$1 FOR SHARE', [verified.id], tx);
     if (current?.passwordHash !== verified.passwordHash) return false;
-    await tx.session.deleteMany({ where: { expiresAt: { lte: new Date() } } });
-    await tx.session.create({ data: {
-      tokenHash: hashToken(token),
-      adminUserId: verified.id,
-      expiresAt: new Date(Date.now() + SESSION_DURATION_MS),
-    } });
+    const now = new Date();
+    await execute('DELETE FROM public."Session" WHERE "expiresAt" <= $1', [now], tx);
+    await execute('INSERT INTO public."Session" ("id","tokenHash","adminUserId","expiresAt","updatedAt") VALUES ($1,$2,$3,$4,$5)', [randomUUID(), hashToken(token), verified.id, new Date(now.getTime() + SESSION_DURATION_MS), now], tx);
     return true;
   });
   if (!issued) return null;
@@ -96,25 +57,15 @@ export async function sessionForToken(token: string | null): Promise<{
 } | null> {
   if (!token) return null;
 
-  const session = await sessionRepository.findUnique({
-    where: { tokenHash: hashToken(token) },
-    select: {
-      tokenHash: true,
-      expiresAt: true,
-      adminUser: { select: { id: true, name: true } },
-    },
-  });
-
+  const session = await first<{ tokenHash: string; expiresAt: Date; id: string; name: string }>(`SELECT s."tokenHash", s."expiresAt", a."id", a."name" FROM public."Session" s JOIN public."AdminUser" a ON a."id"=s."adminUserId" WHERE s."tokenHash"=$1`, [hashToken(token)]);
   if (!session) return null;
   if (session.expiresAt <= new Date()) {
-    await sessionRepository.deleteMany({ where: { tokenHash: session.tokenHash } });
+    await execute('DELETE FROM public."Session" WHERE "tokenHash"=$1 AND "expiresAt" <= $2', [session.tokenHash, new Date()]);
     return null;
   }
-
-  return session.adminUser;
+  return { id: session.id, name: session.name };
 }
 
 export async function deleteSession(token: string | null): Promise<void> {
-  if (!token) return;
-  await sessionRepository.deleteMany({ where: { tokenHash: hashToken(token) } });
+  if (token) await execute('DELETE FROM public."Session" WHERE "tokenHash"=$1', [hashToken(token)]);
 }

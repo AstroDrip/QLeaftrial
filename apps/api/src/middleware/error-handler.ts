@@ -1,3 +1,4 @@
+import { isPgUnavailable, sqlState } from "../lib/pg-errors.js";
 import type { ErrorRequestHandler } from "express";
 
 export class ApiError extends Error {
@@ -31,6 +32,7 @@ const DATABASE_UNAVAILABLE_MESSAGES = [
 export function isDatabaseUnavailable(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const { name, code, message } = error as { name?: unknown; code?: unknown; message?: unknown };
+  if (isPgUnavailable(error)) return true;
   if (typeof name === "string" && DATABASE_UNAVAILABLE_NAMES.has(name)) return true;
   if (typeof code === "string" && (DATABASE_UNAVAILABLE_CODES.has(code) || /^(ECONN|ETIMEDOUT|57P0|53300)/.test(code))) return true;
   return typeof message === "string" && DATABASE_UNAVAILABLE_MESSAGES.some((pattern) => pattern.test(message));
@@ -79,6 +81,8 @@ export const errorHandler: ErrorRequestHandler = (error, request, response, _nex
   const databaseDown = isDatabaseUnavailable(error);
   response.locals.errorCategory = databaseDown ? "DATABASE_UNAVAILABLE" : "INTERNAL_SERVER_ERROR";
 
+  // PostgreSQL messages can contain user data in constraint failures; never print those details.
+  const pgError = Boolean(sqlState(error));
   // Names, codes and messages only: never the request body, cookies or a connection string.
   console.error(JSON.stringify({
     level: "error",
@@ -89,8 +93,8 @@ export const errorHandler: ErrorRequestHandler = (error, request, response, _nex
     error: {
       name: error instanceof Error ? error.name : typeof error,
       code: error && typeof error === "object" && typeof (error as { code?: unknown }).code === "string" ? (error as { code: string }).code : undefined,
-      message: redact(error instanceof Error ? error.message : String(error)),
-      stack: databaseDown ? undefined : error instanceof Error ? redact(error.stack ?? "") : undefined,
+      message: pgError ? "PostgreSQL operation failed" : redact(error instanceof Error ? error.message : String(error)),
+      stack: databaseDown || pgError ? undefined : error instanceof Error ? redact(error.stack ?? "") : undefined,
     },
   }));
 

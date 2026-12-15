@@ -4,14 +4,16 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { isLocalizedPath, localizedPath } from "../../../api/src/lib/public-language";
 
 export function LanguageToggle() {
-  const { setLanguage, isArabic } = useSiteLanguage();
+  const { setLanguage, isArabic, browserManaged } = useSiteLanguage();
   const content = useSiteContent();
   const location = useLocation();
   const navigate = useNavigate();
   function changeLanguage(language: "ar" | "en") {
-    setLanguage(language);
-    if (isLocalizedPath(location.pathname)) {
-      void navigate(localizedPath(location.pathname + location.search + location.hash, language), { preventScrollReset: true, state: { ...location.state, qleavesPreserveScroll: true } });
+    const current = browserManaged ? window.location.pathname + window.location.search + window.location.hash : location.pathname + location.search + location.hash;
+    const publicRoute = isLocalizedPath(browserManaged ? window.location.pathname : location.pathname);
+    if (!browserManaged || !publicRoute) setLanguage(language);
+    if (publicRoute) {
+      void navigate(localizedPath(current, language), { replace: false, preventScrollReset: true, state: { ...location.state, qleavesPreserveScroll: true } });
     }
   }
 

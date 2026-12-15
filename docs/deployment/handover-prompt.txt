@@ -1,3 +1,5 @@
+HISTORICAL HANDOVER (2026-12-13): superseded by the current PostgreSQL-only workstream and PROJECT_RECORD.md. Do not use its commands or local database description as current instructions.
+
 QLEAVES — TAKEOVER, VERIFIED PATCH PACKAGES AND FINAL RELEASE
 
 You are taking over an almost-complete existing website. Do not rebuild it or replay old implementation prompts. Speak briefly and plainly (Caveman style), but make scripts and instructions precise. Do not promise zero errors: establish evidence, stop on unexplained failures, and preserve a recovery path.

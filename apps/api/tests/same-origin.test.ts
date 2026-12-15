@@ -1,7 +1,9 @@
+import type { ProductRow } from "../src/lib/db-rows.js";
+import { requireRow } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { loggedInAgent, resetDatabase, seededProduct } from "./helpers";
 
 // Admin changes only from the QLeaves site: a page on another site cannot use the admin's cookie to change things.
@@ -9,7 +11,7 @@ describe("same-origin check on admin and sign-in changes", () => {
   const environment = process.env.NODE_ENV;
   beforeEach(resetDatabase);
   afterEach(() => { process.env.NODE_ENV = environment; });
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   it("refuses an admin change sent from another site, and allows the QLeaves site, localhost in development and scripts", async () => {
     const product = await seededProduct("snake-plant");
@@ -26,11 +28,11 @@ describe("same-origin check on admin and sign-in changes", () => {
     expect((await patch({ Referer: "https://evil.example/page" })).status).toBe(403);
     expect((await patch({ Origin: "null" })).status).toBe(403);
 
-    expect((await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).priceQar).toBe(product.priceQar);
+    expect((await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[product.id])).priceQar).toBe(product.priceQar);
     expect((await patch({ Origin: "https://qleaves.qa" })).status).toBe(200);
     expect((await patch({ Origin: "http://localhost:5173" })).status).toBe(200);
     expect((await patch({})).status).toBe(200);
-    expect((await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).priceQar).toBe(215);
+    expect((await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[product.id])).priceQar).toBe(215);
   });
 
   it("does not trust localhost in production, but trusts the site's own host", async () => {

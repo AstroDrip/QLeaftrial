@@ -1,7 +1,11 @@
+import { failSqlOnce } from "./sql-faults.js";
+import { rows } from "../src/lib/db-query.js";
+import type { ProductRow, OrderRow, OrderItemRow } from "../src/lib/db-rows.js";
+import { fixtureWriteRow, fixtureCount, requireRow } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { clearOrderRateLimit } from "../src/modules/orders/order-rate-limit";
 import { resetDatabase, seededProduct, validOrder } from "./helpers";
 
@@ -9,11 +13,11 @@ import { resetDatabase, seededProduct, validOrder } from "./helpers";
 // always means the same order, and nothing is charged at a price the customer did not see.
 describe("order keys, fingerprints and prices", () => {
   beforeEach(async () => { await resetDatabase(); await clearOrderRateLimit(); });
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   async function setup(priceQar = 120) {
     const product = await seededProduct("house-plant");
-    await prisma.product.update({ where: { id: product.id }, data: { priceQar } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[priceQar,new Date(),product.id]);
     return { product, body: validOrder({ items: [{ productId: product.id, quantity: 2 }] }) };
   }
   const post = (body: unknown, key?: string) => {
@@ -29,15 +33,15 @@ describe("order keys, fingerprints and prices", () => {
       expect(response.status, String(key)).toBe(400);
       expect(response.body.error.code).toBe("IDEMPOTENCY_KEY_REQUIRED");
     }
-    expect(await prisma.order.count()).toBe(0);
-    expect(await prisma.orderItem.count()).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"OrderItem\"",[])).toBe(0);
   });
 
   it("returns the same order for the same key and request, and refuses the key with a different request", async () => {
     const { product, body } = await setup();
     const first = await post(body, "checkout-key-reuse-0001");
     expect(first.status).toBe(201);
-    const stored = await prisma.order.findUniqueOrThrow({ where: { id: first.body.id } });
+    const stored = await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[first.body.id]);
     expect(stored.requestFingerprint).toMatch(/^[0-9a-f]{64}$/);
 
     // Same request again (whitespace the server trims anyway does not matter).
@@ -52,14 +56,14 @@ describe("order keys, fingerprints and prices", () => {
       expect(conflict.body.error.code).toBe("IDEMPOTENCY_KEY_REUSED");
       expect(JSON.stringify(conflict.body)).not.toContain(first.body.orderNumber);
     }
-    expect(await prisma.order.count()).toBe(1);
-    expect(await prisma.orderItem.findMany()).toMatchObject([{ productId: product.id, quantity: 2, unitPriceQar: 120 }]);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(1);
+    expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\"",[])).toMatchObject([{ productId: product.id, quantity: 2, unitPriceQar: 120 }]);
   });
 
   it("answers an order saved before fingerprints were recorded, for its key", async () => {
     const { body } = await setup();
     const first = await post(body, "checkout-old-order-0001");
-    await prisma.order.update({ where: { id: first.body.id }, data: { requestFingerprint: null } });
+    await fixtureWriteRow<OrderRow>("UPDATE public.\"Order\" SET \"requestFingerprint\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[null,new Date(),first.body.id]);
     const again = await post(body, "checkout-old-order-0001");
     expect(again.status).toBe(200);
     expect(again.body.orderNumber).toBe(first.body.orderNumber);
@@ -83,13 +87,13 @@ describe("order keys, fingerprints and prices", () => {
     const changed = await post({ ...body, expectedSubtotalQar: 200 }, "checkout-old-price-0001");
     expect(changed.status).toBe(409);
     expect(changed.body.error).toMatchObject({ code: "PRICE_CHANGED", details: { subtotalQar: 240, items: [{ productId: product.id, priceQar: 120 }] } });
-    expect(await prisma.order.count()).toBe(0);
-    expect(await prisma.orderItem.count()).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"OrderItem\"",[])).toBe(0);
 
     const agreed = await post({ ...body, expectedSubtotalQar: 240 }, "checkout-new-price-0001");
     expect(agreed.status).toBe(201);
     // A later price change never touches an order already saved: its key still returns it as it was.
-    await prisma.product.update({ where: { id: product.id }, data: { priceQar: 300 } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[300,new Date(),product.id]);
     const recovered = await post({ ...body, expectedSubtotalQar: 240 }, "checkout-new-price-0001");
     expect(recovered.status).toBe(200);
     expect(recovered.body).toMatchObject({ orderNumber: agreed.body.orderNumber, subtotalQar: 240 });
@@ -97,43 +101,29 @@ describe("order keys, fingerprints and prices", () => {
 
   it("fails loudly, and places nothing, when the database is missing the key column", async () => {
     const { body } = await setup();
-    const missing = Object.assign(new Error("The column `Order.idempotencyKey` does not exist in the current database."), { code: "P2022", meta: { column: "Order.idempotencyKey" } });
-    // Replaced by hand and put back: undoing a spy on Prisma's client deletes the method instead of restoring it.
-    const orders = prisma.order as unknown as { findUnique: (...args: unknown[]) => Promise<unknown> };
-    const real = orders.findUnique;
-    orders.findUnique = () => Promise.reject(missing);
+    const fault=failSqlOnce(sql=>sql.includes('"idempotencyKey"')&&sql.includes('FROM public."Order"'),Object.assign(new Error('Missing column'),{code:'42703'}));
     try {
       const response = await post(body, "checkout-no-column-0001");
       expect(response.status).toBeGreaterThanOrEqual(500);
       expect(response.body.error.code).not.toBe("IDEMPOTENCY_KEY_REUSED");
     } finally {
-      orders.findUnique = real;
+      fault.restore();
     }
-    expect(await prisma.order.count()).toBe(0);
-    expect(await prisma.orderItem.count()).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"OrderItem\"",[])).toBe(0);
   });
 
   it("runs the order again after a PostgreSQL clash, and still creates exactly one", async () => {
     const { product, body } = await setup();
-    const client = prisma as unknown as { $transaction: (...args: unknown[]) => Promise<unknown> };
-    const real = client.$transaction.bind(prisma);
-    // Only the order's own transaction (the one that records the request fingerprint) fails, once.
-    let calls = 0;
-    client.$transaction = (...args: unknown[]) => {
-      if (String(args[0]).includes("requestFingerprint")) {
-        calls += 1;
-        if (calls === 1) return Promise.reject(Object.assign(new Error("Transaction failed due to a write conflict or a deadlock. Please retry your transaction"), { code: "P2034" }));
-      }
-      return real(...args);
-    };
+    const fault=failSqlOnce(sql=>sql.includes('INSERT INTO public."Order"'),Object.assign(new Error('Serialization failure'),{code:'40001'}));
     try {
       const response = await post(body, "checkout-deadlock-0001");
       expect(response.status).toBe(201);
     } finally {
-      client.$transaction = real;
+      fault.restore();
     }
-    expect(calls).toBe(2);
-    expect(await prisma.order.count()).toBe(1);
-    expect(await prisma.orderItem.findMany()).toMatchObject([{ productId: product.id, quantity: 2, unitPriceQar: 120 }]);
+    expect(fault.calls).toBe(2);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(1);
+    expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\"",[])).toMatchObject([{ productId: product.id, quantity: 2, unitPriceQar: 120 }]);
   });
 });

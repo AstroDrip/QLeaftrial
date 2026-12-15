@@ -1,8 +1,8 @@
 /**
  * Shared types for a product listing and detail.
  *
- * These mirror the Prisma selection set returned by the public API so the
- * client never needs to import Prisma-generated types directly.
+ * These describe the selection returned by the public API so the
+ * client can use a stable, explicit contract.
  */
 export interface ProductMedia {
   url: string;

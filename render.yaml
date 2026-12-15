@@ -6,7 +6,7 @@ services:
     plan: 0.5c-512mb
     autoDeployTrigger: "off"
     healthCheckPath: /api/v1/ready
-    buildCommand: node scripts/verify-render-staging.mjs && node scripts/verify-vercel-env.mjs && npm ci --include=dev && npm run prisma:generate -w @qleaves/api && node apps/api/scripts/check-migrations.mjs && npm run typecheck && npm run catalog:generate:release -w @qleaves/api && npm run build
+    buildCommand: node scripts/verify-render-staging.mjs && node scripts/verify-vercel-env.mjs && npm ci --include=dev && node apps/api/scripts/check-migrations.mjs && npm run typecheck && npm run catalog:generate:release -w @qleaves/api && npm run build
     startCommand: node scripts/verify-render-staging.mjs && node apps/api/dist/server.js
     envVars:
       - key: NODE_VERSION

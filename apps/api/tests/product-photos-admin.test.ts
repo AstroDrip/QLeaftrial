@@ -1,7 +1,10 @@
+import { rows as sqlRows, first } from "../src/lib/db-query.js";
+import type { ProductMediaRow, ReviewRow } from "../src/lib/db-rows.js";
+import { fixtureWrite, fixtureCount, insertFixtures, insertFixture } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { distinctPhotos } from "../src/lib/product-photos";
 import { sweepProductStorage } from "../src/modules/admin/product-storage-sweep";
 import { loggedInAgent, resetDatabase } from "./helpers";
@@ -12,7 +15,6 @@ import { loggedInAgent, resetDatabase } from "./helpers";
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z2S8AAAAASUVORK5CYII=";
 const DATA_URL = `data:image/png;base64,${PNG}`;
 const hash = (n: number) => n.toString(16).padStart(64, "0");
-const db = prisma as any;
 
 const newProduct = {
   name: "Photo Fern", slug: "photo-fern", sku: "QL-PF-1", description: "A fern used to test product photos.", category: "Indoor Plants",
@@ -22,14 +24,14 @@ const photo = (n: number) => ({ imageDataUrl: DATA_URL, imageAltText: `Photo fer
 
 describe("admin product photos", () => {
   beforeEach(async () => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); await resetDatabase(); });
-  afterAll(async () => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); await prisma.$disconnect(); });
+  afterAll(async () => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); await closePool(); });
 
   async function created() {
     const admin = await loggedInAgent();
     const response = await admin.post("/api/v1/admin/products").send(newProduct).expect(201);
     return { admin, id: response.body.id as string, product: response.body };
   }
-  const rows = (productId: string) => db.productMedia.findMany({ where: { productId }, orderBy: { sortOrder: "asc" } });
+  const rows = (productId: string) => sqlRows<ProductMediaRow>("SELECT * FROM public.\"ProductMedia\" WHERE \"productId\" IS NOT DISTINCT FROM $1 ORDER BY \"sortOrder\" ASC",[productId]);
 
   it("saves reversible framing independently, preserves it on reorder and rejects stale saves", async () => {
     const { admin, id, product } = await created();
@@ -54,7 +56,7 @@ describe("admin product photos", () => {
 
   it("persists portrait white margins without changing image rows or URLs", async () => {
     const { admin, id, product } = await created();
-    await db.productMedia.updateMany({ where: { productId: id }, data: { width: 600, height: 1200 } });
+    await fixtureWrite("UPDATE public.\"ProductMedia\" SET \"width\"=$1,\"height\"=$2,\"updatedAt\"=$3 WHERE \"productId\" IS NOT DISTINCT FROM $4",[600,1200,new Date(),id]);
     const before = await rows(id);
     const endpoint = `/api/v1/admin/products/${id}/photos/${encodeURIComponent(product.photos[0].key)}/framing`;
     const crop = { x: -.5, y: 0, width: 2, height: 1 };
@@ -87,12 +89,12 @@ describe("admin product photos", () => {
     const id = created.body.id as string;
     expect(created.body).toMatchObject({ id, image: null, photos: [], photosMissing: 3, published: true });
     expect(await rows(id)).toEqual([]);
-    const count = await prisma.product.count();
+    const count = await fixtureCount("SELECT count(*) FROM public.\"Product\"",[]);
     const added = await admin.post(`/api/v1/admin/products/${id}/photos`).send(photo(1)).expect(201);
     expect(added.body).toMatchObject({ id, photosMissing: 2, image: { altText: "Photo fern, photo 1" } });
     expect(added.body.photos).toHaveLength(1);
     expect(await rows(id)).toMatchObject([{ sortOrder: 0, altText: "Photo fern, photo 1", contentHash: hash(1) }]);
-    expect(await prisma.product.count()).toBe(count);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Product\"",[])).toBe(count);
     const publicProduct = await request(createApp()).get(`/api/v1/products/${fields.slug}`).expect(200);
     expect(publicProduct.body.image).toMatchObject({ altText: "Photo fern, photo 1" });
   });
@@ -153,13 +155,13 @@ describe("admin product photos", () => {
 
   it("works with photographs saved before keys existed, and gives them keys when they are rearranged", async () => {
     const { admin, id } = await created();
-    await db.productMedia.deleteMany({ where: { productId: id } });
-    await db.productMedia.createMany({ data: [
+    await fixtureWrite("DELETE FROM public.\"ProductMedia\" WHERE \"productId\" IS NOT DISTINCT FROM $1",[id]);
+    await insertFixtures("ProductMedia",[
       { productId: id, url: "/media/plants/a-640.webp", altText: "A", purpose: "catalog", sortOrder: 0 },
       { productId: id, url: "/media/plants/a-1024.webp", altText: "A", purpose: "detail", sortOrder: 1 },
       { productId: id, url: "/media/plants/b-640.webp", altText: "B", purpose: "catalog", sortOrder: 2 },
       { productId: id, url: "/media/plants/b-1024.webp", altText: "B", purpose: "detail", sortOrder: 3 },
-    ] });
+    ]);
     const listed = (await admin.get("/api/v1/admin/products").expect(200)).body.items.find((item: { id: string }) => item.id === id);
     expect(listed.photos.map((item: { url: string; detailUrl: string }) => [item.url, item.detailUrl])).toEqual([["/media/plants/a-640.webp", "/media/plants/a-1024.webp"], ["/media/plants/b-640.webp", "/media/plants/b-1024.webp"]]);
     const keys = listed.photos.map((item: { key: string }) => item.key);
@@ -218,9 +220,9 @@ describe("admin product photos", () => {
       const id = created.body.id as string;
       expect(created.body).toMatchObject({ id, image: null, photos: [], photosMissing: 3 });
       expect(await rows(id)).toEqual([]);
-      const count = await prisma.product.count();
-      // The already initialized database client is still SQLite; only storage mode is simulated.
-      vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+      const count = await fixtureCount("SELECT count(*) FROM public.\"Product\"",[]);
+      // Only Storage mode changes; the test database remains unchanged.
+      vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
       const calls = storage();
       const added = await admin.post(`/api/v1/admin/products/${id}/photos`).send({
         stagedImages: [staged("catalog", "550e8400-e29b-41d4-a716-446655440000"), staged("detail", "6ba7b810-9dad-41d1-80b4-00c04fd430c8")],
@@ -236,7 +238,7 @@ describe("admin product photos", () => {
         { purpose: "catalog", sortOrder: 0, photoKey: main.key, contentHash: hash(1) },
         { purpose: "detail", sortOrder: 1, photoKey: main.key, contentHash: hash(1) },
       ]);
-      expect(await prisma.product.count()).toBe(count);
+      expect(await fixtureCount("SELECT count(*) FROM public.\"Product\"",[])).toBe(count);
       expect(calls.filter(call => call.method === "POST")).toHaveLength(2);
       expect(calls.filter(call => call.method === "DELETE").map(call => call.url.replace(BUCKET_URL, "")).sort()).toEqual([
         "/product-images/products/staging/550e8400-e29b-41d4-a716-446655440000/catalog.png",
@@ -246,7 +248,7 @@ describe("admin product photos", () => {
 
     it("moves both uploaded sizes into place for a new photograph, and deletes the old files only after a replacement is saved", async () => {
       const { admin, id } = await created();
-      vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+      vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
       const calls = storage();
       const added = await admin.post(`/api/v1/admin/products/${id}/photos`).send({
         stagedImages: [staged("catalog", "550e8400-e29b-41d4-a716-446655440000"), staged("detail", "6ba7b810-9dad-41d1-80b4-00c04fd430c8")],
@@ -273,7 +275,7 @@ describe("admin product photos", () => {
 
     it("preserves a removed photo's storage object while another record references it", async () => {
       const { admin, id } = await created();
-      vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+      vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
       const calls = storage();
       const added = await admin.post(`/api/v1/admin/products/${id}/photos`).send({
         stagedImages: [staged("catalog", "550e8400-e29b-41d4-a716-446655440000"), staged("detail", "6ba7b810-9dad-41d1-80b4-00c04fd430c8")],
@@ -281,18 +283,18 @@ describe("admin product photos", () => {
       }).expect(201);
       const second = added.body.photos[1];
       const reviewData = { customerName: "Test customer", body: "Shared photo for the cleanup test.", rating: 5, sortOrder: 0, imageUrl: second.url };
-      const firstReview = await db.review.create({ data: reviewData });
+      const firstReview = await insertFixture("Review",reviewData);
       const objectUrl = (url: string) => url.replace("/object/public/", "/object/");
       calls.length = 0;
       await admin.delete(`/api/v1/admin/reviews/${firstReview.id}`).expect(204);
       expect(calls.filter(call => call.method === "DELETE").map(call => call.url)).not.toContain(objectUrl(second.url));
-      const review = await db.review.create({ data: reviewData });
+      const review = await insertFixture("Review",reviewData);
       calls.length = 0;
       await admin.delete(`/api/v1/admin/products/${id}/photos/${second.key}`).expect(200);
       const deleted = calls.filter(call => call.method === "DELETE").map(call => call.url);
       expect(deleted).not.toContain(objectUrl(second.url));
       expect(deleted).toContain(objectUrl(second.detailUrl));
-      expect((await db.review.findUnique({ where: { id: review.id } })).imageUrl).toBe(second.url);
+      expect((await first<ReviewRow>("SELECT * FROM public.\"Review\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[review.id]))?.imageUrl).toBe(second.url);
       calls.length = 0;
       await admin.delete(`/api/v1/admin/reviews/${review.id}`).expect(204);
       expect(calls.filter(call => call.method === "DELETE").map(call => call.url)).toContain(objectUrl(second.url));
@@ -300,7 +302,7 @@ describe("admin product photos", () => {
 
     it("refuses inline images in production, and removes the copied files when saving fails", async () => {
       const { admin, id } = await created();
-      vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+      vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
       const calls = storage();
       expect((await admin.post(`/api/v1/admin/products/${id}/photos`).send(photo(2))).status).toBe(400);
       const duplicate = await admin.post(`/api/v1/admin/products/${id}/photos`).send({
@@ -314,7 +316,7 @@ describe("admin product photos", () => {
 
     it("tidies storage: old abandoned uploads and unused files go; recent, referenced and review files stay", async () => {
       const { id } = await created();
-      await db.productMedia.updateMany({ where: { productId: id }, data: { url: "https://example.supabase.co/storage/v1/object/public/product-images/products/photo-fern/catalog-in-use.webp" } });
+      await fixtureWrite("UPDATE public.\"ProductMedia\" SET \"url\"=$1,\"updatedAt\"=$2 WHERE \"productId\" IS NOT DISTINCT FROM $3",["https://example.supabase.co/storage/v1/object/public/product-images/products/photo-fern/catalog-in-use.webp",new Date(),id]);
       const old = "2026-11-01T00:00:00.000Z";
       const recent = new Date().toISOString();
       const listing: Record<string, Array<{ name: string; id: string | null; created_at?: string }>> = {
@@ -331,6 +333,7 @@ describe("admin product photos", () => {
         if (init?.method === "DELETE") { deleted.push(new URL(String(url)).pathname.replace("/storage/v1/object/product-images/", "")); return new Response(null, { status: 200 }); }
         return new Response(null, { status: 404 });
       }));
+      vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
       const summary = await sweepProductStorage();
       expect(summary).toMatchObject({ configured: true, staging: 1, unused: 1, failed: 0 });
       expect(deleted.sort()).toEqual(["products/photo-fern/catalog-replaced.webp", "products/staging/abandoned/catalog.webp"]);
@@ -352,6 +355,7 @@ describe("admin product photos", () => {
         if (init?.method === "DELETE") { deleted.push(String(url)); return new Response(null, { status: 200 }); }
         return new Response(null, { status: 404 });
       }));
+      vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
       expect(await sweepProductStorage()).toMatchObject({ configured: true, staging: 0, unused: 1, failed: 0 });
       expect(offsets).toEqual([0, 1000]);
       expect(deleted).toHaveLength(1);

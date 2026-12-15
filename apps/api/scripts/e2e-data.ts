@@ -1,10 +1,29 @@
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // Test plants and orders for the browser journeys (scripts/e2e-server.ts). Made-up names ("E2E ..."), made-up
 // customers at example.test addresses; photos are the storefront's own plant photo files.
 const mediaFolder = fileURLToPath(new URL("../../web/public/media/plants/", import.meta.url));
 export const E2E_PHOTOS = readdirSync(mediaFolder).filter((name) => name.endsWith("-640.webp")).sort().map((name) => `/media/plants/${name}`);
+
+// Decode only the dimensions of the shipped WebP fixtures. Refuse missing/invalid files.
+// This is fixture metadata, not the production upload validator.
+export function fixtureWebpDimensions(bytes: Buffer): { width: number; height: number } {
+  if (bytes.length < 30 || bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WEBP") throw new Error("Invalid fixture WebP header");
+  const chunk = bytes.toString("ascii", 12, 16);
+  let width = 0, height = 0;
+  if (chunk === "VP8X") {
+    width = 1 + bytes.readUIntLE(24, 3); height = 1 + bytes.readUIntLE(27, 3);
+  } else if (chunk === "VP8 " && bytes.subarray(23, 26).equals(Buffer.from([0x9d, 0x01, 0x2a]))) {
+    width = bytes.readUInt16LE(26) & 0x3fff; height = bytes.readUInt16LE(28) & 0x3fff;
+  } else if (chunk === "VP8L" && bytes[20] === 0x2f) {
+    width = 1 + (((bytes[22] & 0x3f) << 8) | bytes[21]);
+    height = 1 + (((bytes[24] & 0x0f) << 10) | (bytes[23] << 2) | (bytes[22] >> 6));
+  }
+  if (!width || !height) throw new Error("Unsupported fixture WebP dimensions");
+  return { width, height };
+}
+const fixtureDimensions = new Map(E2E_PHOTOS.map(url => [url, fixtureWebpDimensions(readFileSync(new URL(`../../web/public${url}`, import.meta.url)))]));
 
 const LIGHTS = [["Bright indirect", "إضاءة ساطعة غير مباشرة"], ["Medium indirect", "إضاءة متوسطة غير مباشرة"], ["Low to bright indirect", "إضاءة منخفضة إلى ساطعة غير مباشرة"], ["Full sun", "شمس كاملة"]] as const;
 const CATEGORIES = [["Indoor Plants", "نباتات داخلية"], ["Indoor Plants", "نباتات داخلية"], ["Outdoor Plants", "نباتات خارجية"], ["Table Top Plants", "نباتات مكتبية"]] as const;
@@ -13,9 +32,11 @@ function photos(name: string, index: number, count: number) {
   return Array.from({ length: count }, (_, photo) => {
     const url = index === 200 ? "/media/plants/hybrid-bougainvillea-1-640.webp" : E2E_PHOTOS[(index * 3 + photo) % E2E_PHOTOS.length];
     const photoKey = `e2e-${index}-${photo}`;
+    const dimensions = fixtureDimensions.get(url);
+    if (!dimensions) throw new Error(`Fixture dimensions missing: ${url}`);
     return [
-      { url, altText: `${name} photo ${photo + 1}`, purpose: "catalog", sortOrder: photo * 2, photoKey, width: index === 200 ? 480 : 640, height: 640 },
-      { url, altText: `${name} photo ${photo + 1}`, purpose: "detail", sortOrder: photo * 2 + 1, photoKey, width: index === 200 ? 480 : 640, height: 640 },
+      { url, altText: `${name} photo ${photo + 1}`, purpose: "catalog", sortOrder: photo * 2, photoKey, ...dimensions },
+      { url, altText: `${name} photo ${photo + 1}`, purpose: "detail", sortOrder: photo * 2 + 1, photoKey, ...dimensions },
     ];
   }).flat();
 }

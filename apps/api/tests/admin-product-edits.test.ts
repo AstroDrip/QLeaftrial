@@ -1,14 +1,17 @@
+import { first, rows } from "../src/lib/db-query.js";
+import type { ProductRow, ProductMediaRow } from "../src/lib/db-rows.js";
+import { fixtureWriteRow, fixtureCount } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { loggedInAgent, resetDatabase, seededProduct } from "./helpers";
 
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z2S8AAAAASUVORK5CYII=";
 
 describe("admin product editing", () => {
   beforeEach(resetDatabase);
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   it("edits English details and cost without touching Arabic copy", async () => {
     const product = await seededProduct("house-plant");
@@ -24,7 +27,7 @@ describe("admin product editing", () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ name: "Rubber Plant", category: "Table tops", light: "Bright indirect", costPrice: 70 });
-    const stored = await prisma.product.findUnique({ where: { id: product.id } });
+    const stored = await first<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[product.id]);
     expect(stored).toMatchObject({ name: "Rubber Plant", nameAr: product.nameAr, slug: "house-plant" });
   });
 
@@ -60,7 +63,7 @@ describe("admin product editing", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.image).toEqual({ url: PNG, altText: "Rubber plant in a white pot" });
-    const media = await prisma.productMedia.findMany({ where: { productId: product.id } });
+    const media = await rows<ProductMediaRow>("SELECT * FROM public.\"ProductMedia\" WHERE \"productId\" IS NOT DISTINCT FROM $1",[product.id]);
     expect(media).toHaveLength(1);
   });
 
@@ -76,11 +79,11 @@ describe("admin product editing", () => {
 
 describe("catalogue filters for large catalogues", () => {
   beforeEach(resetDatabase);
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   it("filters by price range and counts published products per category", async () => {
     const product = await seededProduct("house-plant");
-    await prisma.product.update({ where: { id: product.id }, data: { priceQar: 0 } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[0,new Date(),product.id]);
 
     const priced = await request(createApp()).get("/api/v1/products?minPrice=100&maxPrice=200");
     expect(priced.status).toBe(200);
@@ -97,6 +100,6 @@ describe("catalogue filters for large catalogues", () => {
 
     const filters = await request(createApp()).get("/api/v1/products/filters");
     const total = filters.body.totalProducts;
-    expect(total).toBe(await prisma.product.count({ where: { published: true } }));
+    expect(total).toBe(await fixtureCount("SELECT count(*) FROM public.\"Product\" WHERE \"published\" IS NOT DISTINCT FROM $1",[true]));
   });
 });

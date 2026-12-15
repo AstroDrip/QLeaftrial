@@ -16,7 +16,6 @@ import {
   dashboardStats,
   deleteOrder,
   deleteOrders,
-  deletableOrdersWhere,
   listOrders,
   salesReport,
   setOrderArchived,
@@ -112,7 +111,7 @@ orderRouter.get("/admin/invoices", requireAdmin, async (req, res) => {
 orderRouter.post("/admin/orders/clear-tab", async (req, res) => {
   const tab = req.body?.tab;
   if (tab !== "CANCELLED" && tab !== "DELIVERED") throw new ApiError(400, "VALIDATION_ERROR", "Only declined or completed orders can be cleared");
-  const ids = await orderIdsInTab(deletableOrdersWhere(tab));
+  const ids = await orderIdsInTab(tab);
   if (req.body?.expectedCount !== undefined && req.body.expectedCount !== ids.length) {
     throw new ApiError(409, "ORDER_COUNT_CHANGED", "The eligible order count has changed. Confirm the new count before clearing");
   }
@@ -125,7 +124,7 @@ orderRouter.get("/admin/orders/clear-count", async (req, res) => {
   const tab = req.query.tab;
   if (tab !== "CANCELLED" && tab !== "DELIVERED") throw new ApiError(400, "VALIDATION_ERROR", "Unknown order tab");
   res.setHeader("Cache-Control", "no-store");
-  res.json({ count: (await orderIdsInTab(deletableOrdersWhere(tab))).length });
+  res.json({ count: (await orderIdsInTab(tab)).length });
 });
 
 orderRouter.get("/admin/orders/:id", async (req, res) => {

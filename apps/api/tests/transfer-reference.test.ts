@@ -1,18 +1,20 @@
+import type { ProductRow } from "../src/lib/db-rows.js";
+import { fixtureWriteRow } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
 
 beforeEach(resetDatabase);
-afterAll(() => prisma.$disconnect());
+afterAll(() => closePool());
 
 it("accepts a reference after fee confirmation from the signed invoice without marking the order paid", async () => {
   vi.stubEnv("FAWRAN_RECIPIENT_NAME", "Fixture");
   vi.stubEnv("FAWRAN_RECIPIENT_IDENTIFIER", "fixture-only");
   try {
     const product = await seededProduct("house-plant");
-    await prisma.product.update({ where: { id: product.id }, data: { priceQar: 100 } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[100,new Date(),product.id]);
     const app = request(createApp());
     const { body: placed } = await app.post("/api/v1/orders").set("Idempotency-Key", crypto.randomUUID())
       .send(validOrder({ paymentMethod: "FAWRAN", items: [{ productId: product.id, quantity: 1 }] })).expect(201);

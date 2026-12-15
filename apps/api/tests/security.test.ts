@@ -1,7 +1,7 @@
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { clearRateLimit } from "../src/lib/rate-limit";
 
 describe("CSP report ingestion", () => {
@@ -12,7 +12,7 @@ describe("CSP report ingestion", () => {
 
   afterAll(async () => {
     vi.restoreAllMocks();
-    await prisma.$disconnect();
+    await closePool();
   });
 
   it("accepts a bounded legacy report and removes secrets from URIs", async () => {

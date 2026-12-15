@@ -1,13 +1,15 @@
+import type { ProductRow, OrderRow } from "../src/lib/db-rows.js";
+import { fixtureWriteRow, requireRow } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { deliveryChargeToConfirm } from "../src/lib/delivery";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
 
 describe("owner-confirmed delivery charges for every new order", () => {
   beforeEach(resetDatabase);
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   it("is to be confirmed regardless of merchandise value", () => {
     for (const subtotal of [0, 100, 149, 149.99]) expect(deliveryChargeToConfirm(subtotal)).toBe(true);
@@ -16,7 +18,7 @@ describe("owner-confirmed delivery charges for every new order", () => {
 
   async function orderAt(priceQar: number, quantity = 1) {
     const product = await seededProduct("house-plant");
-    await prisma.product.update({ where: { id: product.id }, data: { priceQar } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[priceQar,new Date(),product.id]);
     return request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity }] }));
   }
 
@@ -34,7 +36,7 @@ describe("owner-confirmed delivery charges for every new order", () => {
 
   it("ignores a delivery fee or flag sent by the browser", async () => {
     const product = await seededProduct("house-plant");
-    await prisma.product.update({ where: { id: product.id }, data: { priceQar: 100 } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[100,new Date(),product.id]);
     const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send({ ...validOrder({ items: [{ productId: product.id, quantity: 1 }] }), deliveryFeeQar: 0 });
     expect(response.body).toMatchObject({ deliveryFeeQar: 0, deliveryChargePending: true });
     const forged = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send({ ...validOrder({ items: [{ productId: product.id, quantity: 1 }] }), deliveryChargePending: false });
@@ -53,7 +55,7 @@ describe("owner-confirmed delivery charges for every new order", () => {
 
     const confirmed = await agent.patch(`/api/v1/admin/orders/${placed.body.id}/delivery-fee`).send({ deliveryFeeQar: 15 }).expect(200);
     expect(confirmed.body).toMatchObject({ deliveryFeeQar: 15, deliveryChargePending: false, deliveryFeeConfirmedAt: expect.any(String) });
-    const stored = await prisma.order.findUniqueOrThrow({ where: { id: placed.body.id } });
+    const stored = await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[placed.body.id]);
     expect(stored.subtotalQar + stored.deliveryFeeQar).toBe(135);
   });
 

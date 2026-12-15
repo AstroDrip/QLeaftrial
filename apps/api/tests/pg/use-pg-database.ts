@@ -1,5 +1,10 @@
+process.env.QLEAVES_STORAGE_MODE = "local";
 import { randomUUID } from "node:crypto";
-import { PG_TEST_URL } from "./global-setup";
+import { inject, beforeAll, afterAll, afterEach } from "vitest";
+const PG_TEST_URL=inject("pgTestUrl");
+process.env.QLEAVES_DISPOSABLE_DATA_DIR=inject("pgTestDataDir");
+process.env.QLEAVES_DATABASE_CA="";
+process.env.VERCEL="";
 
 // Every module in this run talks to the throwaway PostgreSQL started by global-setup.ts, with a pool large enough for
 // orders to really run at the same time. Email and other outside services are switched off.
@@ -19,3 +24,12 @@ for (const name of [
   "SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_PRODUCT_IMAGE_BUCKET", "SUPABASE_BLOG_IMAGE_BUCKET",
   "FAWRAN_RECIPIENT_NAME", "FAWRAN_RECIPIENT_IDENTIFIER", "RATE_LIMIT_SALT", "ALLOWED_ORIGINS",
 ]) process.env[name] = "";
+
+// Reset once per test file, in addition to the test's own hooks. Never reset an unverified cluster.
+beforeAll(async()=>{
+ const {fixtureWrite}=await import('../sql-fixtures.js');
+ await fixtureWrite('TRUNCATE public."AdminUser",public."StoreSettings",public."Session",public."Product",public."Category",public."ProductCategory",public."ProductSpace",public."BlogArticle",public."BlogImage",public."ProductMedia",public."Order",public."AdminAuditLog",public."NotificationOutbox",public."OrderDeliveryLocation",public."OrderItem",public."Review",public."RateLimitBucket" CASCADE');
+ const {closePool}=await import('../../src/lib/pg-pool.js');await closePool();
+});
+afterEach(async()=>{const {restoreSqlFaults}=await import('../sql-faults.js');restoreSqlFaults();});
+afterAll(async()=>{const {settleBackgroundWork}=await import('../../src/lib/after-response.js');await settleBackgroundWork();const {closePool}=await import('../../src/lib/pg-pool.js');await closePool();});

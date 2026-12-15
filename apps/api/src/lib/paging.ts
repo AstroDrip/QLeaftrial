@@ -23,11 +23,6 @@ export function pageOf<T>(items: T[], page: number, pageSize: number, totalItems
 
 export const skipFor = (page: number, pageSize: number) => (page - 1) * pageSize;
 
-/** A case-insensitive "contains" filter (PostgreSQL needs the mode; SQLite's LIKE already ignores case). */
-export function containsText(value: string): { contains: string; mode?: "insensitive" } {
-  return process.env.QLEAVES_DATABASE_PROVIDER === "postgresql" ? { contains: value, mode: "insensitive" } : { contains: value };
-}
-
 /** Start of a Qatar calendar day (UTC+3, no daylight saving) as a UTC instant. */
 export function qatarDayStart(day: string): Date {
   return new Date(`${day}T00:00:00+03:00`);

@@ -1,13 +1,14 @@
+import type { ProductRow, OrderRow } from "../../src/lib/db-rows.js";
+import { fixtureWriteRow, requireRow } from "../sql-fixtures.js";
+import { closePool } from "../../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../src/app";
-import { prisma } from "../../src/lib/prisma";
 import { clearOrderRateLimit } from "../../src/modules/orders/order-rate-limit";
 import { settleBackgroundWork } from "../../src/lib/after-response";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "../helpers";
 
 // The paged admin lists on a real PostgreSQL: case-insensitive search ("mode: insensitive"), grouped counts and sums.
-const db = prisma;
 
 describe("paged admin lists on PostgreSQL", () => {
   beforeEach(async () => {
@@ -17,12 +18,12 @@ describe("paged admin lists on PostgreSQL", () => {
   });
   afterAll(async () => {
     await settleBackgroundWork();
-    await prisma.$disconnect();
+    await closePool();
   });
 
   it("matches whitespace-only Arabic fields in new and legacy views", async () => {
     const product = await seededProduct("snake-plant");
-    await prisma.product.update({ where: { id: product.id }, data: { nameAr: " \t ", descriptionAr: "نص عربي" } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"nameAr\"=$1,\"descriptionAr\"=$2,\"updatedAt\"=$3 WHERE \"id\" IS NOT DISTINCT FROM $4 RETURNING *",[" \t ","نص عربي",new Date(),product.id]);
     const agent = await loggedInAgent();
     const current = await agent.get("/api/v1/admin/products?page=1&arabic=missing-name&q=snake-plant");
     expect(current.status).toBe(200);
@@ -60,7 +61,7 @@ describe("paged admin lists on PostgreSQL", () => {
     expect(products.body.items.map((item: { id: string }) => item.id)).toContain(product.id);
 
     const invoices = await agent.get("/api/v1/admin/invoices?page=1");
-    const subtotal = (await db.order.findUniqueOrThrow({ where: { id: ids[0] } })).subtotalQar;
+    const subtotal = (await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[ids[0]])).subtotalQar;
     expect(invoices.body.totals).toEqual({ count: 2, totalQar: subtotal * 2, paidQar: subtotal, unpaidQar: subtotal });
   });
 });

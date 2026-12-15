@@ -1,5 +1,8 @@
+import { first } from "../src/lib/db-query.js";
+import type { RateLimitBucketRow } from "../src/lib/db-rows.js";
+import { fixtureWrite, fixtureCount } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { prisma } from "../src/lib/prisma";
 import { clearRateLimit, consumeRateLimit } from "../src/lib/rate-limit";
 
 const policy = {
@@ -13,12 +16,12 @@ const policy = {
 describe("database-backed rate limiting", () => {
   beforeEach(async () => {
     process.env.RATE_LIMIT_SALT = "test-only-rate-limit-salt-32-characters";
-    await prisma.rateLimitBucket.deleteMany();
+    await fixtureWrite("DELETE FROM public.\"RateLimitBucket\"",[]);
   });
 
   afterAll(async () => {
     delete process.env.RATE_LIMIT_SALT;
-    await prisma.$disconnect();
+    await closePool();
   });
 
   it("shares attempts through persisted limiter state", async () => {
@@ -30,7 +33,7 @@ describe("database-backed rate limiting", () => {
   it("never persists a raw client address", async () => {
     await consumeRateLimit(policy);
 
-    const bucket = await prisma.rateLimitBucket.findFirst();
+    const bucket = await first<RateLimitBucketRow>("SELECT * FROM public.\"RateLimitBucket\" LIMIT 1",[]);
     expect(bucket?.keyHash).toMatch(/^[a-f0-9]{64}$/);
     expect(bucket?.keyHash).not.toBe(policy.clientKey);
     expect(JSON.stringify(bucket)).not.toContain(policy.clientKey);
@@ -43,7 +46,7 @@ describe("database-backed rate limiting", () => {
     const decision = await consumeRateLimit({ ...policy, now: policy.now + policy.windowMs });
 
     expect(decision).toEqual({ limited: false, retryAfterSeconds: 60 });
-    expect(await prisma.rateLimitBucket.findFirst()).toMatchObject({ attempts: 1 });
+    expect(await first<RateLimitBucketRow>("SELECT * FROM public.\"RateLimitBucket\" LIMIT 1",[])).toMatchObject({ attempts: 1 });
   });
 
   it("clears only the selected client bucket", async () => {
@@ -52,7 +55,7 @@ describe("database-backed rate limiting", () => {
 
     await clearRateLimit(policy.limiter, policy.clientKey);
 
-    expect(await prisma.rateLimitBucket.count()).toBe(1);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"RateLimitBucket\"",[])).toBe(1);
     expect(await consumeRateLimit(policy)).toMatchObject({ limited: false });
   });
 
@@ -63,7 +66,7 @@ describe("database-backed rate limiting", () => {
 
     expect(decisions.filter((decision) => !decision.limited)).toHaveLength(10);
     expect(decisions.filter((decision) => decision.limited)).toHaveLength(10);
-    expect(await prisma.rateLimitBucket.findFirst()).toMatchObject({ attempts: 10 });
+    expect(await first<RateLimitBucketRow>("SELECT * FROM public.\"RateLimitBucket\" LIMIT 1",[])).toMatchObject({ attempts: 10 });
   });
 
   it.each([undefined, "short"])(

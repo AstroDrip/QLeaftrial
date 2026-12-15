@@ -1,4 +1,4 @@
-import { prisma } from "../../lib/prisma.js";
+import { rows } from "../../lib/db-query.js";
 import { categoryDescendantSlugs, CATEGORY_TREE } from "../../lib/category-hierarchy.js";
 
 import { SITE_URL, LOCALIZED_PAGES as STABLE_PAGES, localizedPath, hasArabicProductCopy } from "../../lib/public-language.js";
@@ -17,10 +17,10 @@ function entries(path: string, updatedAt?: Date, translated = false): string[] {
 
 export async function buildSitemap(): Promise<string> {
   const [products, articles] = await Promise.all([
-    prisma.product.findMany({ where: { published: true }, select: { slug: true, nameAr: true, descriptionAr: true, updatedAt: true, categories: { select: { category: { select: { slug: true } } } } }, orderBy: { slug: "asc" } }),
-    prisma.blogArticle.findMany({ where: { published: true }, select: { slug: true, updatedAt: true }, orderBy: { slug: "asc" } }),
+    rows<{slug:string;nameAr:string|null;descriptionAr:string|null;updatedAt:Date;categorySlugs:string[]}>(`SELECT p."slug",p."nameAr",p."descriptionAr",p."updatedAt",ARRAY(SELECT c."slug" FROM public."ProductCategory" pc JOIN public."Category" c ON c."id"=pc."categoryId" WHERE pc."productId"=p."id") AS "categorySlugs" FROM public."Product" p WHERE p."published" ORDER BY p."slug"`),
+    rows<{slug:string;updatedAt:Date}>('SELECT "slug","updatedAt" FROM public."BlogArticle" WHERE "published" ORDER BY "slug"'),
   ]);
-  const populated = new Set(products.flatMap(product => product.categories.map(link => link.category.slug)));
+  const populated = new Set(products.flatMap(product => product.categorySlugs));
   const collections = CATEGORY_TREE.filter(category => categoryDescendantSlugs(category.slug).some(slug => populated.has(slug)));
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',

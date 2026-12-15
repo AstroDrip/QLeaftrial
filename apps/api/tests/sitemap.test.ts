@@ -1,14 +1,16 @@
+import { failSqlOnce } from "./sql-faults.js";
+import type { ProductRow } from "../src/lib/db-rows.js";
+import { insertProductFixture, fixtureWrite, fixtureWriteRow, fixtureTreesCategory, insertFixture, insertBlogFixture } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { readFile } from "node:fs/promises";
 import { createPageMetadataRouter } from "../src/modules/seo/page-metadata";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { resetDatabase } from "./helpers";
 
 async function product(slug: string, published: boolean, updatedAt: Date) {
-  return prisma.product.create({
-    data: {
+  return insertProductFixture({
       slug,
       sku: `SKU-${slug}`,
       name: slug,
@@ -19,23 +21,22 @@ async function product(slug: string, published: boolean, updatedAt: Date) {
       costPrice: 40,
       published,
       updatedAt,
-    },
-  });
+    });
 }
 
 describe("dynamic sitemap", () => {
-  beforeEach(async () => { await prisma.blogArticle.deleteMany(); await resetDatabase(); });
+  beforeEach(async () => { await fixtureWrite("DELETE FROM public.\"BlogArticle\"",[]); await resetDatabase(); });
   afterEach(() => vi.restoreAllMocks());
-  afterAll(async () => { await prisma.blogArticle.deleteMany(); await prisma.$disconnect(); });
+  afterAll(async () => { await fixtureWrite("DELETE FROM public.\"BlogArticle\"",[]); await closePool(); });
 
   it("includes published products, excludes drafts, and escapes XML", async () => {
     const zebra = await product("zebra-plant", true, new Date("2026-09-04T10:00:00.000Z"));
-    await prisma.product.update({ where: { id: zebra.id }, data: { nameAr: "نبات زيبر", descriptionAr: "نبات داخلي جميل" } });
-    const category = await prisma.category.upsert({ where: { slug: "trees" }, update: {}, create: { slug: "trees", name: "Trees", sortOrder: 3 } });
-    await prisma.productCategory.create({ data: { productId: zebra.id, categoryId: category.id, sortOrder: 1 } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"nameAr\"=$1,\"descriptionAr\"=$2,\"updatedAt\"=$3 WHERE \"id\" IS NOT DISTINCT FROM $4 RETURNING *",["نبات زيبر","نبات داخلي جميل",new Date(),zebra.id]);
+    const category = await fixtureTreesCategory();
+    await insertFixture("ProductCategory",{ productId: zebra.id, categoryId: category.id, sortOrder: 1 });
     const article = { title: "Plant care", excerpt: "Care notes", author: "QLeaves", topic: "Care", content: JSON.stringify([{ type: "paragraph", text: "Care notes" }]), language: "en", updatedAt: new Date("2026-09-04T10:00:00.000Z") };
-    await prisma.blogArticle.create({ data: { ...article, slug: "plant-care", published: true, publishedAt: new Date("2026-09-04T10:00:00.000Z") } });
-    await prisma.blogArticle.create({ data: { ...article, slug: "draft-care", published: false } });
+    await insertBlogFixture({ ...article, slug: "plant-care", published: true, publishedAt: new Date("2026-09-04T10:00:00.000Z") });
+    await insertBlogFixture({ ...article, slug: "draft-care", published: false });
     await product("fern&fig", true, new Date("2026-09-03T10:00:00.000Z"));
     await product("draft-plant", false, new Date("2026-09-02T10:00:00.000Z"));
 
@@ -66,7 +67,7 @@ describe("dynamic sitemap", () => {
 
   it("serves route metadata before JavaScript, escaping product text and distinguishing missing from temporary failures", async () => {
     const live = await product("safe-plant", true, new Date());
-    await prisma.product.update({ where: { id: live.id }, data: { name: 'Fern <script>alert(1)</script>', nameAr: "سرخس", descriptionAr: "نبات سرخس جميل" } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"name\"=$1,\"nameAr\"=$2,\"descriptionAr\"=$3,\"updatedAt\"=$4 WHERE \"id\" IS NOT DISTINCT FROM $5 RETURNING *",['Fern <script>alert(1)</script>',"سرخس","نبات سرخس جميل",new Date(),live.id]);
     await product("secret-draft", false, new Date());
     const loadShell = () => readFile(new URL("../../web/index.html", import.meta.url), "utf8");
     const app = createApp({ beforeRoutes: server => server.use(createPageMetadataRouter(loadShell)) });
@@ -89,7 +90,7 @@ describe("dynamic sitemap", () => {
     expect(missing.text).toContain('content="noindex, follow"');
     expect(missing.text).not.toContain("secret-draft in Qatar");
     expect((await request(app).get("/blog/missing")).status).toBe(404);
-    vi.spyOn(prisma.product, "findFirst").mockRejectedValueOnce(new Error("database secret details"));
+    failSqlOnce(sql=>sql.includes('FROM public."Product"'),new Error("database secret details"));
     const unavailable = await request(app).get("/plants/safe-plant");
     expect(unavailable.status).toBe(503);
     expect(unavailable.headers["retry-after"]).toBe("5");
@@ -98,7 +99,7 @@ describe("dynamic sitemap", () => {
   });
 
   it("returns a controlled XML 503 when the catalogue query fails", async () => {
-    vi.spyOn(prisma.product, "findMany").mockRejectedValueOnce(new Error("database secret details"));
+    failSqlOnce(sql=>sql.includes('FROM public."Product"'),new Error("database secret details"));
     const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await request(createApp()).get("/sitemap.xml");

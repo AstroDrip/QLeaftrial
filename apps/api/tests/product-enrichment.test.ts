@@ -1,3 +1,7 @@
+import { first, transaction } from "../src/lib/db-query.js";
+import type { ProductRow } from "../src/lib/db-rows.js";
+import { insertProductFixture } from "./sql-fixtures.js";
+import { closePool, getPool } from "../src/lib/pg-pool.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createAdminProductSchema, updateAdminProductSchema } from "../src/modules/admin/admin-product.schemas.js";
 import {
@@ -12,7 +16,6 @@ import {
   type EnrichmentRow,
   type ExistingProductContent,
 } from "../src/lib/product-enrichment.js";
-import { prisma } from "../src/lib/prisma.js";
 import { resetDatabase } from "./helpers.js";
 
 function makeRow(overrides: Partial<EnrichmentRow> = {}): EnrichmentRow {
@@ -156,7 +159,7 @@ describe("planRowUpdate status rules and blank preservation", () => {
 
 describe("enrichment dry-run and transactional apply (SQLite test DB)", () => {
   beforeEach(resetDatabase);
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   async function seedFourProducts() {
     const base = {
@@ -191,9 +194,7 @@ describe("enrichment dry-run and transactional apply (SQLite test DB)", () => {
     ];
 
     for (const spec of specs) {
-      await prisma.product.create({
-        data: { ...base, ...spec },
-      });
+      await insertProductFixture({ ...base, ...spec });
     }
   }
 
@@ -206,7 +207,7 @@ describe("enrichment dry-run and transactional apply (SQLite test DB)", () => {
       makeRow({ id: "p-hold", sku: "SP-104", contentReviewStatus: STATUS_HOLD, description: "Should never be applied." }),
     ];
 
-    const report = await inspectProductEnrichment(prisma, rows, 4);
+    const report = await inspectProductEnrichment(getPool(), rows, 4);
     expect(report.issues).toEqual([]);
     expect(report.exactIdSkuMatches).toBe(4);
     expect(report.rowsToUpdate).toBe(3);
@@ -217,7 +218,7 @@ describe("enrichment dry-run and transactional apply (SQLite test DB)", () => {
     expect(report.fieldUpdateCounts.description).toBe(3);
     expect(report.fieldUpdateCounts.light).toBe(2);
 
-    const unchanged = await prisma.product.findUnique({ where: { id: "p-complete" } });
+    const unchanged = await first<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",["p-complete"]);
     expect(unchanged?.description).toBe("Initial description long enough for schema.");
     expect(unchanged?.scientificName).toBe("Initial scientificus");
   });
@@ -231,10 +232,10 @@ describe("enrichment dry-run and transactional apply (SQLite test DB)", () => {
       makeRow({ id: "p-hold", sku: "SP-104" }),
     ];
 
-    const report = await inspectProductEnrichment(prisma, rows, 4);
+    const report = await inspectProductEnrichment(getPool(), rows, 4);
     expect(report.issues.length).toBeGreaterThan(0);
     expect(report.mismatches[0]).toContain("SKU mismatch");
-    await expect(prisma.$transaction((tx) => applyProductEnrichment(tx, rows, 4))).rejects.toThrow(/Enrichment validation failed/);
+    await expect(transaction((tx) => applyProductEnrichment(tx, rows, 4))).rejects.toThrow(/Enrichment validation failed/);
   });
 
   it("applies allowed fields transactionally while preserving excluded and hold fields", async () => {
@@ -246,11 +247,11 @@ describe("enrichment dry-run and transactional apply (SQLite test DB)", () => {
       makeRow({ id: "p-hold", sku: "SP-104", contentReviewStatus: STATUS_HOLD, description: "Should never be applied." }),
     ];
 
-    const summary = await prisma.$transaction((tx) => applyProductEnrichment(tx, rows, 4));
+    const summary = await transaction((tx) => applyProductEnrichment(tx, rows, 4));
     expect(summary.updatedCount).toBe(3);
     expect(summary.holdsSkipped).toBe(1);
 
-    const complete = await prisma.product.findUnique({ where: { id: "p-complete" } });
+    const complete = await first<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",["p-complete"]);
     expect(complete?.scientificName).toBe("Verified species");
     expect(complete?.heightCm).toBe(95);
     expect(complete?.sizeNote).toBe("Keep existing size note");
@@ -258,16 +259,16 @@ describe("enrichment dry-run and transactional apply (SQLite test DB)", () => {
     expect(complete?.descriptionAr).toBe("وصف عربي محفوظ");
     expect(complete?.needsReview).toBe(true);
 
-    const provisional = await prisma.product.findUnique({ where: { id: "p-provisional" } });
+    const provisional = await first<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",["p-provisional"]);
     expect(provisional?.scientificName).toBe("Initial scientificus");
     expect(provisional?.light).toBe(rows[1].light);
 
-    const accessory = await prisma.product.findUnique({ where: { id: "p-accessory" } });
+    const accessory = await first<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",["p-accessory"]);
     expect(accessory?.description).toBe("Durable ceramic pot with drainage hole for indoor plants.");
     expect(accessory?.light).toBe("Initial light");
     expect(accessory?.watering).toBe("Initial watering");
 
-    const hold = await prisma.product.findUnique({ where: { id: "p-hold" } });
+    const hold = await first<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",["p-hold"]);
     expect(hold?.description).toBe("Initial description long enough for schema.");
   });
 });

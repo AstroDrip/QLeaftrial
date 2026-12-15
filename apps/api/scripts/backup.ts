@@ -10,8 +10,7 @@
 // PostgreSQL itself turns each table into JSON (jsonb_agg) and back (jsonb_populate_recordset), so dates, numbers,
 // enums and JSON columns come back exactly. Each table also gets a fingerprint (md5 over all its rows); the drill
 // passes only when every restored table has the same number of rows and the same fingerprint.
-import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -19,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import pg from "pg";
 import { databaseConnection } from "../src/lib/database-connection.js";
+import { applyDisposableMigrations, readSqlMigrations } from "./sql-migrations.js";
 
 export type Backup = {
   format: "qleaves-backup-1";
@@ -101,44 +101,35 @@ function validateRestoreUrl(url: string): void {
   if (target.hostname !== "127.0.0.1" || !/^\/qleaves_(?:restore|recovery|recovery_restore)(?:_test)?$/.test(target.pathname) || target.search || target.hash) throw new Error("Disposable local restore database required");
 }
 
-async function verifyRestoreCluster(db: pg.Client, expectedDataDir?: string): Promise<void> {
+async function verifyRestoreCluster(db: pg.Client, expectedDataDir?: string): Promise<string> {
   const { rows } = await db.query<{ data_dir: string }>("select current_setting('data_directory') as data_dir");
   if (rows.length !== 1) throw new Error("Cannot identify restore cluster");
   const data = realpathSync(rows[0].data_dir);
   if (expectedDataDir !== undefined) {
     if (relative(realpathSync(expectedDataDir), data) !== "") throw new Error("Restore server is not the requested local cluster");
-    return;
+    return data;
   }
   const parent = dirname(data);
   if (basename(data) !== "data" || relative(realpathSync(tmpdir()), dirname(parent)) !== "" || !/^qleaves-(?:restore-drill|pg-test)-/.test(basename(parent))) {
     throw new Error("Restore database is not in a QLeaves disposable cluster");
   }
+  return data;
 }
 
-/** Use copies of the original migration files, never edit the repository's migration history. */
+/** Apply only an exact historical prefix on a verified disposable or private recovery cluster. */
 export async function migrateRestoreSchema(url: string, migrations: string[], expectedDataDir?: string): Promise<void> {
   validateRestoreUrl(url);
+  const names = readSqlMigrations().map(m => m.name);
+  if (!migrations.length || migrations.length > names.length || migrations.some((name, index) => name !== names[index])) throw new Error("Invalid migration prefix");
+  const target = new URL(url);
+  if (!["postgresql:", "postgres:"].includes(target.protocol) || !target.port) throw new Error("Explicit local PostgreSQL port required");
   const db = new pg.Client({ connectionString: url, ssl: false, connectionTimeoutMillis: 5000 });
   try {
     await db.connect();
-    await verifyRestoreCluster(db, expectedDataDir);
+    const dataDirectory = await verifyRestoreCluster(db, expectedDataDir);
+    // Identity is checked on the very connection that applies the SQL, not an earlier connection.
+    await applyDisposableMigrations(db, { database: target.pathname.slice(1), port: Number(target.port), dataDirectory }, migrations.length);
   } finally { await db.end(); }
-  const names = repositoryMigrations();
-  if (!migrations.length || migrations.length > names.length || migrations.some((name, index) => name !== names[index])) throw new Error("Invalid migration prefix");
-  const directory = mkdtempSync(join(tmpdir(), "qleaves-restore-schema-"));
-  try {
-    const schema = join(directory, "postgresql");
-    const destination = join(schema, "migrations");
-    mkdirSync(destination, { recursive: true });
-    cpSync(join(schemaRoot, "schema.prisma"), join(schema, "schema.prisma"));
-    cpSync(join(migrationRoot, "migration_lock.toml"), join(destination, "migration_lock.toml"));
-    for (const name of migrations) cpSync(join(migrationRoot, name), join(destination, name), { recursive: true });
-    execFileSync(process.execPath, ["scripts/prisma.mjs", "migrate", "deploy", "--schema", join(schema, "schema.prisma")], {
-      cwd: apiRoot, env: { ...process.env, DATABASE_URL: url, DIRECT_URL: url, QLEAVES_DATABASE_PROVIDER: "postgresql" }, stdio: "pipe",
-    });
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
 }
 
 /** Loads a backup into an empty database that already has the schema, then compares every table. */

@@ -6,10 +6,10 @@ export function localPreviewEnvironment(url: string, salt: string): Record<strin
   if (target.protocol !== "postgresql:" || target.hostname !== "127.0.0.1" || target.port !== "54349" || target.pathname !== "/qleaves_restore" || target.username !== "postgres" || !/^[a-f0-9]{48}$/.test(target.password) || target.search || target.hash) {
     throw new Error("Verified local-copy database URL required");
   }
-  // Empty strings are intentional: Prisma must not fill these keys from a local .env.
+  // Empty strings are intentional: Never fill these keys from a local .env.
   return {
-    NODE_ENV: "development", QLEAVES_DATABASE_PROVIDER: "postgresql",
-    DATABASE_URL: url, DIRECT_URL: url, QLEAVES_SQLITE_URL: "", DB_POOL_MAX: "2",
+    NODE_ENV: "development", QLEAVES_DATABASE_PROVIDER: "postgresql", QLEAVES_STORAGE_MODE: "local",
+    DATABASE_URL: url, DIRECT_URL: url, DB_POOL_MAX: "2",
     PORT: String(PREVIEW_PORT), QLEAVES_STAGING: "1", PUBLIC_SITE_URL: PREVIEW_ORIGIN,
     ALLOWED_ORIGINS: PREVIEW_ORIGIN, RATE_LIMIT_SALT: salt,
     SUPABASE_URL: "", SUPABASE_SECRET_KEY: "", SUPABASE_SERVICE_ROLE_KEY: "",

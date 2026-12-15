@@ -1,12 +1,15 @@
+import { rows, first as firstRow } from "../src/lib/db-query.js";
+import type { OrderItemRow, ProductRow, OrderRow } from "../src/lib/db-rows.js";
+import { fixtureCount, requireRow, attachOne, withItems, attachOptional } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
 
 describe("orders and admin operations", () => {
   beforeEach(resetDatabase);
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   it("creates a pending order at server-side prices", async () => {
     const product = await seededProduct("house-plant");
@@ -16,15 +19,15 @@ describe("orders and admin operations", () => {
     expect(response.status).toBe(201);
     expect(response.body).toEqual(expect.objectContaining({ orderNumber: expect.stringMatching(/^QL-/), subtotalQar: product.priceQar * 2 }));
     expect(response.body).toMatchObject({ status: "PENDING", deliveryChargePending: true });
-    expect(await prisma.orderItem.findMany({ where: { orderId: response.body.id } })).toMatchObject([{ productId: product.id, quantity: 2, unitPriceQar: product.priceQar }]);
+    expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[response.body.id])).toMatchObject([{ productId: product.id, quantity: 2, unitPriceQar: product.priceQar }]);
   });
 
   it("records the full requested quantity within the order limit", async () => {
     const product = await seededProduct("house-plant");
     const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 99 }] }));
     expect(response.status).toBe(201);
-    expect(await prisma.order.count()).toBe(1);
-    expect(await prisma.orderItem.findMany({ where: { orderId: response.body.id } })).toMatchObject([{ productId: product.id, quantity: 99, unitPriceQar: product.priceQar }]);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(1);
+    expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[response.body.id])).toMatchObject([{ productId: product.id, quantity: 99, unitPriceQar: product.priceQar }]);
     expect(response.body.subtotalQar).toBe(product.priceQar * 99);
   });
 
@@ -64,7 +67,7 @@ describe("orders and admin operations", () => {
       .send({ ids: [first.body.id, second.body.id] });
 
     expect(rejected.status).toBe(409);
-    expect(await prisma.order.count({ where: { id: { in: [first.body.id, second.body.id] } } })).toBe(2);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\" WHERE \"id\"=ANY($1::text[])",[[first.body.id, second.body.id]])).toBe(2);
 
     await agent.patch(`/api/v1/admin/orders/${second.body.id}/status`).send({ status: "declined" });
     const deleted = await agent
@@ -72,13 +75,13 @@ describe("orders and admin operations", () => {
       .send({ ids: [first.body.id, second.body.id] });
 
     expect(deleted.status).toBe(204);
-    expect(await prisma.order.count({ where: { id: { in: [first.body.id, second.body.id] } } })).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\" WHERE \"id\"=ANY($1::text[])",[[first.body.id, second.body.id]])).toBe(0);
   });
   it("accepts an edited pending order and persists replacement lines transactionally", async () => {
     const housePlant = await seededProduct("house-plant");
-    const snakePlant = await prisma.product.findUniqueOrThrow({ where: { slug: "snake-plant" } });
-    const aloeVera = await prisma.product.findUniqueOrThrow({ where: { slug: "aloe-vera" } });
-    const fiddleLeaf = await prisma.product.findUniqueOrThrow({ where: { slug: "fiddle-leaf-fig" } });
+    const snakePlant = await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",["snake-plant"]);
+    const aloeVera = await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",["aloe-vera"]);
+    const fiddleLeaf = await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",["fiddle-leaf-fig"]);
     const agent = await loggedInAgent();
 
     const created = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({
@@ -132,7 +135,7 @@ describe("orders and admin operations", () => {
     ]));
     expect(accepted.body.items).toHaveLength(2);
 
-    const stored = await prisma.order.findUniqueOrThrow({ where: { id: created.body.id }, include: { items: true } });
+    const stored = await attachOne(requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[created.body.id]),withItems);
     expect(stored).toMatchObject({ status: "CONFIRMED", subtotalQar: 700, deliveryChargePending: true });
     expect(stored.items).toHaveLength(2);
     expect(stored.items).toEqual(expect.arrayContaining([
@@ -143,7 +146,7 @@ describe("orders and admin operations", () => {
 
   it("accepts the full requested quantity of a published and priced replacement", async () => {
     const housePlant = await seededProduct("house-plant");
-    const fiddleLeaf = await prisma.product.findUniqueOrThrow({ where: { slug: "fiddle-leaf-fig" } });
+    const fiddleLeaf = await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",["fiddle-leaf-fig"]);
     const agent = await loggedInAgent();
     const created = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({
       items: [{ productId: housePlant.id, quantity: 1 }],
@@ -166,7 +169,7 @@ describe("orders and admin operations", () => {
     expect(replacement.status).toBe(200);
     expect(replacement.body.items[0]).toMatchObject({ productId: fiddleLeaf.id, quantity: 9, unitPriceQar: fiddleLeaf.priceQar });
     for (const field of ["reservedQuantity", "fulfilledQuantity", "shortageQuantity"]) expect(replacement.body.items[0]).not.toHaveProperty(field);
-    expect(await prisma.order.findUnique({ where: { id: created.body.id }, include: { items: true } }))
+    expect(await attachOptional(firstRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[created.body.id]),withItems))
       .toMatchObject({
         status: "CONFIRMED",
         subtotalQar: fiddleLeaf.priceQar * 9,
@@ -181,7 +184,7 @@ describe("orders and admin operations", () => {
       items: [{ productId: product.id, quantity: 2 }],
     }));
     await agent.patch(`/api/v1/admin/orders/${created.body.id}/status`).send({ status: "CONFIRMED" }).expect(200);
-    const lines = await prisma.orderItem.findMany({ where: { orderId: created.body.id } });
+    const lines = await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[created.body.id]);
     expect(lines).toMatchObject([{ productId: product.id, quantity: 2, unitPriceQar: product.priceQar }]);
 
     const declined = await agent
@@ -189,15 +192,15 @@ describe("orders and admin operations", () => {
       .send({ status: "declined" });
     expect(declined.status).toBe(200);
     expect(declined.body.status).toBe("CANCELLED");
-    expect(await prisma.orderItem.findMany({ where: { orderId: created.body.id } })).toEqual(lines);
+    expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[created.body.id])).toEqual(lines);
 
     const repeated = await agent
       .patch(`/api/v1/admin/orders/${created.body.id}/status`)
       .send({ status: "declined" });
     expect(repeated.status).toBe(200);
     expect(repeated.body.status).toBe("CANCELLED");
-    expect(await prisma.orderItem.findMany({ where: { orderId: created.body.id } })).toEqual(lines);
-    expect(await prisma.adminAuditLog.count({ where: { orderId: created.body.id, action: "order.status" } })).toBe(2);
+    expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[created.body.id])).toEqual(lines);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"AdminAuditLog\" WHERE \"orderId\" IS NOT DISTINCT FROM $1 AND \"action\" IS NOT DISTINCT FROM $2",[created.body.id,"order.status"])).toBe(2);
   });
 
   it("bulk deletes terminal orders atomically and rejects mixed non-terminal selections", async () => {
@@ -214,14 +217,14 @@ describe("orders and admin operations", () => {
       ids: [first.body.id, pending.body.id],
     });
     expect(rejected.status).toBe(409);
-    expect(await prisma.order.findMany({ where: { id: { in: [first.body.id, pending.body.id] } } })).toHaveLength(2);
+    expect(await rows<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\"=ANY($1::text[])",[[first.body.id, pending.body.id]])).toHaveLength(2);
 
     const deleted = await agent.post("/api/v1/admin/orders/bulk-delete").send({
       ids: [first.body.id, second.body.id],
     });
     expect(deleted.status).toBe(200);
     expect(deleted.body).toEqual({ deleted: 2 });
-    expect(await prisma.order.findMany({ where: { id: { in: [first.body.id, second.body.id] } } })).toHaveLength(0);
-    expect(await prisma.order.findUnique({ where: { id: pending.body.id } })).not.toBeNull();
+    expect(await rows<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\"=ANY($1::text[])",[[first.body.id, second.body.id]])).toHaveLength(0);
+    expect(await firstRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[pending.body.id])).not.toBeNull();
   });
 });

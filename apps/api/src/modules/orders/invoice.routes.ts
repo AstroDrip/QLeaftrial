@@ -1,13 +1,12 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
-import { prisma } from "../../lib/prisma.js";
+import { readOrderByNumber } from "./order.repository.js";
+import { execute } from "../../lib/db-query.js";
 import { consumeRateLimit } from "../../lib/rate-limit.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { isValidInvoiceToken } from "./invoice-link.js";
 import { transferReferenceSchema } from "./order.schemas.js";
-import type { PrismaClient as SqlitePrismaClient } from "../../../generated/sqlite/index.js";
 
-const db = prisma as unknown as SqlitePrismaClient;
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOOKUPS = 60;
 
@@ -27,7 +26,7 @@ async function readAuthorizedInvoice(request: Request, response: Response) {
   }
 
   const orderNumber = Array.isArray(request.params.orderNumber) ? request.params.orderNumber[0] : request.params.orderNumber;
-  const order = await db.order.findUnique({ where: { orderNumber }, include: { items: true } });
+  const order = await readOrderByNumber(orderNumber);
   if (!order || order.status === "CANCELLED" || !isValidInvoiceToken(order.id, request.query.token)) {
     throw new ApiError(404, "INVOICE_NOT_FOUND", "Invoice not found");
   }
@@ -74,11 +73,7 @@ invoiceRouter.post("/invoices/:orderNumber/transfer-reference", async (request, 
     response.status(204).end();
     return;
   }
-  const result = await db.order.updateMany({
-    where: { id: order.id, status: { notIn: ["CANCELLED", "DELIVERED"] }, paymentMethod: "FAWRAN",
-      paymentStatus: "PENDING", deliveryChargePending: false, transactionReference: null },
-    data: { transactionReference: parsed.data.reference },
-  });
-  if (!result.count) throw new ApiError(409, "TRANSFER_REFERENCE_UNAVAILABLE", "This order cannot receive a new transfer reference");
+  const count=await execute(`UPDATE public."Order" SET "transactionReference"=$1,"updatedAt"=$2 WHERE "id"=$3 AND "status" NOT IN ('CANCELLED','DELIVERED') AND "paymentMethod"='FAWRAN' AND "paymentStatus"='PENDING' AND NOT "deliveryChargePending" AND "transactionReference" IS NULL`,[parsed.data.reference,new Date(),order.id]);
+  if(!count)throw new ApiError(409,"TRANSFER_REFERENCE_UNAVAILABLE","This order cannot receive a new transfer reference");
   response.status(204).end();
 });

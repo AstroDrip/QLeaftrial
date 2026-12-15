@@ -1,27 +1,28 @@
+import { first, rows } from "../src/lib/db-query.js";
+import type { ProductRow, AdminUserRow } from "../src/lib/db-rows.js";
+import { fixtureWrite, fixtureCount, attachAll, withMedia, insertFixture, requireRow, attachOne } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import argon2 from "argon2";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { prisma } from "../src/lib/prisma";
-import { seedDatabase } from "../prisma/seed";
+import { seedDatabase } from "../scripts/seed";
 
 describe("seedDatabase", () => {
   beforeEach(async () => {
-    await prisma.orderItem.deleteMany();
-    await prisma.order.deleteMany();
-    await prisma.product.deleteMany();
-    await prisma.adminUser.deleteMany();
+    await fixtureWrite("DELETE FROM public.\"OrderItem\"",[]);
+    await fixtureWrite("DELETE FROM public.\"Order\"",[]);
+    await fixtureWrite("DELETE FROM public.\"Product\"",[]);
+    await fixtureWrite("DELETE FROM public.\"AdminUser\"",[]);
   });
 
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   it("creates the plant catalogue and development admin", async () => {
     await seedDatabase();
 
-    expect(await prisma.product.count()).toBeGreaterThanOrEqual(6);
-    const housePlant = await prisma.product.findFirst({
-      where: { slug: "house-plant" },
-    });
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Product\"",[])).toBeGreaterThanOrEqual(6);
+    const housePlant = await first<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",["house-plant"]);
     expect(housePlant).toMatchObject({
       slug: "house-plant",
       priceQar: 180,
@@ -29,18 +30,14 @@ describe("seedDatabase", () => {
     });
     expect(housePlant).not.toHaveProperty("arEnabled");
     expect(
-      await prisma.adminUser.findUnique({
-        where: { email: "admin@qleaves.local" },
-      }),
+      await first<AdminUserRow>("SELECT * FROM public.\"AdminUser\" WHERE \"email\" IS NOT DISTINCT FROM $1 LIMIT 1",["admin@qleaves.local"]),
     ).not.toBeNull();
   });
 
   it("uses bundled image files for every seeded product", async () => {
     await seedDatabase();
 
-    const products = await prisma.product.findMany({
-      include: { media: true },
-    });
+    const products = await attachAll(rows<ProductRow>("SELECT * FROM public.\"Product\"",[]),withMedia);
 
     for (const product of products) {
       for (const media of product.media) {
@@ -53,21 +50,17 @@ describe("seedDatabase", () => {
   });
 
   it("restores the development password for an existing stale admin", async () => {
-    await prisma.adminUser.create({
-      data: {
+    await insertFixture("AdminUser",{
         email: "admin@qleaves.local",
         name: "Stale Admin",
         passwordHash: await argon2.hash("not-the-demo-password"),
-      },
-    });
+      });
 
     await seedDatabase();
 
-    const admin = await prisma.adminUser.findUniqueOrThrow({
-      where: { email: "admin@qleaves.local" },
-    });
+    const admin = await requireRow<AdminUserRow>("SELECT * FROM public.\"AdminUser\" WHERE \"email\" IS NOT DISTINCT FROM $1 LIMIT 1",["admin@qleaves.local"]);
 
-    expect(await argon2.verify(admin.passwordHash, "taimuomar")).toBe(true);
+    expect(await argon2.verify(admin.passwordHash, process.env.QLEAVES_ADMIN_SEED_PASSWORD!)).toBe(true);
   });
 
   it("refuses to seed PostgreSQL with the known development password", async () => {
@@ -138,9 +131,7 @@ describe("seedDatabase", () => {
 
     try {
       await seedDatabase();
-      const admin = await prisma.adminUser.findUniqueOrThrow({
-        where: { email: "admin@qleaves.local" },
-      });
+      const admin = await requireRow<AdminUserRow>("SELECT * FROM public.\"AdminUser\" WHERE \"email\" IS NOT DISTINCT FROM $1 LIMIT 1",["admin@qleaves.local"]);
       expect(
         await argon2.verify(admin.passwordHash, "a-production-only-password"),
       ).toBe(true);
@@ -175,15 +166,9 @@ describe("seedDatabase", () => {
 
   it("preserves product media and records when re-seeded", async () => {
     await seedDatabase();
-    const housePlant = await prisma.product.findUniqueOrThrow({
-      where: { slug: "house-plant" },
-      include: { media: true },
-    });
+    const housePlant = await attachOne(requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",["house-plant"]),withMedia);
     await seedDatabase();
-    const afterSeed = await prisma.product.findUniqueOrThrow({
-      where: { id: housePlant.id },
-      include: { media: true },
-    });
+    const afterSeed = await attachOne(requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[housePlant.id]),withMedia);
     expect(afterSeed.media).toEqual(housePlant.media);
   });
 });

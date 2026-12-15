@@ -1,7 +1,9 @@
+import type { ProductRow } from "../src/lib/db-rows.js";
+import { fixtureWriteRow, fixtureWrite } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { loggedInAgent, resetDatabase, seededProduct } from "./helpers";
 
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -13,7 +15,7 @@ const valid = {
 
 describe("customer reviews", () => {
   beforeEach(resetDatabase);
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   it("keeps the admin endpoints behind login", async () => {
     const app = createApp();
@@ -109,10 +111,10 @@ describe("customer reviews", () => {
     expect(created).toMatchObject({ productId: product.id, productName: "House Plant" });
     expect((await request(createApp()).get("/api/v1/reviews")).body.items[0].product).toMatchObject({ slug: "house-plant", name: "House Plant" });
 
-    await prisma.product.update({ where: { id: product.id }, data: { published: false } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"published\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[false,new Date(),product.id]);
     expect((await request(createApp()).get("/api/v1/reviews")).body.items[0].product).toBeNull();
 
-    await prisma.product.update({ where: { id: product.id }, data: { published: true } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"published\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[true,new Date(),product.id]);
     await agent.patch(`/api/v1/admin/reviews/${created.id}`).send({ productId: null });
     expect((await request(createApp()).get("/api/v1/reviews")).body.items[0].product).toBeNull();
   });
@@ -122,7 +124,7 @@ describe("customer reviews", () => {
     const agent = await loggedInAgent();
     await agent.post("/api/v1/admin/reviews").send({ ...valid, productId: product.id, published: true });
 
-    await prisma.product.delete({ where: { id: product.id } });
+    await fixtureWrite("DELETE FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1",[product.id]);
 
     const items = (await request(createApp()).get("/api/v1/reviews")).body.items;
     expect(items).toHaveLength(1);

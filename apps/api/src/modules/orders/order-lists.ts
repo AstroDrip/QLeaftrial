@@ -1,14 +1,14 @@
 import { z } from "zod";
-import { prisma } from "../../lib/prisma.js";
+import { rows, first, type DbValue } from "../../lib/db-query.js";
+import { safeDbInteger } from "../../lib/pg-values.js";
+import type { OrderRow } from "../../lib/db-rows.js";
+import { attachAdmin,readAdminOrder,deletableCondition,countOrderRows } from "./order.repository.js";
 import { ApiError } from "../../middleware/error-handler.js";
-import { containsText, pageOf, pageQuerySchema, qatarDayOf, qatarDayStart, skipFor, type Page } from "../../lib/paging.js";
+import { pageOf, pageQuerySchema, qatarDayOf, qatarDayStart, skipFor, type Page } from "../../lib/paging.js";
 import { financiallyProtectedIds } from "./order-financial-history.js";
-import { ADMIN_ORDER_INCLUDE_FOR_LISTS } from "./order.service.js";
-import type { Prisma } from "../../../generated/sqlite/index.js";
 
 // Paged admin views of orders and invoices: filtering, counting and adding up happen in the database, so the
 // admin stays quick with thousands of orders.
-const db = prisma as any;
 
 export const ORDER_TABS = {
   PENDING: ["PENDING"],
@@ -24,42 +24,26 @@ export const orderPageSchema = pageQuerySchema.extend({
   archive: z.enum(["active", "archived"]).default("active"),
 });
 
-function searchWhere(q: string | undefined) {
-  if (!q) return {};
-  return { OR: [{ orderNumber: containsText(q) }, { customerName: containsText(q) }, { phone: containsText(q) }] };
-}
-
-export async function listOrdersPage(query: z.infer<typeof orderPageSchema>): Promise<Page<unknown> & { counts: Record<OrderTab, number> }> {
-  if (query.archive === "archived" && query.tab !== "DELIVERED") throw new ApiError(400, "VALIDATION_ERROR", "Archived orders are delivered orders");
-  const where = { status: { in: [...ORDER_TABS[query.tab]] }, archivedAt: query.archive === "archived" ? { not: null } : null, ...searchWhere(query.q) };
-  const orderBy = query.sort === "oldest" ? [{ createdAt: "asc" }] : query.sort === "total-desc" ? [{ subtotalQar: "desc" }, { createdAt: "desc" }] : [{ createdAt: "desc" }];
-  const [items, totalItems, grouped] = await Promise.all([
-    db.order.findMany({ where, orderBy, skip: skipFor(query.page, query.pageSize), take: query.pageSize, include: ADMIN_ORDER_INCLUDE_FOR_LISTS }),
-    db.order.count({ where }),
-    db.order.groupBy({ by: ["status"], where: { archivedAt: null, ...searchWhere(query.q) }, _count: { _all: true } }),
+const searchCondition = `($1::text IS NULL OR strpos(lower("orderNumber"),lower($1))>0 OR strpos(lower("customerName"),lower($1))>0 OR strpos(lower("phone"),lower($1))>0)`;
+export async function listOrdersPage(query:z.infer<typeof orderPageSchema>) {
+  if(query.archive==="archived"&&query.tab!=="DELIVERED")throw new ApiError(400,"VALIDATION_ERROR","Archived orders are delivered orders");
+  const condition=`${searchCondition} AND "status"=$2::public."OrderStatus" AND ${query.archive==="archived"?'"archivedAt" IS NOT NULL':'"archivedAt" IS NULL'}`;
+  const order=query.sort==="oldest"?'"createdAt" ASC,"id" ASC':query.sort==="total-desc"?'"subtotalQar" DESC,"createdAt" DESC,"id" ASC':'"createdAt" DESC,"id" ASC';
+  const values=[query.q??null,query.tab];
+  const [base,totalItems,grouped]=await Promise.all([
+    rows<OrderRow>(`SELECT * FROM public."Order" WHERE ${condition} ORDER BY ${order} LIMIT $3 OFFSET $4`,[...values,query.pageSize,skipFor(query.page,query.pageSize)]),
+    countOrderRows(`SELECT count(*) AS count FROM public."Order" WHERE ${condition}`,values),
+    rows<{status:OrderTab;count:string}>(`SELECT "status",count(*) AS count FROM public."Order" WHERE "archivedAt" IS NULL AND ${searchCondition} GROUP BY "status"`,[query.q??null])
   ]);
-  const counts = { PENDING: 0, CONFIRMED: 0, CANCELLED: 0, DELIVERED: 0 } as Record<OrderTab, number>;
-  for (const row of grouped as Array<{ status: string; _count: { _all: number } }>) {
-    const tab = (Object.keys(ORDER_TABS) as OrderTab[]).find((key) => (ORDER_TABS[key] as readonly string[]).includes(row.status));
-    if (tab) counts[tab] += row._count._all;
-  }
-  const protectedIds = await financiallyProtectedIds(items.map((order: { id: string }) => order.id));
-  return { ...pageOf(items.map((order: { id: string }) => ({ ...order, hasFinancialHistory: protectedIds.has(order.id) })), query.page, query.pageSize, totalItems), counts };
+  const counts:Record<OrderTab,number>={PENDING:0,CONFIRMED:0,CANCELLED:0,DELIVERED:0};for(const row of grouped)counts[row.status]=safeDbInteger(row.count);
+  const items=await attachAdmin(base),protectedIds=await financiallyProtectedIds(items.map(o=>o.id));
+  return {...pageOf(items.map(o=>({...o,hasFinancialHistory:protectedIds.has(o.id)})),query.page,query.pageSize,totalItems),counts};
 }
-
-/** Every order id in a finished tab (declined or completed), for "Clear" (deleted in chunks of 100). */
-export async function orderIdsInTab(where: Prisma.OrderWhereInput): Promise<string[]> {
-  const rows = await db.order.findMany({ where, select: { id: true } });
-  const ids: string[] = rows.map((row: { id: string }) => row.id);
-  const protectedIds = await financiallyProtectedIds(ids);
-  return ids.filter(id => !protectedIds.has(id));
+export async function orderIdsInTab(tab:"CANCELLED"|"DELIVERED"):Promise<string[]> {
+  const ids=(await rows<{id:string}>(`SELECT "id" FROM public."Order" WHERE ${deletableCondition} AND "status"=$1::public."OrderStatus"`,[tab])).map(o=>o.id);
+  const protectedIds=await financiallyProtectedIds(ids);return ids.filter(id=>!protectedIds.has(id));
 }
-
-export async function getAdminOrder(id: string) {
-  const order = await db.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE_FOR_LISTS });
-  if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
-  return { ...order, hasFinancialHistory: (await financiallyProtectedIds([id])).has(id) };
-}
+export async function getAdminOrder(id:string){const order=await readAdminOrder(id);if(!order)throw new ApiError(404,"ORDER_NOT_FOUND","Order not found");return {...order,hasFinancialHistory:(await financiallyProtectedIds([id])).has(id)};}
 
 export const invoicePageSchema = pageQuerySchema.extend({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -70,30 +54,16 @@ export const invoicePageSchema = pageQuerySchema.extend({
 const nextDay = (day: string) => new Date(qatarDayStart(day).getTime() + 24 * 60 * 60 * 1000);
 
 /** Invoices: every order that was not declined, newest first, with totals for the whole filter and per day. */
-export async function listInvoicesPage(query: z.infer<typeof invoicePageSchema>) {
-  const createdAt = { ...(query.from ? { gte: qatarDayStart(query.from) } : {}), ...(query.to ? { lt: nextDay(query.to) } : {}) };
-  const payment = query.payment === "paid" ? { paymentStatus: "PAID" } : query.payment === "unpaid" ? { paymentStatus: { not: "PAID" } } : {};
-  const where = { status: { not: "CANCELLED" }, ...(query.from || query.to ? { createdAt } : {}), ...payment,
-    ...searchWhere(query.q?.replace(/^INV-/i, "")) };
-  const sum = async (extra: object) => {
-    const grouped = await db.order.groupBy({ by: ["paymentStatus"], where: { ...where, ...extra }, _sum: { subtotalQar: true, deliveryFeeQar: true }, _count: { _all: true } });
-    let paidQar = 0; let unpaidQar = 0; let count = 0;
-    for (const row of grouped as Array<{ paymentStatus: string; _sum: { subtotalQar: number | null; deliveryFeeQar: number | null }; _count: { _all: number } }>) {
-      const total = (row._sum.subtotalQar ?? 0) + (row._sum.deliveryFeeQar ?? 0);
-      if (row.paymentStatus === "PAID") paidQar += total; else unpaidQar += total;
-      count += row._count._all;
-    }
-    return { count, totalQar: paidQar + unpaidQar, paidQar, unpaidQar };
+export async function listInvoicesPage(query:z.infer<typeof invoicePageSchema>){
+  const start=query.from?qatarDayStart(query.from):null,end=query.to?nextDay(query.to):null;
+  const filter=`${searchCondition} AND "status"<>'CANCELLED' AND ($2::timestamp IS NULL OR "createdAt">=$2) AND ($3::timestamp IS NULL OR "createdAt"<$3) AND ($4::text='all' OR ($4='paid' AND "paymentStatus"='PAID') OR ($4='unpaid' AND "paymentStatus"<>'PAID'))`;
+  const args:DbValue[]=[query.q?.replace(/^INV-/i,"")??null,start,end,query.payment];
+  const sum=async (params:DbValue[])=>{
+    const result=await first<{count:string;paid:string;unpaid:string}>(`SELECT count(*) AS count,COALESCE(sum("subtotalQar"::bigint+"deliveryFeeQar") FILTER(WHERE "paymentStatus"='PAID'),0) AS paid,COALESCE(sum("subtotalQar"::bigint+"deliveryFeeQar") FILTER(WHERE "paymentStatus"<>'PAID'),0) AS unpaid FROM public."Order" WHERE ${filter}`,params);
+    const paidQar=safeDbInteger(result?.paid??0),unpaidQar=safeDbInteger(result?.unpaid??0);return {count:safeDbInteger(result?.count??0),totalQar:safeDbInteger(paidQar+unpaidQar),paidQar,unpaidQar};
   };
-  const [items, totals] = await Promise.all([
-    db.order.findMany({ where, orderBy: [{ createdAt: "desc" }], skip: skipFor(query.page, query.pageSize), take: query.pageSize, include: ADMIN_ORDER_INCLUDE_FOR_LISTS }),
-    sum({}),
-  ]);
-  // Day totals cover the whole day, not only the part of it on this page.
-  const days = [...new Set(items.map((order: { createdAt: Date }) => qatarDayOf(order.createdAt)))] as string[];
-  const dayTotals = Object.fromEntries(await Promise.all(days.map(async (day) => {
-    const within = { gte: new Date(Math.max(qatarDayStart(day).getTime(), createdAt.gte?.getTime() ?? 0)), lt: nextDay(day) };
-    return [day, (await sum({ createdAt: within })).totalQar] as const;
-  })));
-  return { ...pageOf(items, query.page, query.pageSize, totals.count), totals, dayTotals };
+  const [base,totals]=await Promise.all([rows<OrderRow>(`SELECT * FROM public."Order" WHERE ${filter} ORDER BY "createdAt" DESC,"id" ASC LIMIT $5 OFFSET $6`,[...args,query.pageSize,skipFor(query.page,query.pageSize)]),sum(args)]);
+  const items=await attachAdmin(base),days=[...new Set(items.map(order=>qatarDayOf(order.createdAt)))];
+  const dayTotals=Object.fromEntries(await Promise.all(days.map(async day=>[day,(await sum([args[0],new Date(Math.max(qatarDayStart(day).getTime(),start?.getTime()??0)),new Date(Math.min(nextDay(day).getTime(),end?.getTime()??Infinity)),query.payment])).totalQar] as const)));
+  return {...pageOf(items,query.page,query.pageSize,totals.count),totals,dayTotals};
 }

@@ -4,7 +4,7 @@ import { requireAdmin } from "../auth/auth.middleware.js";
 import { listOrders } from "../orders/order.service.js";
 import { SheetsError } from "./google-auth.js";
 import { qualifiesForSheet, requiresSheetReconciliation, recordSheetSync, sheetUrl, sheetsConfig, syncAllOrders, syncOrder } from "./order-sheet.js";
-import { prisma } from "../../lib/prisma.js";
+import { readOrder } from "../orders/order.repository.js";
 
 export const sheetsRouter = Router();
 
@@ -21,8 +21,7 @@ sheetsRouter.post("/admin/sheets/sync/:orderId", async (request, response) => {
   const config = sheetsConfig();
   if (!config) throw new ApiError(409, "SHEETS_NOT_CONFIGURED", "Google Sheets is not set up yet");
   const orderId = String(request.params.orderId);
-  const order = await (prisma.order as unknown as { findUnique(args: unknown): Promise<Parameters<typeof syncOrder>[0] | null> })
-    .findUnique({ where: { id: orderId }, include: { items: true } });
+  const order=await readOrder(orderId);
   if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
   response.setHeader("Cache-Control", "no-store");
   try {

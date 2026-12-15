@@ -137,12 +137,28 @@ test.describe("catalogue", () => {
     await expect(page.locator('link[hreflang="en-QA"]')).toHaveAttribute("href", "https://qleaves.qa/plants/e2e-care-fern");
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/plants/e2e-care-fern?lang=ar");
     if (!(await page.getByTestId("language-toggle").isVisible())) await page.locator(".site-header__menu").click();
+    const historyLength = await page.evaluate(() => history.length);
     await page.getByTestId("language-toggle").click();
     await expect(page).toHaveURL(/\/plants\/e2e-care-fern$/);
+    await expect.poll(() => page.evaluate(() => history.length)).toBe(historyLength + 1);
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.locator('link[hreflang="ar-QA"]')).toHaveAttribute("href", "https://qleaves.qa/plants/e2e-care-fern?lang=ar");
-    await page.goBack();
-    await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+    // Three distinct history traversals, not retries: every cycle must restore its complete state.
+    for (let traversal = 0; traversal < 3; traversal++) {
+      await page.goBack();
+      await expect(page).toHaveURL(/\/plants\/e2e-care-fern\?lang=ar$/);
+      await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+      await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+      await expect(page.getByTestId("product-name")).toHaveText("سرخس العناية للاختبار");
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/plants/e2e-care-fern?lang=ar");
+      await page.goForward();
+      await expect(page).toHaveURL(/\/plants\/e2e-care-fern$/);
+      await expect(page.locator("html")).toHaveAttribute("lang", "en");
+      await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/plants/e2e-care-fern");
+      await expect.poll(() => page.evaluate(() => localStorage.getItem("qleaves-language"))).toBe("en");
+      await expect.poll(() => page.evaluate(() => history.length)).toBe(historyLength + 1);
+    }
   });
   test("10. Plant Care shows each filled-in item with its icon, in English and Arabic, and leaves out empty ones", async ({ page }) => {
     await page.goto("/plants/e2e-care-fern");
@@ -398,11 +414,15 @@ test.describe("admin", () => {
     for (const language of ["en", "ar"] as const) {
       await page.goto("/admin/orders");
       await page.evaluate((value) => localStorage.setItem("qleaves-language", value), language);
-      for (const [path, filter] of [["orders", ".admin-order-filters"], ["products", ".admin-products-search"], ["invoices", ".invoice-filters"]]) {
+      for (const [path, filter] of [["orders", ".admin-order-filters"], ["products", ".product-filters"], ["invoices", ".invoice-filters"]]) {
         await page.goto(`/admin/${path}`);
         await expect(page.locator("html")).toHaveAttribute("lang", language);
         const controls = page.locator(filter);
         await expect(controls).toBeVisible();
+        if (path === "products") {
+          await controls.locator('[aria-controls="product-filter-options"]').click();
+          await expect(controls.locator("#product-filter-options")).toBeVisible();
+        }
         for (const width of widths) {
           await page.setViewportSize({ width, height: 900 });
           const overflow = await controls.evaluate((element) => {
@@ -515,9 +535,31 @@ test.describe("admin", () => {
         return problems;
       });
       expect(layoutProblems).toEqual([]);
-      if (info.project.name !== "phone") await editor.getByRole("button", { name: "Zoom in" }).click();
       const cropPreview = editor.locator(".photo-framing__preview img");
+      // The replacement journey shares this synthetic product across projects. Its original
+      // image is portrait (480x640); the replacement is square (640x640). Full-photo fit
+      // must preserve either aspect ratio, not hard-code the original portrait width.
+      await expect.poll(() => cropPreview.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      const dimensions = await cropPreview.evaluate(image => {
+        const photo = image as HTMLImageElement;
+        return { width: photo.naturalWidth, height: photo.naturalHeight };
+      });
+      expect(dimensions).toEqual({ width: before.media[0].width, height: before.media[0].height });
+      expect(["480x640", "640x640"]).toContain(`${dimensions.width}x${dimensions.height}`);
+      const side = Math.max(dimensions.width, dimensions.height);
+      const fullWidth = 100 * dimensions.width / side;
+      const fullHeight = 100 * dimensions.height / side;
       const cropWidth = () => cropPreview.evaluate(image => image.style.width);
+      const cropHeight = () => cropPreview.evaluate(image => image.style.height);
+      const expectFullFit = async () => {
+        // Compare both percentage axes, with a small allowance for subpixel rounding.
+        await expect.poll(async () => Math.abs(parseFloat(await cropWidth()) - fullWidth)).toBeLessThan(0.1);
+        await expect.poll(async () => Math.abs(parseFloat(await cropHeight()) - fullHeight)).toBeLessThan(0.1);
+      };
+      if (info.project.name !== "phone") {
+        await editor.getByRole("button", { name: "Zoom in" }).click();
+        await expect.poll(async () => parseFloat(await cropWidth())).toBeGreaterThan(fullWidth + 0.1);
+      }
       if (info.project.name === "phone") {
         const boundary = editor.locator(".photo-framing__cropper");
         await boundary.scrollIntoViewIfNeeded();
@@ -534,7 +576,7 @@ test.describe("admin", () => {
         await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x - 80, y }, { x: x + 80, y }] });
         for (let distance = 75; distance >= 15; distance -= 5) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - distance, y }, { x: x + distance, y }] });
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-        await expect.poll(cropWidth).toEqual("75%");
+        await expectFullFit();
         await cdp.detach();
       } else {
         const stencil = editor.locator(".advanced-cropper-rectangle-stencil__draggable-area");
@@ -547,7 +589,7 @@ test.describe("admin", () => {
         await page.mouse.up();
         await expect.poll(() => cropPreview.evaluate(image => image.style.left)).not.toEqual(initialPosition);
         for (let step = 0; step < 12; step++) await editor.getByRole("button", { name: "Zoom out" }).click();
-        await expect.poll(cropWidth).toEqual("75%");
+        await expectFullFit();
       }
       await editor.getByRole("button", { name: "Save framing" }).click();
       await expect(card.getByText("Framing saved")).toBeVisible();
@@ -557,6 +599,10 @@ test.describe("admin", () => {
       await card.getByRole("button", { name: "Adjust card photo" }).click();
       await expect(editor.getByRole("button", { name: "Save framing" })).toBeEnabled();
       const savedCrop = JSON.parse(after.media[0].catalogueCrop);
+      expect(savedCrop.width * dimensions.width).toBeCloseTo(side, 0);
+      expect(savedCrop.height * dimensions.height).toBeCloseTo(side, 0);
+      expect((savedCrop.x + savedCrop.width / 2) * dimensions.width).toBeCloseTo(dimensions.width / 2, 0);
+      expect((savedCrop.y + savedCrop.height / 2) * dimensions.height).toBeCloseTo(dimensions.height / 2, 0);
       const preview = editor.locator(".photo-framing__preview img");
       await expect(preview).toHaveCSS("position", "absolute");
       // Resizing/reopening must not silently commit a different selection.
@@ -608,7 +654,11 @@ test.describe("admin", () => {
     const replacement = page.waitForResponse(response => response.request().method() === "PUT" && /\/api\/v1\/admin\/products\/[^/]+\/photos\/[^/?]+$/.test(new URL(response.url()).pathname), { timeout: 45_000 });
     const photo = join(__dirname, "../public/media/plants/agave-640.webp");
     await card.locator('input[type=file][aria-label$=": Replace"]').setInputFiles(photo);
-    expect((await replacement).ok()).toBe(true);
+    const replaced = await replacement;
+    expect(replaced.ok(), replaced.ok() ? "Photo replacement" : `Photo replacement ${replaced.status()}: ${await replaced.text()}`).toBe(true);
+    const replacementBody = replaced.request().postDataJSON();
+    expect(replacementBody.imageDataUrl).toBeUndefined();
+    expect(replacementBody.stagedImages.map((image: { purpose: string }) => image.purpose).sort()).toEqual(["catalog", "detail"]);
     await expect(card.locator(".admin-photos__status")).toHaveCount(0, { timeout: 30_000 });
     expect(await card.locator(".admin-photos__error").allTextContents()).toEqual([]);
 
@@ -638,9 +688,15 @@ test.describe("admin", () => {
     const adds = card.getByRole("button", { name: `Add photo (${name})` });
     await expect(adds).toHaveCount(3);
     for (const button of await adds.all()) await expect(button).toBeEnabled();
+    const addedResponse = page.waitForResponse(response => response.request().method() === "POST" && /\/api\/v1\/admin\/products\/[^/]+\/photos$/.test(new URL(response.url()).pathname), { timeout: 45_000 });
     const chooser = page.waitForEvent("filechooser");
     await adds.first().click();
     await (await chooser).setFiles(join(__dirname, "../public/media/plants/agave-640.webp"));
+    const added = await addedResponse;
+    expect(added.ok(), added.ok() ? "First photo upload" : `First photo upload ${added.status()}: ${await added.text()}`).toBe(true);
+    const addedBody = added.request().postDataJSON();
+    expect(addedBody.imageDataUrl).toBeUndefined();
+    expect(addedBody.stagedImages.map((image: { purpose: string }) => image.purpose).sort()).toEqual(["catalog", "detail"]);
     await expect(card.getByRole("button", { name: "Photo 1 of 1 (Main)" })).toBeVisible({ timeout: 30_000 });
     await expect(adds).toHaveCount(2);
     await expect(card.locator(".admin-photos__error")).toHaveCount(0);

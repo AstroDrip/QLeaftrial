@@ -1,4 +1,4 @@
-import { prisma } from "../../lib/prisma.js";
+import { rows } from "../../lib/db-query.js";
 import { objectPathUrl, productImageStorageConfig, storageHeaders, storagePathFromPublicUrl } from "./product-image-storage.js";
 
 // Daily tidy-up of the product image store. Removes:
@@ -50,12 +50,8 @@ const oldEnough = (entry: Entry, now: number) => {
 };
 
 export async function referencedPaths(): Promise<Set<string>> {
-  const db = prisma as any;
-  const [media, reviews] = await Promise.all([
-    db.productMedia.findMany({ select: { url: true } }),
-    db.review.findMany({ where: { imageUrl: { not: null } }, select: { imageUrl: true } }),
-  ]);
-  const urls: string[] = [...media.map((row: { url: string }) => row.url), ...reviews.map((row: { imageUrl: string }) => row.imageUrl)];
+  const references = await rows<{url: string}>('SELECT "url" FROM public."ProductMedia" UNION SELECT "imageUrl" AS "url" FROM public."Review" WHERE "imageUrl" IS NOT NULL');
+  const urls = references.map(row => row.url);
   return new Set(urls.map(storagePathFromPublicUrl).filter((path): path is string => Boolean(path)));
 }
 

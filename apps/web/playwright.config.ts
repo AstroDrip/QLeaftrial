@@ -31,14 +31,15 @@ export default defineConfig({
       url: "http://127.0.0.1:3100/api/v1/health",
       reuseExistingServer: false,
       timeout: 120_000,
-      env: { NODE_USE_SYSTEM_CA: "1" },
+      env: { NODE_ENV: "development", NODE_USE_SYSTEM_CA: "1" },
     },
     {
       command: "npm run build && npx vite preview --host 127.0.0.1 --port 4173 --strictPort",
       url: "http://127.0.0.1:4173",
       reuseExistingServer: false,
       timeout: 240_000,
-      env: { QLEAVES_API_PROXY: "http://127.0.0.1:3100" },
+      // A runner may inherit NODE_ENV=test. Vite must still compile the production upload protocol.
+      env: { NODE_ENV: "production", QLEAVES_API_PROXY: "http://127.0.0.1:3100" },
     },
   ],
 });

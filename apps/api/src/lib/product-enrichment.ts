@@ -1,4 +1,5 @@
-import type { Prisma } from "../../generated/sqlite/index.js";
+import type { QueryExecutor } from "./pg-transaction.js";
+import { contentProducts, compareUpdateProduct } from "./content-repository.js";
 
 export const EXPECTED_ENRICHMENT_ROW_COUNT = 192;
 
@@ -232,28 +233,11 @@ export function planRowUpdate(
 }
 
 export async function inspectProductEnrichment(
-  db: Prisma.TransactionClient | { product: Prisma.TransactionClient["product"] },
+  db: QueryExecutor,
   rows: EnrichmentRow[],
   expectedRowCount = EXPECTED_ENRICHMENT_ROW_COUNT,
 ): Promise<EnrichmentDryRunReport> {
-  const products = (await db.product.findMany({
-    orderBy: { id: "asc" },
-    select: {
-      id: true,
-      sku: true,
-      slug: true,
-      name: true,
-      description: true,
-      scientificName: true,
-      light: true,
-      watering: true,
-      humidity: true,
-      soil: true,
-      temperature: true,
-      careLevel: true,
-      updatedAt: true,
-    },
-  })) as ExistingProductContent[];
+  const products = await contentProducts(db);
 
   const uniqueIds = new Set(rows.map((r) => r.id.trim()).filter(Boolean));
   const uniqueSkus = new Set(rows.map((r) => r.sku.trim()).filter(Boolean));
@@ -410,7 +394,7 @@ export function buildEnrichmentBackup(products: ExistingProductContent[], create
 }
 
 export async function applyProductEnrichment(
-  tx: Prisma.TransactionClient,
+  tx: QueryExecutor,
   rows: EnrichmentRow[],
   expectedRowCount = EXPECTED_ENRICHMENT_ROW_COUNT,
 ): Promise<{
@@ -426,23 +410,7 @@ export async function applyProductEnrichment(
     throw new Error(`Enrichment validation failed:\n${[...report.issues, ...report.mismatches.slice(0, 10), ...report.limitViolations.slice(0, 10)].join("\n")}`);
   }
 
-  const products = (await tx.product.findMany({
-    select: {
-      id: true,
-      sku: true,
-      slug: true,
-      name: true,
-      description: true,
-      scientificName: true,
-      light: true,
-      watering: true,
-      humidity: true,
-      soil: true,
-      temperature: true,
-      careLevel: true,
-      updatedAt: true,
-    },
-  })) as ExistingProductContent[];
+  const products = await contentProducts(tx);
   const byId = new Map(products.map((product) => [product.id, product]));
 
   let updatedCount = 0;
@@ -451,10 +419,7 @@ export async function applyProductEnrichment(
     const plan = planRowUpdate(row, existing);
     if (plan.action === "hold" || Object.keys(plan.patch).length === 0) continue;
 
-    await tx.product.update({
-      where: { id: existing.id },
-      data: plan.patch,
-    });
+    if ((await compareUpdateProduct(tx,{id:existing.id,updatedAt:existing.updatedAt},plan.patch)).count !== 1) throw new Error("Concurrent enrichment update");
     updatedCount += 1;
   }
 

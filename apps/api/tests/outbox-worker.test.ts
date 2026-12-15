@@ -1,8 +1,11 @@
+import { rows } from "../src/lib/db-query.js";
+import type { NotificationOutboxRow } from "../src/lib/db-rows.js";
+import { requireRow, fixtureWrite, fixtureCount } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import { generateKeyPairSync } from "node:crypto";
 import request from "supertest";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { settleBackgroundWork } from "../src/lib/after-response";
 import { LEASE_MS, deliverNotification, processOutbox } from "../src/modules/notifications/outbox";
 import { clearOrderRateLimit } from "../src/modules/orders/order-rate-limit";
@@ -10,7 +13,6 @@ import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpe
 
 // The order answer never waits for outside services, and the background work they need survives slow providers,
 // crashed workers and changes that arrive while a job is running. No real email or Google call is made here.
-const outbox = (prisma as any).notificationOutbox;
 const RESEND = "https://api.resend.com/emails";
 const accepted = () => new Response(JSON.stringify({ id: "email_1" }), { status: 200 });
 
@@ -36,7 +38,7 @@ describe("the outbox worker", () => {
     process.env.EMAIL_PROVIDER_API_KEY = "";
     process.env.ORDER_NOTIFICATION_EMAIL = "";
   });
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   async function place(key = `outbox-${crypto.randomUUID()}`) {
     const product = await seededProduct("house-plant");
@@ -53,10 +55,10 @@ describe("the outbox worker", () => {
     expect(answeredIn).toBeLessThan(2_000);
     // The email is still on its way: recorded, claimed, not yet sent.
     await vi.waitFor(() => expect(calls).toHaveLength(1));
-    expect((await outbox.findFirst({ where: { orderId: placed.body.id, eventType: "ORDER_CREATED" } })).status).toBe("SENDING");
+    expect((await requireRow<NotificationOutboxRow>('SELECT * FROM public."NotificationOutbox" WHERE "orderId"=$1 AND "eventType"=$2 LIMIT 1',[placed.body.id,"ORDER_CREATED"])).status).toBe("SENDING");
     release();
     await settleBackgroundWork();
-    expect((await outbox.findFirst({ where: { orderId: placed.body.id, eventType: "ORDER_CREATED" } })).status).toBe("SENT");
+    expect((await requireRow<NotificationOutboxRow>('SELECT * FROM public."NotificationOutbox" WHERE "orderId"=$1 AND "eventType"=$2 LIMIT 1',[placed.body.id,"ORDER_CREATED"])).status).toBe("SENT");
   });
 
   it("recovers a job whose worker stopped after the provider accepted it, without a second distinct email", async () => {
@@ -64,18 +66,18 @@ describe("the outbox worker", () => {
     process.env.EMAIL_PROVIDER_API_KEY = ""; // no head start: the job is only recorded
     const placed = await place();
     await settleBackgroundWork();
-    const job = await outbox.findFirst({ where: { orderId: placed.body.id, eventType: "ORDER_CREATED" } });
+    const job = await requireRow<NotificationOutboxRow>('SELECT * FROM public."NotificationOutbox" WHERE "orderId"=$1 AND "eventType"=$2 LIMIT 1',[placed.body.id,"ORDER_CREATED"]);
     expect(job.status).toBe("DISABLED");
     process.env.EMAIL_PROVIDER_API_KEY = "re_test_key_not_a_real_key";
     // A worker took the job, the provider accepted the email, and the worker died before writing that down.
     const crashedAt = new Date(Date.now() - LEASE_MS - 1_000);
-    await outbox.update({ where: { id: job.id }, data: { status: "SENDING", attempts: 1, lastAttemptAt: crashedAt, leaseExpiresAt: new Date(crashedAt.getTime() + LEASE_MS) } });
+    await fixtureWrite('UPDATE public."NotificationOutbox" SET status=$1,attempts=1,"lastAttemptAt"=$2,"leaseExpiresAt"=$3,"updatedAt"=$4 WHERE id=$5',["SENDING",crashedAt,new Date(crashedAt.getTime()+LEASE_MS),new Date(),job.id]);
 
     expect(await processOutbox()).toMatchObject({ checked: 1, sent: 1 });
     expect(calls).toHaveLength(1);
     // The provider sees the same idempotency key the first attempt used, so it does not deliver a second email.
     expect(calls[0].key).toBe(`qleaves-order-created:${placed.body.id}`);
-    expect(await outbox.findUnique({ where: { id: job.id } })).toMatchObject({ status: "SENT", attempts: 2, leaseExpiresAt: null });
+    expect(await requireRow<NotificationOutboxRow>('SELECT * FROM public."NotificationOutbox" WHERE id=$1',[job.id])).toMatchObject({ status: "SENT", attempts: 2, leaseExpiresAt: null });
   });
 
   it("never lets a worker that lost its lease overwrite the result of the worker that took over", async () => {
@@ -89,11 +91,11 @@ describe("the outbox worker", () => {
     const placed = await place();
     await settleBackgroundWork();
     process.env.EMAIL_PROVIDER_API_KEY = "re_test_key_not_a_real_key";
-    const job = await outbox.findFirst({ where: { orderId: placed.body.id, eventType: "ORDER_CREATED" } });
-    await outbox.update({ where: { id: job.id }, data: { status: "PENDING" } });
+    const job = await requireRow<NotificationOutboxRow>('SELECT * FROM public."NotificationOutbox" WHERE "orderId"=$1 AND "eventType"=$2 LIMIT 1',[placed.body.id,"ORDER_CREATED"]);
+    await fixtureWrite('UPDATE public."NotificationOutbox" SET status=$1,"updatedAt"=$2 WHERE id=$3',["PENDING",new Date(),job.id]);
 
     const slow = deliverNotification(job.id); // claims the job, then hangs on the provider
-    await vi.waitFor(async () => expect((await outbox.findUnique({ where: { id: job.id } })).status).toBe("SENDING"));
+    await vi.waitFor(async () => expect((await requireRow<NotificationOutboxRow>('SELECT * FROM public."NotificationOutbox" WHERE id=$1',[job.id])).status).toBe("SENDING"));
     // SENDING is committed before the provider is called. Wait for the first request,
     // otherwise the takeover can become the deliberately hanging worker instead.
     await vi.waitFor(() => expect(first).toBe(false));
@@ -102,7 +104,7 @@ describe("the outbox worker", () => {
     // The slow worker now gets its (failed) answer; it no longer holds the lease, so nothing is recorded.
     failSlowWorker();
     expect(await slow).toBe("retry");
-    expect(await outbox.findUnique({ where: { id: job.id } })).toMatchObject({ status: "SENT", lastErrorCode: null });
+    expect(await requireRow<NotificationOutboxRow>('SELECT * FROM public."NotificationOutbox" WHERE id=$1',[job.id])).toMatchObject({ status: "SENT", lastErrorCode: null });
   });
 
   it("does not hold up an admin change while Google is slow", async () => {
@@ -143,8 +145,8 @@ describe("the outbox worker", () => {
     const placed = await place();
     await settleBackgroundWork();
     process.env.EMAIL_PROVIDER_API_KEY = "re_test_key_not_a_real_key";
-    const job = await outbox.findFirst({ where: { orderId: placed.body.id, eventType: "ORDER_CREATED" } });
-    await outbox.update({ where: { id: job.id }, data: { status: "PENDING", nextAttemptAt: new Date(Date.now() + 60_000) } });
+    const job = await requireRow<NotificationOutboxRow>('SELECT * FROM public."NotificationOutbox" WHERE "orderId"=$1 AND "eventType"=$2 LIMIT 1',[placed.body.id,"ORDER_CREATED"]);
+    await fixtureWrite('UPDATE public."NotificationOutbox" SET status=$1,"nextAttemptAt"=$2,"updatedAt"=$3 WHERE id=$4',["PENDING",new Date(Date.now()+60_000),new Date(),job.id]);
     expect(await processOutbox()).toMatchObject({ checked: 0 });
     expect(calls).toHaveLength(0);
     // "After a restart" there is no memory of anything: only the database decides what is due.

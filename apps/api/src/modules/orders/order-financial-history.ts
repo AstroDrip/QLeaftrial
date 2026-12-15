@@ -1,13 +1,8 @@
-import { prisma } from "../../lib/prisma.js";
-import type { PrismaClient } from "../../../generated/sqlite/index.js";
-
-// The original paid event is retained even if an administrator later corrects payment to unpaid.
-// Chunk queries to avoid SQLite parameter limits; audit details are canonical JSON written by auditRow.
-export async function financiallyProtectedIds(ids: string[], client: Pick<PrismaClient, "adminAuditLog"> = prisma as unknown as PrismaClient): Promise<Set<string>> {
-  const result = new Set<string>();
-  for (let offset = 0; offset < ids.length; offset += 200) {
-    const rows = await client.adminAuditLog.findMany({ where: { orderId: { in: ids.slice(offset, offset + 200) }, action: "order.payment", OR: [{ detail: { contains: '"to":"PAID"' } }, { detail: { contains: '"from":"PAID"' } }] }, select: { orderId: true } });
-    for (const row of rows) if (row.orderId) result.add(row.orderId);
-  }
-  return result;
+import { rows } from "../../lib/db-query.js";
+import type { QueryExecutor } from "../../lib/pg-transaction.js";
+// Canonical JSON written by auditRow. A past paid event protects an order even after a correction.
+export async function financiallyProtectedIds(ids:string[],tx?:QueryExecutor):Promise<Set<string>> {
+  if(!ids.length)return new Set();
+  const entries=await rows<{orderId:string}>(`SELECT DISTINCT "orderId" FROM public."AdminAuditLog" WHERE "orderId"=ANY($1::text[]) AND "action"='order.payment' AND (strpos("detail",$2)>0 OR strpos("detail",$3)>0)`,[ids,'"to":"PAID"','"from":"PAID"'],tx);
+  return new Set(entries.map(row=>row.orderId));
 }

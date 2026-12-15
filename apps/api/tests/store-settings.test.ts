@@ -1,12 +1,15 @@
+import { first } from "../src/lib/db-query.js";
+import type { AdminAuditLogRow, AdminUserRow, StoreSettingsRow, OrderRow } from "../src/lib/db-rows.js";
+import { requireRow, fixtureWriteRow, fixtureCount } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
 
 describe("storefront ordering settings", () => {
   beforeEach(resetDatabase);
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   it("defaults ordering to enabled and lets an admin update the setting", async () => {
     const publicSettings = await request(createApp()).get("/api/v1/storefront/settings");
@@ -44,8 +47,8 @@ describe("storefront ordering settings", () => {
       supportEmail: "support@example.qa",
     }));
 
-    const audit = await prisma.adminAuditLog.findFirstOrThrow({ where: { action: "store.settings" } });
-    expect(audit.adminUserId).toBe((await prisma.adminUser.findFirstOrThrow()).id);
+    const audit = await requireRow<AdminAuditLogRow>("SELECT * FROM public.\"AdminAuditLog\" WHERE \"action\" IS NOT DISTINCT FROM $1 LIMIT 1",["store.settings"]);
+    expect(audit.adminUserId).toBe((await requireRow<AdminUserRow>("SELECT * FROM public.\"AdminUser\" LIMIT 1",[])).id);
     expect(JSON.parse(audit.detail)).toMatchObject({ orderingEnabled: { from: true, to: false } });
     expect(audit.detail).not.toContain("support@example.qa");
     expect(audit.detail).not.toContain("+974");
@@ -78,7 +81,7 @@ describe("storefront ordering settings", () => {
 
   it("requires owner confirmation of the delivery charge even when older pages send a fee", async () => {
     const product = await seededProduct("house-plant");
-    await prisma.storeSettings.update({ where: { id: "storefront" }, data: { deliveryFeeQar: 20 } });
+    await fixtureWriteRow<StoreSettingsRow>("UPDATE public.\"StoreSettings\" SET \"deliveryFeeQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[20,new Date(),"storefront"]);
 
     const response = await request(createApp())
       .post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`)
@@ -86,7 +89,7 @@ describe("storefront ordering settings", () => {
 
     expect(response.status).toBe(201);
     expect(response.body).toEqual(expect.objectContaining({ subtotalQar: product.priceQar, deliveryFeeQar: 0, deliveryChargePending: true }));
-    expect(await prisma.order.findUnique({ where: { id: response.body.id } })).toMatchObject({ deliveryFeeQar: 0, deliveryChargePending: true });
+    expect(await first<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[response.body.id])).toMatchObject({ deliveryFeeQar: 0, deliveryChargePending: true });
   });
 
   it("no longer accepts a delivery charge in the business settings", async () => {
@@ -106,6 +109,6 @@ describe("storefront ordering settings", () => {
 
     expect(response.status).toBe(503);
     expect(response.body.error.code).toBe("ORDERING_DISABLED");
-    expect(await prisma.order.count()).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(0);
   });
 });

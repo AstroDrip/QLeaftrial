@@ -2,13 +2,9 @@ import compression from "compression";
 import express, { type Express } from "express";
 import { errorHandler } from "./middleware/error-handler.js";
 import { apiRouter, siteRouter } from "./routes.js";
-import { prisma } from "./lib/prisma.js";
+import { rows } from "./lib/db-query.js";
 import { requestContext } from "./middleware/request-context.js";
 import { requiredSchemaState } from "./lib/schema-check.js";
-
-const productRepository = prisma.product as unknown as {
-  count(): Promise<number>;
-};
 
 export function createApp(options: { beforeRoutes?: (app: Express) => void } = {}): Express {
   const app = express();
@@ -29,7 +25,7 @@ export function createApp(options: { beforeRoutes?: (app: Express) => void } = {
     response.setHeader("Cache-Control", "no-store");
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const checkPromise = productRepository.count().then(() => requiredSchemaState());
+      const checkPromise = rows("SELECT 1").then(() => requiredSchemaState());
       const timeoutPromise = new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error("Database readiness timeout")), 5000);
       });

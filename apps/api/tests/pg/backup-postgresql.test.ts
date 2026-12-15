@@ -1,29 +1,29 @@
+import type { ProductRow } from "../../src/lib/db-rows.js";
+import { fixtureWrite, fixtureWriteRow } from "../sql-fixtures.js";
+import { closePool } from "../../src/lib/pg-pool.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import pg from "pg";
 import request from "supertest";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "../../src/app";
-import { prisma } from "../../src/lib/prisma";
 import { clearOrderRateLimit } from "../../src/modules/orders/order-rate-limit";
-import { exportBackup, readBackup, restoreInto, writeBackup } from "../../scripts/backup";
+import { exportBackup, readBackup, restoreInto, writeBackup, migrateRestoreSchema, backupMigrations } from "../../scripts/backup";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "../helpers";
 import { PG_TEST_URL } from "./global-setup";
 
 // Backup and restore drill on a real PostgreSQL: export the test database, restore it into a second empty
 // database with the same migrations, and require every table to match exactly (rows and contents).
 describe("backup and restore drill", () => {
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   it("restores every table exactly, Arabic text, dates, enums and JSON included", async () => {
-    await (prisma as any).notificationOutbox.deleteMany();
+    await fixtureWrite("DELETE FROM public.\"NotificationOutbox\"",[]);
     await resetDatabase();
     await clearOrderRateLimit();
     const product = await seededProduct("snake-plant");
-    await prisma.product.update({ where: { id: product.id }, data: { nameAr: "نبتة الثعبان", humidity: "Average", heightCm: 90 } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"nameAr\"=$1,\"humidity\"=$2,\"heightCm\"=$3,\"updatedAt\"=$4 WHERE \"id\" IS NOT DISTINCT FROM $5 RETURNING *",["نبتة الثعبان","Average",90,new Date(),product.id]);
     const order = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `pg-${crypto.randomUUID()}`)
       .send(validOrder({ customerName: "مريم", items: [{ productId: product.id, quantity: 1 }] }));
     expect(order.status).toBe(201);
@@ -45,9 +45,7 @@ describe("backup and restore drill", () => {
     await admin.end();
     const target = PG_TEST_URL.replace(/\/[^/]+$/, "/qleaves_restore_test");
     try {
-      execFileSync(process.execPath, ["scripts/prisma.mjs", "migrate", "deploy", "--schema", "prisma/postgresql/schema.prisma"], {
-        cwd: fileURLToPath(new URL("../..", import.meta.url)), env: { ...process.env, DATABASE_URL: target, DIRECT_URL: target }, stdio: "pipe",
-      });
+      await migrateRestoreSchema(target, backupMigrations(backup));
       const zoneCheck = new pg.Client({ connectionString: target });
       await zoneCheck.connect();
       try {
@@ -56,6 +54,9 @@ describe("backup and restore drill", () => {
       const result = await restoreInto(target, readBackup(file));
       expect(result.problems).toEqual([]);
       expect(result.ok).toBe(true);
+      // An already-current restored historical ledger must remain exactly unchanged.
+      await migrateRestoreSchema(target, backupMigrations(backup));
+      expect((await exportBackup(target)).tables._prisma_migrations.fingerprint).toBe(backup.tables._prisma_migrations.fingerprint);
 
       const check = new pg.Client({ connectionString: target });
       await check.connect();

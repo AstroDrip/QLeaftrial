@@ -33,39 +33,26 @@ if (apply && !confirmedProduction) {
 }
 
 const rows = parseEnrichmentCsv(readFileSync(csvPath, "utf8"));
-const { prisma, disconnectDatabase } = await import("../src/lib/prisma.js");
+const { getPool, closePool: disconnectDatabase } = await import("../src/lib/pg-pool.js");
+const { transaction } = await import("../src/lib/db-query.js");
+const { contentProducts } = await import("../src/lib/content-repository.js");
+const db = getPool();
+if (process.env.NODE_ENV === "test") { const {assertFixtureTarget}=await import("./fixture-target.js"); await assertFixtureTarget(db); }
 
 try {
   if (!apply) {
-    const report = await inspectProductEnrichment(prisma as any, rows);
+    const report = await inspectProductEnrichment(db, rows);
     console.log(JSON.stringify(report, null, 2));
     if (report.issues.length > 0) {
       process.exitCode = 1;
     }
   } else {
-    const preflight = await inspectProductEnrichment(prisma as any, rows);
+    const preflight = await inspectProductEnrichment(db, rows);
     if (preflight.issues.length > 0) {
       console.error(JSON.stringify({ ...preflight, mode: "apply-aborted" }, null, 2));
       process.exitCode = 1;
     } else {
-      const currentProducts = (await (prisma as any).product.findMany({
-        orderBy: { id: "asc" },
-        select: {
-          id: true,
-          sku: true,
-          slug: true,
-          name: true,
-          description: true,
-          scientificName: true,
-          light: true,
-          watering: true,
-          humidity: true,
-          soil: true,
-          temperature: true,
-          careLevel: true,
-          updatedAt: true,
-        },
-      })) as ExistingProductContent[];
+      const currentProducts = await contentProducts(db);
 
       const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
       const backupDir = fileURLToPath(new URL("../backups", import.meta.url));
@@ -73,9 +60,8 @@ try {
       const backupPath = resolve(backupDir, `product-enrichment-backup-${timestamp}.json`);
       writeFileSync(backupPath, `${JSON.stringify(buildEnrichmentBackup(currentProducts), null, 2)}\n`, "utf8");
 
-      const result = await (prisma as any).$transaction(
-        (tx: any) => applyProductEnrichment(tx, rows),
-        { timeout: 60_000 },
+      const result = await transaction(
+        (tx) => applyProductEnrichment(tx, rows),
       );
 
       console.log(JSON.stringify({ mode: "applied", backupPath, ...result }, null, 2));

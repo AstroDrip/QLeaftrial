@@ -1,7 +1,10 @@
+import { first } from "../src/lib/db-query.js";
+import type { ProductRow } from "../src/lib/db-rows.js";
+import { attachOptional, withMedia } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { validateStagedImage } from "../src/modules/admin/product-upload.service";
 import { loggedInAgent, resetDatabase } from "./helpers";
 
@@ -49,6 +52,7 @@ describe("signed product uploads", () => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     await resetDatabase();
+    vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_must_never_leave_server");
     vi.stubEnv("SUPABASE_PRODUCT_IMAGE_BUCKET", "product-images");
@@ -57,7 +61,7 @@ describe("signed product uploads", () => {
   afterAll(async () => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
-    await prisma.$disconnect();
+    await closePool();
   });
 
   it("requires an authenticated administrator", async () => {
@@ -146,7 +150,7 @@ describe("signed product uploads", () => {
 
   it("finalizes both variants and persists their responsive metadata", async () => {
     const agent = await loggedInAgent();
-    vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+    vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
     const fetchMock = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
       if (!init?.method) {
         return Promise.resolve(new Response(ONE_PIXEL_PNG, {
@@ -164,10 +168,7 @@ describe("signed product uploads", () => {
     });
 
     expect(response.status).toBe(201);
-    const stored = await prisma.product.findUnique({
-      where: { slug: newProduct.slug },
-      include: { media: { orderBy: { sortOrder: "asc" } } },
-    });
+    const stored = await attachOptional(first<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",[newProduct.slug]),withMedia);
     expect(stored?.media).toMatchObject([
       { purpose: "catalog", width: 1, height: 1, altText: newProduct.imageAltText },
       { purpose: "detail", width: 1, height: 1, altText: newProduct.imageAltText },
@@ -182,7 +183,7 @@ describe("signed product uploads", () => {
 
   it("rejects the Base64 compatibility input in PostgreSQL mode", async () => {
     const agent = await loggedInAgent();
-    vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+    vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
@@ -198,7 +199,7 @@ describe("signed product uploads", () => {
 
   it("removes copied final objects when database creation fails", async () => {
     const agent = await loggedInAgent();
-    vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+    vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const fetchMock = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
       if (!init?.method) {

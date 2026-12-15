@@ -1,28 +1,30 @@
+import { rows } from "../src/lib/db-query.js";
+import type { ProductRow, OrderRow, OrderItemRow } from "../src/lib/db-rows.js";
+import { requireRow, attachOne, withItems, fixtureCount, fixtureWriteRow } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
-import { TEST_DATABASE_URL } from "./test-database-path";
+import { PG_TEST_URL } from "./pg/global-setup";
 
-// Fake orders end to end, against the isolated SQLite test database only (QLEAVES_SQLITE_URL / test.db,
-// see tests/use-test-database.ts). Every step is checked in the database, not just in the API answer.
+// Fake orders end to end, against the isolated PostgreSQL test database only (
+// see tests/pg/use-pg-database.ts). Every step is checked in the database, not just in the API answer.
 // No payment, email, WhatsApp or courier service is ever called: none is wired to order creation, and the
 // Google Sheet mirror is off unless its credentials are configured.
 
 describe("fake orders, from the catalogue to delivery", () => {
   beforeEach(resetDatabase);
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   it("runs a whole order: browse, order two products, accept, take payment, deliver", async () => {
     // The test database really is the isolated one.
-    expect(process.env.QLEAVES_DATABASE_PROVIDER).toBe("sqlite");
-    expect(process.env.QLEAVES_SQLITE_URL).toBe(TEST_DATABASE_URL);
-    expect(process.env.DATABASE_URL).toBe("");
-    expect(process.env.DIRECT_URL).toBe("");
+    expect(process.env.QLEAVES_DATABASE_PROVIDER).toBe("postgresql");
+    expect(process.env.DATABASE_URL).toBe(PG_TEST_URL);
+    expect(process.env.DIRECT_URL).toBe(PG_TEST_URL);
 
     const a = await seededProduct("snake-plant");
-    const b = await prisma.product.findUniqueOrThrow({ where: { slug: "aloe-vera" } });
+    const b = await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",["aloe-vera"]);
     const app = createApp();
 
     const listing = await request(app).get("/api/v1/products?page=1");
@@ -35,8 +37,8 @@ describe("fake orders, from the catalogue to delivery", () => {
     expect(placed.status).toBe(201);
 
     // Persisted exactly once, with server prices, merged quantities and snapshots.
-    const order = await prisma.order.findUniqueOrThrow({ where: { id: placed.body.id }, include: { items: true } });
-    expect(await prisma.order.count()).toBe(1);
+    const order = await attachOne(requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[placed.body.id]),withItems);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(1);
     expect(order).toMatchObject({ status: "PENDING", paymentStatus: "PENDING", paymentMethod: "COD", deliveryFeeQar: 0, area: "Doha" });
     expect(order.subtotalQar).toBe(a.priceQar * 3 + b.priceQar);
     const lineA = order.items.find((item) => item.productId === a.id)!;
@@ -46,8 +48,8 @@ describe("fake orders, from the catalogue to delivery", () => {
     expect(order.items.find((item) => item.productId === b.id)).toMatchObject({ quantity: 1, unitPriceQar: b.priceQar });
 
     // A later price change never rewrites the order.
-    await prisma.product.update({ where: { id: a.id }, data: { priceQar: a.priceQar + 100 } });
-    expect((await prisma.orderItem.findUniqueOrThrow({ where: { id: lineA.id } })).unitPriceQar).toBe(a.priceQar);
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[a.priceQar + 100,new Date(),a.id]);
+    expect((await requireRow<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[lineA.id])).unitPriceQar).toBe(a.priceQar);
 
     const admin = await loggedInAgent();
     expect((await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "accepted" })).body.status).toBe("CONFIRMED");
@@ -55,33 +57,33 @@ describe("fake orders, from the catalogue to delivery", () => {
     expect((await admin.patch(`/api/v1/admin/orders/${order.id}/payment`).send({ paymentStatus: "PAID" })).status).toBe(200);
     expect((await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "completed" })).body.status).toBe("DELIVERED");
 
-    const final = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    const final = await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[order.id]);
     expect(final).toMatchObject({ status: "DELIVERED", paymentStatus: "PAID" });
     // Delivery does not change the originally recorded order lines or prices.
-    expect(await prisma.orderItem.findUniqueOrThrow({ where: { id: lineA.id } })).toEqual(lineA);
+    expect(await requireRow<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[lineA.id])).toEqual(lineA);
     const reopened = await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "pending" }).expect(200);
     expect(reopened.body).toMatchObject({ status: "PENDING", paymentStatus: "PAID" });
-    expect(await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).toMatchObject({
+    expect(await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[order.id])).toMatchObject({
       status: "PENDING", paymentStatus: "PAID", paymentVerifiedAt: final.paymentVerifiedAt
     });
-    expect(await prisma.orderItem.findUniqueOrThrow({ where: { id: lineA.id } })).toEqual(lineA);
-    expect(await prisma.orderItem.count({ where: { orderId: { not: order.id } } })).toBe(0);
+    expect(await requireRow<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[lineA.id])).toEqual(lineA);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"OrderItem\" WHERE \"orderId\" IS DISTINCT FROM $1",[order.id])).toBe(0);
   });
 
   it("rejects unsupported payment states without changing order lines, then accepts an authorized payment", async () => {
     const product = await seededProduct("snake-plant");
     // Price is independent of the owner-confirmed delivery charge.
-    await prisma.product.update({ where: { id: product.id }, data: { priceQar: 150 } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[150,new Date(),product.id]);
     const placed = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ paymentMethod: "COD", items: [{ productId: product.id, quantity: 1 }] }));
     const admin = await loggedInAgent();
 
     await admin.patch(`/api/v1/admin/orders/${placed.body.id}/payment`).send({ paymentStatus: "FAILED" }).expect(400);
-    expect(await prisma.order.findUniqueOrThrow({ where: { id: placed.body.id } })).toMatchObject({ paymentStatus: "PENDING", status: "PENDING" });
-    expect(await prisma.orderItem.findMany({ where: { orderId: placed.body.id } })).toMatchObject([{ productId: product.id, quantity: 1, unitPriceQar: 150 }]);
+    expect(await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[placed.body.id])).toMatchObject({ paymentStatus: "PENDING", status: "PENDING" });
+    expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[placed.body.id])).toMatchObject([{ productId: product.id, quantity: 1, unitPriceQar: 150 }]);
 
     await admin.patch(`/api/v1/admin/orders/${placed.body.id}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
     await admin.patch(`/api/v1/admin/orders/${placed.body.id}/payment`).send({ paymentStatus: "PAID" }).expect(200);
-    expect(await prisma.order.findUniqueOrThrow({ where: { id: placed.body.id } })).toMatchObject({ paymentStatus: "PAID" });
+    expect(await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[placed.body.id])).toMatchObject({ paymentStatus: "PAID" });
     const invalid = await admin.patch(`/api/v1/admin/orders/${placed.body.id}/payment`).send({ paymentStatus: "REFUNDED" });
     expect(invalid.status).toBe(400);
   });
@@ -91,7 +93,7 @@ describe("fake orders, from the catalogue to delivery", () => {
     const placed = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 2 }] }));
     const admin = await loggedInAgent();
     await admin.patch(`/api/v1/admin/orders/${placed.body.id}/status`).send({ status: "CONFIRMED" }).expect(200);
-    const lines = await prisma.orderItem.findMany({ where: { orderId: placed.body.id } });
+    const lines = await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[placed.body.id]);
     expect(lines).toMatchObject([{ productId: product.id, quantity: 2, unitPriceQar: product.priceQar }]);
 
     await admin.patch(`/api/v1/admin/orders/${placed.body.id}/status`).send({ status: "declined" }).expect(200);
@@ -99,9 +101,9 @@ describe("fake orders, from the catalogue to delivery", () => {
 
     // Declining again is a harmless no-op: the order lines stay intact.
     expect([200, 409]).toContain(again.status);
-    expect(await prisma.orderItem.findMany({ where: { orderId: placed.body.id } })).toEqual(lines);
-    expect(await prisma.adminAuditLog.count({ where: { orderId: placed.body.id, action: "order.status" } })).toBe(2);
-    expect(await prisma.order.findUniqueOrThrow({ where: { id: placed.body.id } })).toMatchObject({ status: "CANCELLED" });
+    expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[placed.body.id])).toEqual(lines);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"AdminAuditLog\" WHERE \"orderId\" IS NOT DISTINCT FROM $1 AND \"action\" IS NOT DISTINCT FROM $2",[placed.body.id,"order.status"])).toBe(2);
+    expect(await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[placed.body.id])).toMatchObject({ status: "CANCELLED" });
   });
 
   it("refuses empty carts, zero or huge quantities, unknown areas and bad contact details, saving nothing", async () => {
@@ -122,8 +124,8 @@ describe("fake orders, from the catalogue to delivery", () => {
       const response = await request(app).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(body);
       expect(response.status, JSON.stringify(body).slice(0, 80)).toBe(400);
     }
-    expect(await prisma.order.count()).toBe(0);
-    expect(await prisma.orderItem.count()).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"OrderItem\"",[])).toBe(0);
   });
 
   it("accepts the delivery area in Arabic, as the Arabic checkout sends it", async () => {
@@ -135,16 +137,16 @@ describe("fake orders, from the catalogue to delivery", () => {
 
   it("records a multi-product basket with full quantities and server prices", async () => {
     const firstProduct = await seededProduct("snake-plant");
-    const secondProduct = await prisma.product.findUniqueOrThrow({ where: { slug: "aloe-vera" } });
+    const secondProduct = await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",["aloe-vera"]);
 
     const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({
       items: [{ productId: firstProduct.id, quantity: 2 }, { productId: secondProduct.id, quantity: 3 }],
     }));
 
     expect(response.status).toBe(201);
-    expect(await prisma.order.count()).toBe(1);
-    expect(await prisma.orderItem.count()).toBe(2);
-    expect(await prisma.orderItem.findMany({ where: { orderId: response.body.id } })).toEqual(expect.arrayContaining([
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(1);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"OrderItem\"",[])).toBe(2);
+    expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[response.body.id])).toEqual(expect.arrayContaining([
       expect.objectContaining({ productId: firstProduct.id, quantity: 2, unitPriceQar: firstProduct.priceQar }),
       expect.objectContaining({ productId: secondProduct.id, quantity: 3, unitPriceQar: secondProduct.priceQar }),
     ]));
@@ -152,10 +154,10 @@ describe("fake orders, from the catalogue to delivery", () => {
 
   it("refuses a product unpublished while it sat in the cart", async () => {
     const product = await seededProduct("snake-plant");
-    await prisma.product.update({ where: { id: product.id }, data: { published: false } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"published\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[false,new Date(),product.id]);
     const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }));
     expect(response.status).toBe(400);
-    expect(await prisma.order.count()).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(0);
   });
 
   it("keeps every order and payment action behind the admin login", async () => {
@@ -172,6 +174,6 @@ describe("fake orders, from the catalogue to delivery", () => {
     ]);
 
     expect(attempts.map((response) => response.status)).toEqual([401, 401, 401, 401, 401]);
-    expect(await prisma.order.findUniqueOrThrow({ where: { id: placed.body.id } })).toMatchObject({ status: "PENDING", paymentStatus: "PENDING" });
+    expect(await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[placed.body.id])).toMatchObject({ status: "PENDING", paymentStatus: "PENDING" });
   });
 });

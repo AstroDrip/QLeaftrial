@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { prisma } from "../../lib/prisma.js";
+import { first } from "../../lib/db-query.js";
 import { SITE_URL, localizedPath, hasArabicProductCopy, type PublicLanguage } from "../../lib/public-language.js";
 import { categoryName, canonicalCategory } from "../../lib/shop-categories.js";
 import { categoryIntro } from "../../lib/category-intros.js";
@@ -82,14 +82,14 @@ export function createPageMetadataRouter(loadShell: () => Promise<string>) {
       const slug = request.params.slug;
       if (typeof slug !== "string" || !slug || slug.length > 160) { missing(); return; }
       if (request.path.startsWith("/plants/")) {
-        const product = await withDeadline(prisma.product.findFirst({ where: { slug, published: true }, select: { slug: true, name: true, nameAr: true, description: true, descriptionAr: true, media: { select: { url: true }, orderBy: { sortOrder: "asc" }, take: 1 } } }));
+        const product = await withDeadline(first<{slug:string;name:string;nameAr:string|null;description:string;descriptionAr:string|null;image:string|null}>(`SELECT p."slug",p."name",p."nameAr",p."description",p."descriptionAr",(SELECT m."url" FROM public."ProductMedia" m WHERE m."productId"=p."id" ORDER BY m."sortOrder" LIMIT 1) AS image FROM public."Product" p WHERE p."slug"=$1 AND p."published"`,[slug]));
         if (!product) { missing(); return; }
         const name = language === "ar" ? product.nameAr?.trim() || product.name : product.name;
         const description = language === "ar" ? product.descriptionAr?.trim() || product.description : product.description;
-        send(200, { title: `${name} ${language === "ar" ? "في قطر" : "in Qatar"}`, description, path: `/plants/${encodeURIComponent(product.slug)}`, language, translated: hasArabicProductCopy(product), image: product.media[0]?.url, type: "product" });
+        send(200, { title: `${name} ${language === "ar" ? "في قطر" : "in Qatar"}`, description, path: `/plants/${encodeURIComponent(product.slug)}`, language, translated: hasArabicProductCopy(product), image: product.image ?? undefined, type: "product" });
         return;
       }
-      const article = await withDeadline(prisma.blogArticle.findFirst({ where: { slug, published: true }, select: { slug: true, title: true, excerpt: true, language: true, coverId: true } }));
+      const article = await withDeadline(first<{slug:string;title:string;excerpt:string;language:string;coverId:string|null}>('SELECT "slug","title","excerpt","language","coverId" FROM public."BlogArticle" WHERE "slug"=$1 AND "published"',[slug]));
       if (!article) { missing(); return; }
       send(200, { title: article.title, description: article.excerpt, path: `/blog/${encodeURIComponent(article.slug)}`, language: article.language === "ar" ? "ar" : "en", image: article.coverId ? `/api/v1/blog/images/${encodeURIComponent(article.coverId)}` : undefined, type: "article" });
     } catch {

@@ -25,7 +25,7 @@ Legacy projects may use `SUPABASE_SERVICE_ROLE_KEY` instead of `SUPABASE_SECRET_
 5. The API validates ownership, prefix, purpose, MIME type, dimensions, and object existence, then moves both variants to their final product prefix and writes the database rows.
 6. If database creation fails, the API attempts compensating removal of finalized objects. Staged objects are also removed after success.
 
-The catalogue and product detail render responsive sources using stored dimensions. PostgreSQL product creation rejects the legacy Base64 path. SQLite development retains a validated Base64 compatibility path so local development remains zero-configuration.
+The catalogue and product detail render responsive sources using stored dimensions. Production uses signed uploads; local storage mode retains inline development images. Tests can use local or mock storage; see `.env.example` and the local setup instructions.
 
 ## Verification
 

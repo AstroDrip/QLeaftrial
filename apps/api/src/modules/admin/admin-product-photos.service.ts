@@ -1,6 +1,10 @@
+import { usesNetworkStorage } from "../../lib/storage-mode.js";
 import { randomUUID } from "node:crypto";
 import { cropFitsImage, type CatalogueCrop } from "../../lib/photo-framing.js";
-import { prisma } from "../../lib/prisma.js";
+import { rows,first,execute,transaction } from "../../lib/db-query.js";
+import { isCommitUncertain,type QueryExecutor } from "../../lib/pg-transaction.js";
+import { getPool } from "../../lib/pg-pool.js";
+import { insertMedia,mediaColumns,touchProduct } from "./admin-product.repository.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { MAX_PRODUCT_PHOTOS, groupPhotos } from "../../lib/product-photos.js";
 import { referencedPaths } from "./product-storage-sweep.js";
@@ -13,7 +17,6 @@ import { finalizeProductImages, removeProductImagePaths, type FinalProductImage,
 // always the main one. Image files are copied into place before the transaction and removed if it fails; files a
 // change made unused are deleted only after it has committed. Nothing here moves image bytes through the API: the
 // browser uploads both sizes straight to storage with signed links (finalizeProductImages checks and moves them).
-const db = prisma as any;
 
 export type MediaRecord = {
   id: string; url: string; altText: string; width: number | null; height: number | null;
@@ -30,10 +33,6 @@ export type AdminPhoto = {
   height: number | null;
   contentHash: string | null; catalogueCrop?: string | null;
 };
-
-export const MEDIA_SELECTION = {
-  id: true, url: true, altText: true, width: true, height: true, purpose: true, sortOrder: true, photoKey: true, contentHash: true, catalogueCrop: true,
-} as const;
 
 const keyOf = (photo: MediaRecord[]) => photo[0].photoKey ?? `file-${photo[0].id}`;
 
@@ -61,7 +60,7 @@ function rowsFor(finalized: FinalProductImage[], legacyUrl: string | undefined, 
 
 /** Puts the uploaded files in place (or stores the development data URL). Undone by `discard` if the change fails. */
 async function prepareUpload(upload: PhotoUpload, slug: string) {
-  if (process.env.QLEAVES_DATABASE_PROVIDER === "postgresql" && upload.imageDataUrl) {
+  if (usesNetworkStorage() && upload.imageDataUrl) {
     throw new ApiError(400, "VALIDATION_ERROR", "Production photos must be uploaded as staged image sizes");
   }
   const finalized = upload.stagedImages ? await finalizeProductImages(upload.stagedImages, slug) : [];
@@ -95,30 +94,32 @@ type Layout = Array<Array<{ id: string } | NewRow>>;
  * photoKey if they had none), new rows are created, rows left out are deleted. Positions are first moved out of the
  * way so the (productId, sortOrder) uniqueness never collides mid-way.
  */
-async function writeLayout(tx: any, productId: string, current: MediaRecord[], layout: Layout) {
-  const kept = new Set(layout.flat().flatMap((row) => ("id" in row ? [row.id] : [])));
-  const removed = current.filter((row) => !kept.has(row.id)).map((row) => row.id);
-  if (removed.length) await tx.productMedia.deleteMany({ where: { id: { in: removed } } });
-  await tx.productMedia.updateMany({ where: { productId }, data: { sortOrder: { increment: 10_000 } } });
-  let position = 0;
-  for (const photo of layout) {
-    const legacyKey = photo.some((row) => "id" in row && !current.find((item) => item.id === row.id)?.photoKey) ? randomUUID() : null;
-    for (const row of photo) {
-      if ("id" in row) {
-        const existing = current.find((item) => item.id === row.id)!;
-        await tx.productMedia.update({ where: { id: row.id }, data: { sortOrder: position, ...(existing.photoKey ? {} : { photoKey: legacyKey }) } });
-      } else {
-        await tx.productMedia.create({ data: { ...row, productId, sortOrder: position } });
-      }
-      position += 1;
+async function writeLayout(tx:QueryExecutor,productId:string,current:MediaRecord[],layout:Layout){
+  const kept=new Set(layout.flat().flatMap(row=>"id" in row?[row.id]:[]));
+  const removed=current.filter(row=>!kept.has(row.id)).map(row=>row.id);
+  if(removed.length)await execute('DELETE FROM public."ProductMedia" WHERE "productId"=$1 AND "id"=ANY($2::text[])',[productId,removed],tx);
+  // Assign unique temporary positions outside the current range, then write final positions.
+  // The old fixed +10000 could collide with a legacy sort order already occupying that range.
+  const occupied=new Set(current.map(row=>row.sortOrder));const temporary=new Map<string,number>();let candidate=-2147483648;
+  for(const row of current.filter(row=>kept.has(row.id))){while(occupied.has(candidate))candidate++;temporary.set(row.id,candidate++);}
+  for(const [id,position] of temporary)await execute('UPDATE public."ProductMedia" SET "sortOrder"=$1 WHERE "id"=$2 AND "productId"=$3',[position,id,productId],tx);
+  let position=0;
+  for(const photo of layout){
+    const legacyKey=photo.some(row=>"id" in row&&!current.find(item=>item.id===row.id)?.photoKey)?randomUUID():null;
+    for(const row of photo){
+      if("id" in row){const existing=current.find(item=>item.id===row.id)!;
+        await execute('UPDATE public."ProductMedia" SET "sortOrder"=$1,"photoKey"=$2,"updatedAt"=$3 WHERE "id"=$4 AND "productId"=$5',[position,existing.photoKey??legacyKey,new Date(),row.id,productId],tx);
+      }else await insertMedia(tx,productId,{...row,sortOrder:position});
+      position++;
     }
   }
+  await touchProduct(tx,productId);
 }
-
-async function loadForChange(tx: any, productId: string): Promise<{ slug: string; media: MediaRecord[] }> {
-  const product = await tx.product.findUnique({ where: { id: productId }, select: { slug: true, media: { select: MEDIA_SELECTION, orderBy: { sortOrder: "asc" } } } });
-  if (!product) throw new ApiError(404, "PRODUCT_NOT_FOUND", "Product not found");
-  return product;
+async function loadForChange(tx:QueryExecutor,productId:string,lock=false):Promise<{slug:string;media:MediaRecord[]}>{
+  const product=await first<{slug:string}>(`SELECT "slug" FROM public."Product" WHERE "id"=$1${lock?" FOR UPDATE":""}`,[productId],tx);
+  if(!product)throw new ApiError(404,"PRODUCT_NOT_FOUND","Product not found");
+  const media=await rows<MediaRecord>(`SELECT ${mediaColumns} FROM public."ProductMedia" WHERE "productId"=$1 ORDER BY "sortOrder"`,[productId],tx);
+  return {...product,media};
 }
 
 function groups(media: MediaRecord[]): MediaRecord[][] {
@@ -144,20 +145,20 @@ const asLayout = (photos: MediaRecord[][]): Layout => photos.map((photo) => phot
 
 /** Adds a photograph after the existing ones (at most three in all). */
 export async function addProductPhoto(productId: string, upload: PhotoUpload) {
-  const before = await loadForChange(db, productId);
+  const before = await loadForChange(getPool(), productId);
   if (groups(before.media).length >= MAX_PRODUCT_PHOTOS) throw new ApiError(409, "PHOTO_LIMIT", `A product can have up to ${MAX_PRODUCT_PHOTOS} photos`);
   assertNotDuplicate(before.media, upload.contentHash);
   const prepared = await prepareUpload(upload, before.slug);
   try {
-    await db.$transaction(async (tx: any) => {
-      const now = await loadForChange(tx, productId);
+    await transaction(async tx => {
+      const now = await loadForChange(tx, productId, true);
       const photos = groups(now.media);
       if (photos.length >= MAX_PRODUCT_PHOTOS) throw new ApiError(409, "PHOTO_LIMIT", `A product can have up to ${MAX_PRODUCT_PHOTOS} photos`);
       assertNotDuplicate(now.media, upload.contentHash);
       await writeLayout(tx, productId, now.media, [...asLayout(photos), prepared.rows]);
     });
   } catch (error) {
-    await prepared.discard();
+    if (!isCommitUncertain(error)) await prepared.discard();
     throw error;
   }
   await removeUnusedFiles([], prepared.stagingPaths);
@@ -165,14 +166,14 @@ export async function addProductPhoto(productId: string, upload: PhotoUpload) {
 
 /** Replaces one photograph in its place; the others are untouched. */
 export async function replaceProductPhoto(productId: string, key: string, upload: PhotoUpload) {
-  const before = await loadForChange(db, productId);
+  const before = await loadForChange(getPool(), productId);
   const target = findPhoto(before.media, key);
   assertNotDuplicate(before.media, upload.contentHash, target.photos[target.index]);
   const prepared = await prepareUpload(upload, before.slug);
   let replaced: MediaRecord[] = [];
   try {
-    await db.$transaction(async (tx: any) => {
-      const now = await loadForChange(tx, productId);
+    await transaction(async tx => {
+      const now = await loadForChange(tx, productId, true);
       const { photos, index } = findPhoto(now.media, key);
       assertNotDuplicate(now.media, upload.contentHash, photos[index]);
       replaced = photos[index];
@@ -181,7 +182,7 @@ export async function replaceProductPhoto(productId: string, key: string, upload
       await writeLayout(tx, productId, now.media, layout);
     });
   } catch (error) {
-    await prepared.discard();
+    if (!isCommitUncertain(error)) await prepared.discard();
     throw error;
   }
   await removeUnusedFiles(replaced.map((row) => row.url), prepared.stagingPaths);
@@ -190,8 +191,8 @@ export async function replaceProductPhoto(productId: string, key: string, upload
 /** Removes one photograph. The last one cannot be removed: every product keeps at least one photo. */
 export async function removeProductPhoto(productId: string, key: string) {
   let removed: MediaRecord[] = [];
-  await db.$transaction(async (tx: any) => {
-    const now = await loadForChange(tx, productId);
+  await transaction(async tx => {
+    const now = await loadForChange(tx, productId, true);
     const { photos, index } = findPhoto(now.media, key);
     if (photos.length <= 1) throw new ApiError(409, "LAST_PHOTO", "A product needs at least one photo. Replace this one instead");
     removed = photos[index];
@@ -202,8 +203,8 @@ export async function removeProductPhoto(productId: string, key: string) {
 
 /** Puts the photographs in the given order; the first becomes the main photo. Every current photo must be listed once. */
 export async function reorderProductPhotos(productId: string, keys: string[]) {
-  await db.$transaction(async (tx: any) => {
-    const now = await loadForChange(tx, productId);
+  await transaction(async tx => {
+    const now = await loadForChange(tx, productId, true);
     const photos = groups(now.media);
     const byKey = new Map(photos.map((photo) => [keyOf(photo), photo]));
     if (keys.length !== photos.length || new Set(keys).size !== keys.length || keys.some((key) => !byKey.has(key))) {
@@ -215,17 +216,18 @@ export async function reorderProductPhotos(productId: string, keys: string[]) {
 
 /** The description a screen reader hears for one photograph (both of its files). */
 export async function describeProductPhoto(productId: string, key: string, altText: string) {
-  await db.$transaction(async (tx: any) => {
-    const now = await loadForChange(tx, productId);
+  await transaction(async tx => {
+    const now = await loadForChange(tx, productId, true);
     const { photos, index } = findPhoto(now.media, key);
-    await tx.productMedia.updateMany({ where: { id: { in: photos[index].map((row) => row.id) } }, data: { altText } });
+    await execute('UPDATE public."ProductMedia" SET "altText"=$1,"updatedAt"=$2 WHERE "productId"=$3 AND "id"=ANY($4::text[])',[altText,new Date(),productId,photos[index].map(row=>row.id)],tx);
+    await touchProduct(tx,productId);
   });
 }
 
 /** Save one photograph's framing on both variants; only catalogue rendering consumes it. */
 export async function frameProductPhoto(productId: string, key: string, crop: CatalogueCrop | null, expectedCrop: string | null) {
-  await db.$transaction(async (tx: any) => {
-    const now = await loadForChange(tx, productId);
+  await transaction(async tx => {
+    const now = await loadForChange(tx, productId, true);
     const { photos, index } = findPhoto(now.media, key);
     const photo = photos[index];
     const catalog = photo.find(row => row.purpose === "catalog") ?? photo[0];
@@ -233,10 +235,8 @@ export async function frameProductPhoto(productId: string, key: string, crop: Ca
     if (crop && catalog.width && catalog.height && !cropFitsImage(crop, catalog.width, catalog.height)) {
       throw new ApiError(400, "VALIDATION_ERROR", "Choose a square crop with at most 10x zoom");
     }
-    const written = await tx.productMedia.updateMany({
-      where: { id: { in: photo.map(row => row.id) }, catalogueCrop: expectedCrop },
-      data: { catalogueCrop: crop ? JSON.stringify(crop) : null },
-    });
-    if (written.count !== photo.length) throw new ApiError(409, "PHOTOS_CHANGED", "Photos changed. Reload and try again");
+    const written=await execute('UPDATE public."ProductMedia" SET "catalogueCrop"=$1,"updatedAt"=$2 WHERE "productId"=$3 AND "id"=ANY($4::text[]) AND "catalogueCrop" IS NOT DISTINCT FROM $5',[crop?JSON.stringify(crop):null,new Date(),productId,photo.map(row=>row.id),expectedCrop],tx);
+    if(written!==photo.length)throw new ApiError(409,"PHOTOS_CHANGED","Photos changed. Reload and try again");
+    await touchProduct(tx,productId);
   });
 }

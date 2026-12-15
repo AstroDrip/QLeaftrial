@@ -1,12 +1,15 @@
+import { first } from "../src/lib/db-query.js";
+import type { ProductRow, AdminAuditLogRow, AdminUserRow } from "../src/lib/db-rows.js";
+import { fixtureWriteRow, requireRow, fixtureCount, attachOne, withMedia, fixtureWrite, attachOptional } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
 
 describe("admin product management", () => {
   beforeEach(resetDatabase);
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   it("rejects anonymous product management requests", async () => {
     const response = await request(createApp()).get("/api/v1/admin/products");
@@ -37,7 +40,7 @@ describe("admin product management", () => {
     const list = await agent.get("/api/v1/admin/products?page=1&q=House");
     expect(list.status).toBe(200);
     expect(list.body.items).toContainEqual(expect.objectContaining({ id: product.id, assignedCategory: "indoor-premium", categorySortOrder: 0, categoryOwnerPriority: true }));
-    await prisma.product.update({ where: { id: product.id }, data: { nameAr: null } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"nameAr\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[null,new Date(),product.id]);
     const matching = await agent.get("/api/v1/admin/products?page=1&view=missing-arabic&q=House");
     expect(matching.status).toBe(200);
     expect(matching.body.items).toContainEqual(expect.objectContaining({ id: product.id }));
@@ -61,10 +64,10 @@ describe("admin product management", () => {
     expect(updated.body).toEqual(
       expect.objectContaining({ id: product.id, priceQar: 215 }),
     );
-    expect(await prisma.product.findUnique({ where: { id: product.id } }))
+    expect(await first<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[product.id]))
       .toMatchObject({ priceQar: 215 });
-    const audit = await prisma.adminAuditLog.findFirstOrThrow({ where: { action: "product.update" } });
-    expect(audit.adminUserId).toBe((await prisma.adminUser.findFirstOrThrow()).id);
+    const audit = await requireRow<AdminAuditLogRow>("SELECT * FROM public.\"AdminAuditLog\" WHERE \"action\" IS NOT DISTINCT FROM $1 LIMIT 1",["product.update"]);
+    expect(audit.adminUserId).toBe((await requireRow<AdminUserRow>("SELECT * FROM public.\"AdminUser\" LIMIT 1",[])).id);
     expect(JSON.parse(audit.detail)).toMatchObject({ productId: product.id, priceQar: { from: product.priceQar, to: 215 } });
     expect(updated.body).not.toHaveProperty("stock");
     expect(updated.body).not.toHaveProperty("inStock");
@@ -84,7 +87,7 @@ describe("admin product management", () => {
     const agent = await loggedInAgent();
     expect((await agent.patch(`/api/v1/admin/products/${product.id}`).send({ priceQar: product.priceQar })).status).toBe(200);
     expect((await agent.patch(`/api/v1/admin/products/${product.id}`).send({ priceQar: -1 })).status).toBe(400);
-    expect(await prisma.adminAuditLog.count({ where: { action: "product.update" } })).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"AdminAuditLog\" WHERE \"action\" IS NOT DISTINCT FROM $1",["product.update"])).toBe(0);
   });
 
   it("generates unique stable identifiers for repeated names, capitalizes names and accepts a photo-free product", async () => {
@@ -94,13 +97,13 @@ describe("admin product management", () => {
     const b = await admin.post("/api/v1/admin/products").send(input).expect(201);
     expect(a.body.name).toBe("Garden fern");
     expect(b.body.slug).not.toBe(a.body.slug);
-    const first = await prisma.product.findUniqueOrThrow({ where: { id: a.body.id }, include: { media: true } });
-    const second = await prisma.product.findUniqueOrThrow({ where: { id: b.body.id } });
+    const first = await attachOne(requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[a.body.id]),withMedia);
+    const second = await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[b.body.id]);
     expect(first.sku).toMatch(/^QL-[A-F0-9]{32}$/);
     expect(second.sku).not.toBe(first.sku);
     expect(first.media).toHaveLength(0);
     await admin.patch(`/api/v1/admin/products/${a.body.id}`).send({ name: "new fern" }).expect(200);
-    expect(await prisma.product.findUniqueOrThrow({ where: { id: a.body.id } })).toMatchObject({ name: "New fern", slug: first.slug, sku: first.sku });
+    expect(await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[a.body.id])).toMatchObject({ name: "New fern", slug: first.slug, sku: first.sku });
   });
 
   it("deletes a product that has never been ordered", async () => {
@@ -110,9 +113,9 @@ describe("admin product management", () => {
     const response = await agent.delete(`/api/v1/admin/products/${product.id}`);
 
     expect(response.status).toBe(204);
-    expect(await prisma.product.findUnique({ where: { id: product.id } })).toBeNull();
-    const audit = await prisma.adminAuditLog.findFirstOrThrow({ where: { action: "product.delete" } });
-    expect(audit.adminUserId).toBe((await prisma.adminUser.findFirstOrThrow()).id);
+    expect(await first<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[product.id])).toBeNull();
+    const audit = await requireRow<AdminAuditLogRow>("SELECT * FROM public.\"AdminAuditLog\" WHERE \"action\" IS NOT DISTINCT FROM $1 LIMIT 1",["product.delete"]);
+    expect(audit.adminUserId).toBe((await requireRow<AdminUserRow>("SELECT * FROM public.\"AdminUser\" LIMIT 1",[])).id);
     expect(JSON.parse(audit.detail)).toMatchObject({ productId: product.id });
   });
 
@@ -128,9 +131,9 @@ describe("admin product management", () => {
 
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe("PRODUCT_HAS_ORDERS");
-    expect(await prisma.product.findUnique({ where: { id: product.id } })).not.toBeNull();
-    expect(await prisma.orderItem.count({ where: { productId: product.id } })).toBe(1);
-    expect(await prisma.adminAuditLog.count({ where: { action: "product.delete" } })).toBe(0);
+    expect(await first<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[product.id])).not.toBeNull();
+    expect(await fixtureCount("SELECT count(*) FROM public.\"OrderItem\" WHERE \"productId\" IS NOT DISTINCT FROM $1",[product.id])).toBe(1);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"AdminAuditLog\" WHERE \"action\" IS NOT DISTINCT FROM $1",["product.delete"])).toBe(0);
   });
 
   it("rejects deleting an ordered product at the database level", async () => {
@@ -139,7 +142,7 @@ describe("admin product management", () => {
       .post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`)
       .send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }));
 
-    await expect(prisma.product.delete({ where: { id: product.id } })).rejects.toMatchObject({ code: "P2003" });
+    await expect(fixtureWrite("DELETE FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1",[product.id])).rejects.toMatchObject({ code: "23503" });
   });
 
   it("creates a published priced plant with a valid photograph", async () => {
@@ -167,10 +170,10 @@ describe("admin product management", () => {
       nameAr: "سرخس جديد",
       image: expect.objectContaining({ altText: "New fern in a pot" }),
     }));
-    expect(await prisma.product.findUnique({ where: { slug: "new-fern" }, include: { media: true } }))
+    expect(await attachOptional(first<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",["new-fern"]),withMedia))
       .toMatchObject({ published: true, media: [{ altText: "New fern in a pot" }] });
-    const audit = await prisma.adminAuditLog.findFirstOrThrow({ where: { action: "product.create" } });
-    expect(audit.adminUserId).toBe((await prisma.adminUser.findFirstOrThrow()).id);
+    const audit = await requireRow<AdminAuditLogRow>("SELECT * FROM public.\"AdminAuditLog\" WHERE \"action\" IS NOT DISTINCT FROM $1 LIMIT 1",["product.create"]);
+    expect(audit.adminUserId).toBe((await requireRow<AdminUserRow>("SELECT * FROM public.\"AdminUser\" LIMIT 1",[])).id);
     expect(JSON.parse(audit.detail)).toMatchObject({ productId: response.body.id, priceQar: 90, published: true });
   });
 
@@ -223,7 +226,7 @@ describe("admin product management", () => {
 
     expect(response.status).toBe(201);
     expect(response.body).toMatchObject({ slug: "missing-image", published: true, image: null, photos: [], photosMissing: 3 });
-    expect(await prisma.product.findUniqueOrThrow({ where: { slug: "missing-image" }, include: { media: true } }))
+    expect(await attachOne(requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",["missing-image"]),withMedia))
       .toMatchObject({ published: true, priceQar: 90, media: [] });
     const publicProduct = await request(createApp()).get("/api/v1/products/missing-image").expect(200);
     expect(publicProduct.body).toMatchObject({ image: null, priceQar: 90 });

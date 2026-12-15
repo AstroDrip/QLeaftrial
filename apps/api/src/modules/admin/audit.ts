@@ -1,4 +1,6 @@
-import { prisma } from "../../lib/prisma.js";
+import { randomUUID } from "node:crypto";
+import { rows, execute } from "../../lib/db-query.js";
+import type { QueryExecutor } from "../../lib/pg-transaction.js";
 
 // Who is acting. Taken from the admin session, never from the request body.
 export type Actor = { id: string | null; name: string };
@@ -33,15 +35,14 @@ export function managementAuditRow(actor: Actor, action: "product.create" | "pro
 const MAX_ROWS = 200;
 
 export async function listAudit(filter: { orderNumber?: string; limit?: number }) {
-  const rows = await (prisma as any).adminAuditLog.findMany({
-    where: filter.orderNumber ? { orderNumber: filter.orderNumber } : {},
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    take: Math.min(Math.max(filter.limit ?? 100, 1), MAX_ROWS),
-    select: { id: true, adminName: true, action: true, orderNumber: true, detail: true, createdAt: true },
-  });
-  return rows.map((row: { detail: string }) => {
+  const entries = await rows<{id: string; adminName: string; action: string; orderNumber: string | null; detail: string; createdAt: Date}>(`SELECT "id","adminName","action","orderNumber","detail","createdAt" FROM public."AdminAuditLog" WHERE ($1::text IS NULL OR "orderNumber"=$1) ORDER BY "createdAt" ASC,"id" ASC LIMIT $2`, [filter.orderNumber ?? null, Math.min(Math.max(filter.limit ?? 100, 1), MAX_ROWS)]);
+  return entries.map((row) => {
     let detail: unknown = null;
     try { detail = JSON.parse(row.detail); } catch { /* an unreadable detail is shown as empty, never as an error */ }
     return { ...row, detail };
   });
+}
+
+export async function insertAudit(tx: QueryExecutor, data: ReturnType<typeof auditRow> | ReturnType<typeof managementAuditRow>) {
+  await execute('INSERT INTO public."AdminAuditLog" ("id","adminUserId","adminName","action","orderId","orderNumber","detail") VALUES ($1,$2,$3,$4,$5,$6,$7)', [randomUUID(), data.adminUserId, data.adminName, data.action, "orderId" in data ? data.orderId : null, "orderNumber" in data ? data.orderNumber : null, data.detail], tx);
 }

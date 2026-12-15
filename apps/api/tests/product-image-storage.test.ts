@@ -30,8 +30,8 @@ describe("product image storage", () => {
     );
   });
 
-  it("keeps the validated data URL for SQLite development without calling storage", async () => {
-    vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "sqlite");
+  it("keeps the validated data URL for local development without calling storage", async () => {
+    vi.stubEnv("QLEAVES_STORAGE_MODE", "local");
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
@@ -41,8 +41,8 @@ describe("product image storage", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("uploads PostgreSQL images to Supabase Storage and returns only a public URL", async () => {
-    vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+  it("uploads mock-protocol images to Supabase Storage and returns only a public URL", async () => {
+    vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co/");
     vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_test");
     vi.stubEnv("SUPABASE_PRODUCT_IMAGE_BUCKET", "product-images");
@@ -72,7 +72,7 @@ describe("product image storage", () => {
   });
 
   it("uses bearer authorization only for the legacy service-role JWT", async () => {
-    vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+    vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "legacy-jwt");
     vi.stubEnv("SUPABASE_PRODUCT_IMAGE_BUCKET", "product-images");
@@ -89,7 +89,7 @@ describe("product image storage", () => {
     });
   });
   it("prefers a supplied service-role JWT for storage when both key formats exist", async () => {
-    vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+    vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_test");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "eyJ.fixture.signature");
@@ -101,7 +101,7 @@ describe("product image storage", () => {
   });
 
   it("does not log an upstream storage response body when upload fails", async () => {
-    vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+    vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_test");
     vi.stubEnv("SUPABASE_PRODUCT_IMAGE_BUCKET", "product-images");
@@ -120,6 +120,7 @@ describe("product image storage", () => {
   });
 
   it("deletes an uploaded object when cleanup is requested", async () => {
+    vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_test");
     vi.stubEnv("SUPABASE_PRODUCT_IMAGE_BUCKET", "product-images");

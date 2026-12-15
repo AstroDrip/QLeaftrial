@@ -1,3 +1,4 @@
+import { usesNetworkStorage, validateStorageEndpoint } from "../../lib/storage-mode.js";
 import { randomUUID } from "node:crypto";
 import { ApiError } from "../../middleware/error-handler.js";
 
@@ -66,10 +67,6 @@ export function parseProductImageDataUrl(dataUrl: string): SupportedImage {
   return { ...detected, bytes };
 }
 
-function usesPostgreSql(): boolean {
-  return process.env.QLEAVES_DATABASE_PROVIDER === "postgresql";
-}
-
 export type ProductImageStorageConfig = {
   baseUrl: string;
   bucket: string;
@@ -93,6 +90,7 @@ export function productImageStorageConfig(): ProductImageStorageConfig {
     );
   }
 
+  validateStorageEndpoint(baseUrl);
   return { baseUrl, bucket, apiKey, legacyBearer };
 }
 
@@ -111,6 +109,7 @@ export function publicObjectUrl(baseUrl: string, bucket: string, storagePath: st
 // Returns the bucket path for a URL this app stored in Supabase, or null for
 // bundled images (/media/...) and inline development data URLs.
 export function storagePathFromPublicUrl(url: string): string | null {
+  if (!usesNetworkStorage()) return null;
   const baseUrl = process.env.SUPABASE_URL?.trim().replace(/\/+$/, "");
   const bucket = process.env.SUPABASE_PRODUCT_IMAGE_BUCKET?.trim();
   if (!baseUrl || !bucket) return null;
@@ -129,7 +128,7 @@ export function storageHeaders(apiKey: string, legacyBearer: boolean): Record<st
 export async function storeProductImage(dataUrl: string, slug: string): Promise<StoredProductImage> {
   const parsed = parseProductImageDataUrl(dataUrl);
 
-  if (!usesPostgreSql()) {
+  if (!usesNetworkStorage()) {
     return { url: dataUrl };
   }
 

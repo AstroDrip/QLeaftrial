@@ -1,13 +1,15 @@
+import type { ProductRow } from "../src/lib/db-rows.js";
+import { requireRow } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { invoiceToken, isValidInvoiceToken } from "../src/modules/orders/invoice-link";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
 
 describe("customer invoice links and order change summaries", () => {
   beforeEach(resetDatabase);
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   async function placeOrder(items: Array<{ productId: string; quantity: number }>) {
     const created = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items }));
@@ -57,8 +59,8 @@ describe("customer invoice links and order change summaries", () => {
 
   it("remembers what changed when an edited pending order is accepted", async () => {
     const house = await seededProduct("house-plant");
-    const snake = await prisma.product.findUniqueOrThrow({ where: { slug: "snake-plant" } });
-    const aloe = await prisma.product.findUniqueOrThrow({ where: { slug: "aloe-vera" } });
+    const snake = await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",["snake-plant"]);
+    const aloe = await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",["aloe-vera"]);
     const order = await placeOrder([{ productId: house.id, quantity: 3 }, { productId: snake.id, quantity: 1 }]);
     const admin = await loggedInAgent();
     const pending = (await admin.get("/api/v1/admin/orders")).body.items.find((item: { id: string }) => item.id === order.id);

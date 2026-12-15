@@ -123,6 +123,7 @@ for (const lang of ["en", "ar"] as const) {
     await blog.locator(".admin-blog__header button").click();
     await expect(blog.locator("fieldset.blog-editor")).toBeVisible();
     await noOverflow(page);
+    await page.setViewportSize(info.project.name === "phone" ? { width: 390, height: 844 } : { width: 1280, height: 900 });
     await page.goto("/admin/sales");
     const metrics = page.getByTestId("sales-metrics");
     await expect(metrics.locator(".metric-card")).toHaveCount(4);
@@ -172,15 +173,15 @@ for (const lang of ["en", "ar"] as const) {
     await expect(page.locator('[data-testid="sort-select"]')).toHaveValue("name-asc");
     await login(page);
     await page.goto("/admin/products");
-    await expectReadableSelect(page, ".admin-products-sort select", "dark");
+    await expectReadableSelect(page, ".product-filters__top select", "dark");
     const search = page.locator("#admin-products-search-input");
     await expect(search).toBeVisible();
     await expect(search).toHaveCSS("background-color", "rgb(32, 45, 38)");
     await expect.poll(() => search.evaluate(element => getComputedStyle(element, "::placeholder").color)).toBe("rgb(184, 196, 185)");
     await search.focus();
     await page.keyboard.press("Tab");
-    await expect(page.locator(".admin-products-sort select")).toBeFocused();
-    await expect(page.locator(".admin-products-sort select")).toHaveCSS("outline-color", "rgb(217, 189, 114)");
+    await expect(page.locator(".product-filters__top select")).toBeFocused();
+    await expect(page.locator(".product-filters__top select")).toHaveCSS("outline-color", "rgb(217, 189, 114)");
     await page.goto("/admin/orders");
     await expectReadableSelect(page, ".admin-order-filters select", "dark");
     await page.goto("/admin/invoices");

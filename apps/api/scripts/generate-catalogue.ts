@@ -5,7 +5,7 @@
 // relies on the live, CDN-cached API for the full catalogue, and the web build embeds the committed homepage
 // fallback instead (apps/web/bootstrap/home-fallback.json). The web build fails if it has neither.
 import { buildPublicCatalogue, writeCatalogueFile, writeHomeBootstrapFile } from "../src/lib/catalogue.js";
-import { prisma } from "../src/lib/prisma.js";
+import { closePool } from "../src/lib/pg-pool.js";
 
 try {
   const catalogue = await buildPublicCatalogue();
@@ -20,5 +20,5 @@ try {
   }
   else console.warn(`WARNING: public catalogue snapshot and homepage bootstrap NOT generated (${error instanceof Error ? error.name : "unknown error"}). The web build will use the committed homepage fallback.`);
 } finally {
-  await prisma.$disconnect().catch(() => undefined);
+  await closePool().catch(() => undefined);
 }

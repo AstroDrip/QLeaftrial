@@ -10,14 +10,10 @@ Requirements: Node.js 24 and npm.
 
 ```bash
 npm ci
-# Local SQLite only; never run setup with production credentials.
 npm run setup
-npm run dev
 ```
 
-Open `http://localhost:5173`. The API runs on `http://localhost:3000` and Vite proxies `/api` requests to it. Admin sign-in is at `http://localhost:5173/admin/login`; the temporary local password is stored only in the SQLite development seed. PostgreSQL production seeding requires an operator-supplied password.
-
-The default local database is SQLite at `apps/api/prisma/dev.db`. Product edits in the admin screen are written to that database immediately. Stock is no longer an application feature. Use the [private local copy procedure](docs/deployment/local-production-copy.md) to rehearse against a verified production snapshot, rather than pointing local development at production. The same guide describes the isolated `local-preview` launcher; never run ordinary `npm run dev` with production credentials.
+`setup` launches a fresh disposable PostgreSQL 17 demo and both development servers. Its random demo admin password is printed locally. The cluster and its demo edits are temporary; do not use this as a persistent catalogue. The storefront is at `http://localhost:5173`, API at `http://localhost:3000`. For persistent private data use the [private local copy procedure](docs/deployment/local-production-copy.md) and its guarded preview. Never run ordinary development with production credentials. The PostgreSQL-only backend uses direct `pg` queries; no generated ORM clients are needed.
 
 ## Qatar storefront setup
 
@@ -34,18 +30,15 @@ custom-domain/DNS setup, and deployment health checks are documented in
 ## Verify
 
 ```bash
-npm run prisma:generate -w @qleaves/api
 npm test
 npm run test:pg -w @qleaves/api
 npm run typecheck
 npm run build
 ```
 
-`npm test` runs on SQLite. `npm run test:pg -w @qleaves/api` starts a throwaway local PostgreSQL 17 (the
-`embedded-postgres` development package; no account, nothing leaves the machine), applies the production
-migrations to it, and runs the order transaction, concurrency and idempotency tests that SQLite cannot show.
+`npm test` runs the frontend and all API tests. The API suite uses a disposable PostgreSQL 17 cluster and the historical SQL migration runner. `npm run test:pg -w @qleaves/api` runs the focused PostgreSQL regression subset. Browser tests start a separate disposable cluster and simulated providers.
 
-Additional read-only TypeScript audits (after generating both Prisma clients):
+Additional read-only TypeScript audits:
 
 ```bash
 npm run typecheck:tools -w @qleaves/api

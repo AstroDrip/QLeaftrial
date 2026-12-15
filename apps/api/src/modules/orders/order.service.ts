@@ -1,28 +1,20 @@
-import { createHash, randomInt } from "node:crypto";
-import { prisma } from "../../lib/prisma.js";
+import { createHash, randomInt, randomUUID } from "node:crypto";
+import { rows, first, execute, transaction } from "../../lib/db-query.js";
+import type { OrderRow } from "../../lib/db-rows.js";
+import { safeDbInteger } from "../../lib/pg-values.js";
+import { isConstraintViolation, isPgUnavailable } from "../../lib/pg-errors.js";
+import { attachAdmin, attachLines, readOrderByKey, readOrder, readAdminOrder, requireAdminOrder, orderProducts, insertOrderItem, insertLocation, updateLockedOrder, isDeletable, type OrderWithLines } from "./order.repository.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { getStoreSettings } from "../admin/store-settings.service.js";
 import { fawranRecipient } from "./fawran.js";
 import type { AcceptEditedOrderInput, CreateOrderInput } from "./order.schemas.js";
-import type { PrismaClient as SqlitePrismaClient } from "../../../generated/sqlite/index.js";
 import type { OrderChange } from "./order-changes.js";
 import { deliveryChargeToConfirm } from "../../lib/delivery.js";
 import { isInQatar, municipalityAt, reverseGeocode } from "../../lib/geo/qatar.js";
 import { isQatarContactPhone } from "./qatar-phone.js";
 import { financiallyProtectedIds } from "./order-financial-history.js";
-import { auditRow, type Actor } from "../admin/audit.js";
+import { auditRow, insertAudit, type Actor } from "../admin/audit.js";
 import { recordNotification, requestSheetSync } from "../notifications/outbox.js";
-
-// Every order read returns its lines and, when there is one, its confirmed delivery location.
-const ORDER_INCLUDE = { items: true, deliveryLocation: true } as const;
-// Admin screens also see whether each order's notification emails were delivered.
-const ADMIN_ORDER_INCLUDE = {
-  ...ORDER_INCLUDE,
-  notifications: {
-    orderBy: { createdAt: "asc" },
-    select: { id: true, eventType: true, status: true, attempts: true, lastErrorCode: true, sentAt: true, nextAttemptAt: true },
-  },
-} as const;
 
 // A confirmation older than this (or from the future) is treated as stale: the customer must confirm again.
 const LOCATION_CONFIRMATION_MAX_AGE_MS = 6 * 60 * 60 * 1000;
@@ -58,10 +50,6 @@ function checkedLocation(location: CreateOrderInput["deliveryLocation"], now = D
     confirmedAt,
   };
 }
-
-// Both generated clients expose the same application models; this removes the
-// provider union from query method overloads without weakening query typing.
-const db = prisma as unknown as SqlitePrismaClient;
 
 const QATAR_UTC_OFFSET = "+03:00";
 
@@ -142,29 +130,13 @@ function orderNumber() {
   return `QL-${year}${month}${day}-${suffix}`;
 }
 
-function uniqueViolationOn(error: unknown, field: string): boolean {
-  if (!error || typeof error !== "object" || (error as { code?: unknown }).code !== "P2002") return false;
-  const target = (error as { meta?: { target?: unknown } }).meta?.target;
-  const fields = Array.isArray(target) ? target.map(String) : typeof target === "string" ? [target] : [];
-  // Some drivers only report the index name, so match that too.
-  return fields.some((name) => name === field || name.includes(field)) ||
-    String((error as { message?: unknown }).message ?? "").includes(field);
+function uniqueViolationOn(error: unknown, field: "idempotencyKey"|"orderNumber"): boolean {
+  return isConstraintViolation(error,"23505",`Order_${field}_key`);
 }
-
-// PostgreSQL gave up on a transaction because of a clash with another one (a deadlock or a serialisation failure).
-// Nothing was written, so the same request can safely run again.
-function transientConflict(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const { code, message } = error as { code?: unknown; message?: unknown };
-  const detail = `${String(code ?? "")} ${String(message ?? "")} ${JSON.stringify((error as { meta?: unknown }).meta ?? {})}`;
-  return code === "P2034" || /40P01|40001|deadlock detected|could not serialize/i.test(detail);
-}
-
-const TRANSIENT_ATTEMPTS = 3;
 
 const ORDER_NUMBER_ATTEMPTS = 3;
 
-export type CreatedOrder = Awaited<ReturnType<typeof insertOrder>>;
+export type CreatedOrder = OrderWithLines;
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
@@ -185,7 +157,7 @@ export function requestFingerprint(input: CreateOrderInput): string {
  * returns someone else's order, and never places a second one.
  */
 export async function findOrderForKey(idempotencyKey: string, fingerprint: string): Promise<CreatedOrder | null> {
-  const existing = await db.order.findUnique({ where: { idempotencyKey }, include: ORDER_INCLUDE });
+  const existing = await readOrderByKey(idempotencyKey);
   if (!existing) return null;
   if (existing.requestFingerprint && existing.requestFingerprint !== fingerprint) {
     throw new ApiError(409, "IDEMPOTENCY_KEY_REUSED", "This order request does not match the order already received with the same key");
@@ -219,7 +191,6 @@ export async function createOrder(
   }
 
   let numberClashes = 0;
-  let transientFailures = 0;
   for (;;) {
     try {
       return { order: await insertOrder(input, idempotencyKey, fingerprint), replayed: false };
@@ -229,14 +200,21 @@ export async function createOrder(
         if (winner) return { order: winner, replayed: true };
       }
       if (uniqueViolationOn(error, "orderNumber") && ++numberClashes < ORDER_NUMBER_ATTEMPTS) continue;
-      if (transientConflict(error) && ++transientFailures < TRANSIENT_ATTEMPTS) continue;
+      // A network failure may be an uncertain commit; read back the idempotent result, never blindly replay.
+      if (isPgUnavailable(error)) {
+        const winner = await findOrderForKey(idempotencyKey,fingerprint).catch(readError => {
+          if (isPgUnavailable(readError)) return null;
+          throw readError;
+        });
+        if (winner) return {order:winner,replayed:true};
+      }
       throw error;
     }
   }
 }
 
 async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fingerprint: string) {
-  return db.$transaction(async (tx) => {
+  return transaction(async tx => {
     const quantities = new Map<string, number>();
     for (const item of input.items) {
       quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
@@ -247,12 +225,7 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
 
     // Prices, names and SKUs come from the database at this moment, never from the request; the order
     // items keep them as a snapshot so later price or name changes never rewrite an old order.
-    const products = await tx.product.findMany({
-      // A published product without a real price can never be bought.
-      where: { id: { in: [...quantities.keys()] }, published: true, priceQar: { gt: 0 } },
-      select: { id: true, name: true, sku: true, priceQar: true },
-      orderBy: { id: "asc" },
-    });
+    const products = await orderProducts([...quantities.keys()],true,tx);
     if (products.length !== quantities.size) {
       throw new ApiError(400, "PRODUCT_NOT_FOUND", "One or more products are unavailable");
     }
@@ -274,42 +247,23 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
       quantity: quantities.get(product.id)!,
     }));
 
-    const order = await tx.order.create({
-      data: {
-        orderNumber: orderNumber(),
-        idempotencyKey,
-        requestFingerprint: fingerprint,
-        customerName: input.customerName,
-        phone: input.phone,
-        email: input.email,
-        addressLine1: input.addressLine1,
-        // With a confirmed pin, the order's area is the municipality the pin is in (so the two can never disagree).
-        area: (input.deliveryLocation && municipalityAt(input.deliveryLocation.latitude, input.deliveryLocation.longitude)?.label) || input.area,
-        deliveryNotes: input.deliveryNotes,
-        paymentMethod: input.paymentMethod,
-        transactionReference: input.transactionReference,
-        subtotalQar: priced,
-        // The owner confirms delivery charges for every new order. Zero is an unset fee,
-        // not a free-delivery offer; the pending flag remains until an admin confirms it.
-        deliveryFeeQar: 0,
-        deliveryChargePending: deliveryChargeToConfirm(priced),
-        // Saved in the same transaction as the order, so an order and its location are never separated.
-        ...(input.deliveryLocation ? { deliveryLocation: { create: checkedLocation(input.deliveryLocation)! } } : {}),
-        deliveryLocationManual: !input.deliveryLocation && input.deliveryLocationManual === true,
-        items: { create: items },
-      },
-      include: ORDER_INCLUDE,
-    });
+    const orderId = randomUUID();
+    if(!Number.isSafeInteger(priced)||priced>2147483647)throw new ApiError(400,"VALIDATION_ERROR","Order total is too large");
+    await execute(`INSERT INTO public."Order" ("id","orderNumber","idempotencyKey","requestFingerprint","customerName","phone","email","addressLine1","area","deliveryNotes","paymentMethod","transactionReference","subtotalQar","deliveryFeeQar","deliveryChargePending","deliveryLocationManual","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14,$15,$16)`, [orderId,orderNumber(),idempotencyKey,fingerprint,input.customerName,input.phone,input.email,input.addressLine1,(input.deliveryLocation&&municipalityAt(input.deliveryLocation.latitude,input.deliveryLocation.longitude)?.label)||input.area,input.deliveryNotes??null,input.paymentMethod,input.transactionReference??null,priced,deliveryChargeToConfirm(priced),!input.deliveryLocation&&input.deliveryLocationManual===true,new Date()],tx);
+    for(const item of items)await insertOrderItem(tx,orderId,item);
+    if(input.deliveryLocation)await insertLocation(tx,orderId,checkedLocation(input.deliveryLocation)!);
+    const order=await readOrder(orderId,tx);
+    if(!order)throw new Error("Inserted order missing");
     // The admin's new-order email is recorded with the order itself: both are saved or neither is.
     await recordNotification(tx, { orderId: order.id, eventType: "ORDER_CREATED", dedupeKey: `order-created:${order.id}` });
     // And its Google Sheet job (the sheet only lists completed, paid orders, so for now this has nothing to write).
     await requestSheetSync(tx, order.id);
     return order;
-  });
+  }, {attempts:3});
 }
 
 export async function listOrders(includeArchived = false) {
-  const orders = await db.order.findMany({ where: includeArchived ? {} : { archivedAt: null }, orderBy: { createdAt: "desc" }, include: ADMIN_ORDER_INCLUDE });
+  const orders = await attachAdmin(await rows<OrderRow>(`SELECT * FROM public."Order" ${includeArchived?"":'WHERE "archivedAt" IS NULL'} ORDER BY "createdAt" DESC,"id" ASC`));
   const protectedIds = includeArchived ? new Set<string>() : await financiallyProtectedIds(orders.map(order => order.id));
   return orders.map(order => ({ ...order, hasFinancialHistory: protectedIds.has(order.id) }));
 }
@@ -317,8 +271,8 @@ export async function listOrders(includeArchived = false) {
 export async function updateOrderStatus(id: string, status: OrderStatusInput, actor: Actor, restore = false, keepPayment = false) {
   const persistedStatus = normalizeStatus(status);
 
-  return db.$transaction(async (tx) => {
-    const order = await tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+  return transaction(async tx => {
+    const order = await readAdminOrder(id,tx,true);
     if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
 
     if (order.status === persistedStatus && !restore) return order;
@@ -337,38 +291,25 @@ export async function updateOrderStatus(id: string, status: OrderStatusInput, ac
       if (order.sheetSyncedAt || (order.paymentStatus === "PAID" ? !keepPayment || !order.refundRequiredAt : !!order.refundRequiredAt || !!order.paymentVerifiedAt || keepPayment)) {
         throw new ApiError(409, "ORDER_PAYMENT_FINAL", "Resolve this order's financial follow-up before restoring it");
       }
-      const orderable = await tx.product.count({
-        where: { id: { in: order.items.map((item) => item.productId) }, published: true, priceQar: { gt: 0 } },
-      });
+      const orderable = (await orderProducts(order.items.map(item=>item.productId),true,tx)).length;
       if (!order.items.length || orderable !== new Set(order.items.map((item) => item.productId)).size) {
         throw new ApiError(409, "PRODUCT_NOT_AVAILABLE", "Restore requires all plants to be published and priced");
       }
     }
 
-    // The status is changed only if it is still what was just read. Two requests arriving together (a double tap,
-    // two admins) cannot both win or produce duplicate state changes.
-    const written = await tx.order.updateMany({
-      where: { id, status: currentStatus, archivedAt: null, ...(restore ? { paymentStatus: order.paymentStatus, refundRequiredAt: order.refundRequiredAt, sheetSyncedAt: order.sheetSyncedAt } : {}) },
-      data: { status: persistedStatus, ...(restore ? (keepPayment ? { refundRequiredAt: null } : { paymentStatus: "PENDING", transactionReference: null, paymentVerifiedAt: null, paymentVerifiedBy: null }) : {}) },
-    });
-    if (written.count !== 1) throw new ApiError(409, "ORDER_CHANGED", "This order was just changed by someone else. Reload and try again");
-
-    let refundRequired = false;
-    if (persistedStatus === "CANCELLED") {
-      // The status write holds the row lock. Read payment again in case a confirmation won just before it.
-      const latest = await tx.order.findUniqueOrThrow({ where: { id }, select: { paymentStatus: true } });
-      refundRequired = latest.paymentStatus === "PAID";
-      if (refundRequired) await tx.order.update({ where: { id }, data: { refundRequiredAt: new Date() } });
-    }
-    await tx.adminAuditLog.create({ data: auditRow(actor, "order.status", order, { from: currentStatus, to: persistedStatus, ...(currentStatus === "DELIVERED" ? { reopened: true, paymentRetained: order.paymentStatus === "PAID" } : {}), ...(restore ? { restored: true, ...(keepPayment ? { paymentRetained: true, refundFollowUp: "WITHDRAWN_ORDER_RESTORED", previousRefundRequiredAt: order.refundRequiredAt } : {}) } : {}), ...(refundRequired ? { refundFollowUp: "REQUIRED" } : {}) }) });
+    // Parent row is locked before reading state and financial history. All writes use the same transaction.
+    await updateLockedOrder(tx,id,{status:persistedStatus,...(restore?(keepPayment?{refundRequiredAt:null}:{paymentStatus:"PENDING",transactionReference:null,paymentVerifiedAt:null,paymentVerifiedBy:null}):{})});
+    const refundRequired=persistedStatus==="CANCELLED"&&order.paymentStatus==="PAID";
+    if(refundRequired)await updateLockedOrder(tx,id,{refundRequiredAt:new Date()});
+    await insertAudit(tx,auditRow(actor,"order.status",order,{from:currentStatus,to:persistedStatus,...(currentStatus==="DELIVERED"?{reopened:true,paymentRetained:order.paymentStatus==="PAID"}:{}),...(restore?{restored:true,...(keepPayment?{paymentRetained:true,refundFollowUp:"WITHDRAWN_ORDER_RESTORED",previousRefundRequiredAt:order.refundRequiredAt}:{})}:{}),...(refundRequired?{refundFollowUp:"REQUIRED"}:{})}));
     await requestSheetSync(tx, id);
-    return tx.order.findUniqueOrThrow({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+    return requireAdminOrder(id,tx);
   });
 }
 
 export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInput, actor: Actor) {
-  return db.$transaction(async (tx: any) => {
-    const order = await tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+  return transaction(async tx => {
+    const order = await readAdminOrder(id,tx,true);
     if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
     if (order.status !== "PENDING") {
       throw new ApiError(409, "ORDER_NOT_PENDING", "Only pending orders can be edited before acceptance");
@@ -379,18 +320,14 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
     if (order.paymentStatus === "PAID") {
       throw new ApiError(409, "ORDER_PAYMENT_FINAL", "Use Accept without edits for a paid order");
     }
-    const claimed = await tx.order.updateMany({
-      where: { id, status: "PENDING", paymentStatus: { not: "PAID" } },
-      data: { status: "CONFIRMED" },
-    });
-    if (claimed.count !== 1) throw new ApiError(409, "ORDER_CHANGED", "This order was just changed by someone else. Reload and try again");
+    await updateLockedOrder(tx,id,{status:"CONFIRMED"});
 
     const editIds = input.items.map((item) => item.orderItemId);
     if (new Set(editIds).size !== editIds.length || input.items.length !== order.items.length) {
       throw new ApiError(400, "INVALID_ORDER_EDIT", "Every order line must be included exactly once");
     }
 
-    const originalById = new Map<string, any>(order.items.map((item: any) => [item.id, item]));
+    const originalById = new Map(order.items.map(item=>[item.id,item] as const));
     for (const edit of input.items) {
       if (!originalById.has(edit.orderItemId)) {
         throw new ApiError(400, "INVALID_ORDER_EDIT", "Edited order contains an unknown order line");
@@ -403,14 +340,11 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
     }
 
     const targetIds = [...new Set(included.map((item) => item.productId))];
-    const products = await tx.product.findMany({
-      where: { id: { in: targetIds } },
-      select: { id: true, name: true, sku: true, priceQar: true, published: true },
-    });
+    const products=await orderProducts(targetIds,false,tx);
     if (products.length !== targetIds.length) {
       throw new ApiError(400, "PRODUCT_NOT_FOUND", "One or more replacement products are unavailable");
     }
-    const productById = new Map<string, any>(products.map((product: any) => [product.id, product]));
+    const productById = new Map(products.map(product=>[product.id,product] as const));
 
     for (const edit of included) {
       const original = originalById.get(edit.orderItemId)!;
@@ -451,30 +385,13 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
       }
     }
 
-    await tx.orderItem.deleteMany({ where: { orderId: id } });
-    for (const line of replacementLines) {
-      await tx.orderItem.create({ data: { orderId: id, ...line } });
-    }
-
-    await tx.adminAuditLog.create({
-      data: auditRow(actor, "order.edit", order, {
-        status: { from: "PENDING", to: "CONFIRMED" },
-        subtotalQar: { from: order.subtotalQar, to: subtotalQar },
-        changes: changes.length,
-      }),
-    });
-    await requestSheetSync(tx, id);
-    return tx.order.update({
-      where: { id },
-      data: {
-        status: "CONFIRMED",
-        subtotalQar,
-        editSummary: changes.length ? JSON.stringify(changes) : null,
-        // An edit can move the subtotal across the threshold; a charge an admin already confirmed is kept.
-        ...(order.deliveryFeeConfirmedAt ? {} : { deliveryChargePending: deliveryChargeToConfirm(subtotalQar) }),
-      },
-      include: ADMIN_ORDER_INCLUDE,
-    });
+    if(!Number.isSafeInteger(subtotalQar)||subtotalQar>2147483647)throw new ApiError(400,"VALIDATION_ERROR","Order total is too large");
+    await execute('DELETE FROM public."OrderItem" WHERE "orderId"=$1',[id],tx);
+    for(const line of replacementLines)await insertOrderItem(tx,id,line);
+    await insertAudit(tx,auditRow(actor,"order.edit",order,{status:{from:"PENDING",to:"CONFIRMED"},subtotalQar:{from:order.subtotalQar,to:subtotalQar},changes:changes.length}));
+    await requestSheetSync(tx,id);
+    await updateLockedOrder(tx,id,{status:"CONFIRMED",subtotalQar,editSummary:changes.length?JSON.stringify(changes):null,...(order.deliveryFeeConfirmedAt?{}:{deliveryChargePending:deliveryChargeToConfirm(subtotalQar)})});
+    return requireAdminOrder(id,tx);
   });
 }
 
@@ -482,29 +399,20 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
 // A charge can be corrected while the order is open; every confirmation or correction is recorded with the admin's
 // name. Once the order is paid the charge is final: the customer has already paid a total that included it.
 export async function confirmDeliveryFee(id: string, deliveryFeeQar: number, actor: Actor) {
-  return db.$transaction(async (tx: any) => {
-    const order = await tx.order.findUnique({
-      where: { id },
-      select: { id: true, orderNumber: true, status: true, paymentStatus: true, deliveryFeeQar: true, deliveryFeeConfirmedAt: true },
-    });
+  return transaction(async tx => {
+    const order = await readAdminOrder(id,tx,true);
     if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
     if (order.status === "CANCELLED") throw new ApiError(409, "ORDER_CLOSED", "A declined order cannot be changed");
     if (order.paymentStatus === "PAID") {
       throw new ApiError(409, "DELIVERY_FEE_FINAL", "This order is already paid, so its delivery charge can no longer be changed");
     }
     const previous: number | null = order.deliveryFeeConfirmedAt ? order.deliveryFeeQar : null;
-    if (previous === deliveryFeeQar) return tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+    if (previous === deliveryFeeQar) return requireAdminOrder(id,tx);
 
-    // The conditions are repeated in the write itself, so a payment or a decline that lands at the same moment
-    // cannot slip in between the check above and this update.
-    const written = await tx.order.updateMany({
-      where: { id, status: { not: "CANCELLED" }, paymentStatus: { not: "PAID" } },
-      data: { deliveryFeeQar, deliveryChargePending: false, deliveryFeeConfirmedAt: new Date(), deliveryFeeConfirmedBy: actor.name },
-    });
-    if (written.count !== 1) throw new ApiError(409, "ORDER_CHANGED", "This order was just changed by someone else. Reload and try again");
-    await tx.adminAuditLog.create({ data: auditRow(actor, "order.deliveryFee", order, { from: previous, to: deliveryFeeQar }) });
+    await updateLockedOrder(tx,id,{deliveryFeeQar,deliveryChargePending:false,deliveryFeeConfirmedAt:new Date(),deliveryFeeConfirmedBy:actor.name});
+    await insertAudit(tx,auditRow(actor,"order.deliveryFee",order,{from:previous,to:deliveryFeeQar}));
     await requestSheetSync(tx, id);
-    return tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+    return requireAdminOrder(id,tx);
   });
 }
 
@@ -517,13 +425,10 @@ export async function updatePaymentStatus(
   paymentStatus: "PAID" | "PENDING",
   actor: Actor,
 ) {
-  return db.$transaction(async (tx: any) => {
-    const order = await tx.order.findUnique({
-      where: { id },
-      select: { id: true, orderNumber: true, status: true, paymentMethod: true, paymentStatus: true, deliveryChargePending: true, subtotalQar: true, deliveryFeeQar: true, archivedAt: true, paymentVerifiedAt: true, paymentVerifiedBy: true },
-    });
+  return transaction(async tx => {
+    const order = await readAdminOrder(id,tx,true);
     if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
-    if (order.paymentStatus === paymentStatus) return tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+    if (order.paymentStatus === paymentStatus) return requireAdminOrder(id,tx);
     if (order.archivedAt) throw new ApiError(409, "ORDER_ARCHIVED", "Unarchive this order before correcting payment");
     if (order.paymentStatus === "PAID" && order.status === "CANCELLED") {
       throw new ApiError(409, "ORDER_PAYMENT_FINAL", "A closed order's verified payment record is final");
@@ -534,47 +439,28 @@ export async function updatePaymentStatus(
         throw new ApiError(409, "DELIVERY_CHARGE_PENDING", "Confirm the delivery charge before marking this order paid");
       }
     }
-    const written = await tx.order.updateMany({
-      where: {
-        id,
-        paymentStatus: order.paymentStatus,
-        archivedAt: null,
-        ...(paymentStatus === "PAID"
-          ? { status: { not: "CANCELLED" }, deliveryChargePending: false }
-          : { status: { not: "CANCELLED" } }),
-      },
-      data: {
-        paymentStatus,
-        ...(paymentStatus === "PAID"
-          ? { paymentVerifiedAt: new Date(), paymentVerifiedBy: actor.name }
-          : { paymentVerifiedAt: null, paymentVerifiedBy: null }),
-      }
-    });
-    if (written.count !== 1) throw new ApiError(409, "ORDER_CHANGED", "This order was just changed by someone else. Reload and try again");
-    await tx.adminAuditLog.create({ data: auditRow(actor, "order.payment", order, { from: order.paymentStatus, to: paymentStatus, ...(paymentStatus === "PENDING" ? { previousVerifiedAt: order.paymentVerifiedAt, previousVerifiedBy: order.paymentVerifiedBy } : {}) }) });
+    if(order.status==="CANCELLED")throw new ApiError(409,"ORDER_CHANGED","This order was just changed by someone else. Reload and try again");
+    await updateLockedOrder(tx,id,{paymentStatus,...(paymentStatus==="PAID"?{paymentVerifiedAt:new Date(),paymentVerifiedBy:actor.name}:{paymentVerifiedAt:null,paymentVerifiedBy:null})});
+    await insertAudit(tx,auditRow(actor,"order.payment",order,{from:order.paymentStatus,to:paymentStatus,...(paymentStatus==="PENDING"?{previousVerifiedAt:order.paymentVerifiedAt,previousVerifiedBy:order.paymentVerifiedBy}:{})}));
     await requestSheetSync(tx, id);
-    return tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+    return requireAdminOrder(id,tx);
   });
 }
 
 /** Archive changes workspace visibility only, never the financial or delivery status. */
 export async function setOrderArchived(id: string, archived: boolean, actor: Actor) {
-  return db.$transaction(async (tx) => {
-    const order = await tx.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+  return transaction(async tx => {
+    const order = await readAdminOrder(id,tx,true);
     if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
     if (order.status !== "DELIVERED" || order.paymentStatus !== "PAID" || order.refundRequiredAt || order.deliveryChargePending) {
       throw new ApiError(409, "ORDER_NOT_ARCHIVABLE", "Only paid delivered orders with final delivery charges and no refund follow-up can be archived or restored");
     }
     if (Boolean(order.archivedAt) === archived) return order;
     const archivedAt = archived ? new Date() : null;
-    const written = await tx.order.updateMany({
-      where: { id, status: "DELIVERED", paymentStatus: "PAID", refundRequiredAt: null, deliveryChargePending: false, archivedAt: order.archivedAt },
-      data: { archivedAt },
-    });
-    if (written.count !== 1) throw new ApiError(409, "ORDER_CHANGED", "This order was just changed by someone else. Reload and try again");
-    await tx.adminAuditLog.create({ data: auditRow(actor, archived ? "order.archive" : "order.unarchive", order, { from: order.archivedAt, to: archivedAt }) });
+    await updateLockedOrder(tx,id,{archivedAt});
+    await insertAudit(tx,auditRow(actor,archived?"order.archive":"order.unarchive",order,{from:order.archivedAt,to:archivedAt}));
     // Do not request a new Sheet row or email: the order's existing row, eligibility and jobs are unchanged.
-    return tx.order.findUniqueOrThrow({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+    return requireAdminOrder(id,tx);
   });
 }
 
@@ -582,74 +468,29 @@ export async function deleteOrder(id: string, actor: Actor) {
   await deleteOrders([id], actor);
 }
 
-export function deletableOrdersWhere(status?: "CANCELLED" | "DELIVERED") {
-  return { status: status ?? { in: ["CANCELLED", "DELIVERED"] as ("CANCELLED" | "DELIVERED")[] },
-    paymentStatus: { not: "PAID" as const }, paymentVerifiedAt: null, refundRequiredAt: null, sheetSyncedAt: null, archivedAt: null };
-}
-
-export async function deleteOrders(ids: string[], actor: Actor, tab?: "CANCELLED" | "DELIVERED") {
-  return db.$transaction(async (transaction) => {
-    const orders = await transaction.order.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, orderNumber: true, status: true, paymentStatus: true, updatedAt: true },
-    });
-    if (!tab && orders.length !== ids.length) {
-      throw new ApiError(404, "ORDER_NOT_FOUND", "One or more orders were not found");
-    }
-    const protectedIds = await financiallyProtectedIds(orders.map(order => order.id), transaction);
-    let deleted = 0;
-    for (const order of orders.sort((a, b) => a.id.localeCompare(b.id))) {
-      const result = protectedIds.has(order.id) ? { count: 0 } : await transaction.order.deleteMany({ where: { ...deletableOrdersWhere(tab), id: order.id, updatedAt: order.updatedAt } });
-      if (!result.count) {
-        if (tab) continue;
-        throw new ApiError(409, "ORDER_NOT_DELETABLE", "Only declined or completed orders without payment or accounting follow-up can be deleted");
-      }
-      await transaction.adminAuditLog.create({ data: auditRow(actor, "order.delete", order, { status: order.status, paymentStatus: order.paymentStatus }) });
-      deleted++;
-    }
-    return deleted;
-  });
+export async function deleteOrders(ids:string[],actor:Actor,tab?:"CANCELLED"|"DELIVERED") {
+  return transaction(async tx=>{
+    const orders=await rows<OrderRow>('SELECT * FROM public."Order" WHERE "id"=ANY($1::text[]) ORDER BY "id" FOR UPDATE',[ids],tx);
+    if(!tab&&orders.length!==ids.length)throw new ApiError(404,"ORDER_NOT_FOUND","One or more orders were not found");
+    const protectedIds=await financiallyProtectedIds(orders.map(o=>o.id),tx);let deleted=0;
+    for(const order of orders){
+      if(protectedIds.has(order.id)||!isDeletable(order,tab)){if(tab)continue;throw new ApiError(409,"ORDER_NOT_DELETABLE","Only declined or completed orders without payment or accounting follow-up can be deleted");}
+      await execute('DELETE FROM public."Order" WHERE "id"=$1',[order.id],tx);
+      await insertAudit(tx,auditRow(actor,"order.delete",order,{status:order.status,paymentStatus:order.paymentStatus}));deleted++;
+    }return deleted;
+  },{attempts:3});
 }
 
 export async function dashboardStats() {
   const { start, end } = qatarDayRange();
-  const [ordersToday, pendingOrders, confirmedOrders, pending] = await Promise.all([
-    db.order.count({ where: { createdAt: { gte: start, lt: end } } }),
-    db.order.count({ where: { status: "PENDING" } }),
-    db.order.count({ where: { status: "CONFIRMED" } }),
-    db.order.aggregate({
-      _sum: { subtotalQar: true, deliveryFeeQar: true },
-      where: { paymentStatus: "PENDING", status: { not: "CANCELLED" } },
-    }),
-  ]);
-  return {
-    ordersToday,
-    pendingOrders,
-    confirmedOrders,
-    // What is still to be collected: goods plus the delivery charges confirmed so far.
-    pendingPayoutsQar: (pending._sum.subtotalQar ?? 0) + (pending._sum.deliveryFeeQar ?? 0),
-    pendingMerchandiseQar: pending._sum.subtotalQar ?? 0,
-    pendingDeliveryQar: pending._sum.deliveryFeeQar ?? 0,
-  };
+  const stats=await first<{today:string;pending:string;confirmed:string;merchandise:string;delivery:string}>(`SELECT count(*) FILTER(WHERE "createdAt">=$1 AND "createdAt"<$2) AS today,count(*) FILTER(WHERE "status"='PENDING') AS pending,count(*) FILTER(WHERE "status"='CONFIRMED') AS confirmed,COALESCE(sum("subtotalQar") FILTER(WHERE "paymentStatus"='PENDING' AND "status"<>'CANCELLED'),0) AS merchandise,COALESCE(sum("deliveryFeeQar") FILTER(WHERE "paymentStatus"='PENDING' AND "status"<>'CANCELLED'),0) AS delivery FROM public."Order"`,[start,end]);
+  if(!stats)throw new Error("Dashboard aggregate missing");
+  const merchandise=safeDbInteger(stats.merchandise),delivery=safeDbInteger(stats.delivery);
+  return {ordersToday:safeDbInteger(stats.today),pendingOrders:safeDbInteger(stats.pending),confirmedOrders:safeDbInteger(stats.confirmed),pendingPayoutsQar:safeDbInteger(merchandise+delivery),pendingMerchandiseQar:merchandise,pendingDeliveryQar:delivery};
 }
 
 export async function salesReport(from?: Date, to?: Date) {
-  const where = {
-    status: "DELIVERED" as const,
-    ...(from || to
-      ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } }
-      : {}),
-  };
-  const orders = await db.order.findMany({
-    where,
-    select: {
-      subtotalQar: true,
-      deliveryFeeQar: true,
-      createdAt: true,
-      paymentStatus: true,
-      items: { select: { productId: true, productName: true, quantity: true } },
-    },
-  });
+  const orders=await attachLines(await rows<OrderRow>(`SELECT * FROM public."Order" WHERE "status"='DELIVERED' AND ($1::timestamp IS NULL OR "createdAt">=$1) AND ($2::timestamp IS NULL OR "createdAt"<$2) ORDER BY "id"`,[from??null,to??null]));
 
   // "revenue" figures are merchandise only, as they always were. Delivery charges and the totals customers actually
   // pay are reported beside them, never mixed in.
@@ -703,6 +544,3 @@ export async function salesReport(from?: Date, to?: Date) {
       .map(([date, values]) => ({ date, ...values })),
   };
 }
-
-/** The order shape the admin lists show (shared with order-lists.ts). */
-export const ADMIN_ORDER_INCLUDE_FOR_LISTS = ADMIN_ORDER_INCLUDE;

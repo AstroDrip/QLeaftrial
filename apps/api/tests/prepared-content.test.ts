@@ -1,11 +1,11 @@
+import type { ProductRow } from "../src/lib/db-rows.js";
+import { insertProductFixture, requireRow, fixtureWriteRow } from "./sql-fixtures.js";
 import { describe, expect, it } from "vitest";
 import { CONTENT_FIELDS, compareRow, parseCsv, prepareRows } from "../src/lib/prepared-content";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { prisma } from "../src/lib/prisma";
-import { TEST_DATABASE_FILE } from "./test-database-path";
 
 const csv = (rows: Record<string, string>[]) => {
   const keys = Object.keys(rows[0]);
@@ -42,11 +42,11 @@ describe("prepared catalogue content", () => {
     writeFileSync(master, input.master); writeFileSync(ready, input.ready);
     for (const index of [0, 1]) {
       const row = prepared.ready[index];
-      await prisma.product.create({ data: { id: row.id, slug: row.slug, sku: row.sku, name: "Fixture", category: "fixture", priceQar: 20, costPrice: 0, updatedAt: row.updatedAt, ...row.old, ...(index === 1 ? { light: "new client value" } : {}) } });
+      await insertProductFixture({ id: row.id, slug: row.slug, sku: row.sku, name: "Fixture", category: "fixture", priceQar: 20, costPrice: 0, updatedAt: row.updatedAt, ...row.old, ...(index === 1 ? { light: "new client value" } : {}) });
     }
     const held = input.rows[0];
-    await prisma.product.create({ data: { id: held.id, slug: held.slug, sku: held.sku, name: "Held fixture", category: "fixture", priceQar: 20, costPrice: 0, description: "Original" } });
-    const run = (...args: string[]) => JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "scripts/prepared-content-update.ts", `--sqlite=${TEST_DATABASE_FILE}`, ...args], { encoding: "utf8", env: { ...process.env, DATABASE_URL: "", DIRECT_URL: "" } }));
+    await insertProductFixture({ id: held.id, slug: held.slug, sku: held.sku, name: "Held fixture", category: "fixture", priceQar: 20, costPrice: 0, description: "Original" });
+    const run = (...args: string[]) => JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "scripts/prepared-content-update.ts", "--postgresql", "--approved-production-content-write", "--approved-final-content-write", ...args], { encoding: "utf8", env: { ...process.env } }));
     const args = [`--master=${master}`, `--ready=${ready}`];
     const preview = run(...args);
     expect(preview.ready).toEqual([prepared.ready[0].id]);
@@ -55,24 +55,24 @@ describe("prepared catalogue content", () => {
     expect(applied.updated).toEqual([prepared.ready[0].id]);
     expect(JSON.parse(readFileSync(backup, "utf8")).rows).toHaveLength(1);
     expect(run(...args).alreadyApplied).toContain(prepared.ready[0].id);
-    expect((await prisma.product.findUniqueOrThrow({ where: { id: held.id } })).description).toBe("Original");
-    expect((await prisma.product.findUniqueOrThrow({ where: { id: prepared.ready[1].id } })).light).toBe("new client value");
+    expect((await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[held.id])).description).toBe("Original");
+    expect((await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[prepared.ready[1].id])).light).toBe("new client value");
     expect(run(`--rollback=${backup}`, "--apply").restored).toEqual([prepared.ready[0].id]);
-    const restored = await prisma.product.findUniqueOrThrow({ where: { id: prepared.ready[0].id } });
+    const restored = await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[prepared.ready[0].id]);
     expect(restored.description).toBe("Original"); expect(restored.priceQar).toBe(20);
     const previous = join(dir, "previous.json"); const plan = join(dir, "plan.json"); const newBackup = join(dir, "new-backup.json");
     writeFileSync(previous, JSON.stringify({ format: "qleaves-prepared-content-backup-v1", rows: prepared.ready.map(row => ({ id: row.id, slug: row.slug, sku: row.sku, old: row.old, next: row.next, updatedAt: "2026-12-12T00:00:00.000Z" })) }));
-    const rerun = (...more: string[]) => JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "scripts/prepared-content-reapply.ts", `--sqlite=${TEST_DATABASE_FILE}`, ...args, `--previous-backup=${previous}`, ...more], { encoding: "utf8", env: { ...process.env, DATABASE_URL: "", DIRECT_URL: "" } }));
+    const rerun = (...more: string[]) => JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "scripts/prepared-content-reapply.ts", "--postgresql", "--approved-production-content-write", "--approved-final-content-write", ...args, `--previous-backup=${previous}`, ...more], { encoding: "utf8", env: { ...process.env } }));
     const review = rerun(`--plan=${plan}`);
     expect(review.ready).toBe(1); expect(review.deferred).toBe(26);
-    await prisma.product.update({ where: { id: prepared.ready[0].id }, data: { light: "changed after review" } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"light\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",["changed after review",new Date(),prepared.ready[0].id]);
     const stale = rerun(`--plan=${plan}`, "--apply", `--backup=${newBackup}`);
     expect(stale.updated).toEqual([]); expect(stale.conflicts).toEqual([prepared.ready[0].id]);
-    expect((await prisma.product.findUniqueOrThrow({ where: { id: prepared.ready[0].id } })).light).toBe("changed after review");
-    await prisma.product.update({ where: { id: prepared.ready[0].id }, data: { light: null } });
+    expect((await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[prepared.ready[0].id])).light).toBe("changed after review");
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"light\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[null,new Date(),prepared.ready[0].id]);
     const plan2 = join(dir, "plan2.json"), backup2 = join(dir, "backup2.json");
     expect(rerun(`--plan=${plan2}`).ready).toBe(1);
     expect(rerun(`--plan=${plan2}`, "--apply", `--backup=${backup2}`).updated).toEqual([prepared.ready[0].id]);
-    expect((await prisma.product.findUniqueOrThrow({ where: { id: held.id } })).description).toBe("Original");
+    expect((await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[held.id])).description).toBe("Original");
   }, 60000);
 });

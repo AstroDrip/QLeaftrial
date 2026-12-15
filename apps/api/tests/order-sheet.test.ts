@@ -1,8 +1,11 @@
+import { rows, first } from "../src/lib/db-query.js";
+import type { OrderRow, NotificationOutboxRow } from "../src/lib/db-rows.js";
+import { fixtureWriteRow, fixtureWrite, requireRow } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import { createPublicKey, createVerify, generateKeyPairSync } from "node:crypto";
 import request from "supertest";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { getAccessToken, normalizePrivateKey, resetGoogleTokenCache, signServiceAccountJwt } from "../src/modules/sheets/google-auth";
 import { orderToRow, resetSheetPreparation, SHEET_HEADER, sheetsConfig, syncAllOrders, syncOrder, type SheetOrder } from "../src/modules/sheets/order-sheet";
 import { settleBackgroundWork } from "../src/lib/after-response";
@@ -239,13 +242,13 @@ describe("Google Sheets in the API", () => {
     vi.restoreAllMocks();
     for (const key of ENV_KEYS) { if (savedEnv[key] === undefined) delete process.env[key]; else process.env[key] = savedEnv[key]; }
   });
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   async function placeOrder() {
     const product = await seededProduct("house-plant");
     const created = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }));
     // These Sheets fixtures start with an owner-confirmed charge; order value no longer waives it.
-    await prisma.order.update({ where: { id: created.body.id }, data: { deliveryChargePending: false, deliveryFeeConfirmedAt: new Date() } });
+    await fixtureWriteRow<OrderRow>("UPDATE public.\"Order\" SET \"deliveryChargePending\"=$1,\"deliveryFeeConfirmedAt\"=$2,\"updatedAt\"=$3 WHERE \"id\" IS NOT DISTINCT FROM $4 RETURNING *",[false,new Date(),new Date(),created.body.id]);
     return created;
   }
 
@@ -282,7 +285,7 @@ describe("Google Sheets in the API", () => {
     expect(state.rows).toHaveLength(2);
     expect(state.rows[1][1]).toBe(created.body.orderNumber);
     // One sheet job per order, done.
-    expect(await (prisma as any).notificationOutbox.findMany({ where: { orderId: created.body.id, eventType: "SHEET_SYNC" } })).toEqual([expect.objectContaining({ status: "SENT" })]);
+    expect(await rows<NotificationOutboxRow>("SELECT * FROM public.\"NotificationOutbox\" WHERE \"orderId\" IS NOT DISTINCT FROM $1 AND \"eventType\" IS NOT DISTINCT FROM $2",[created.body.id,"SHEET_SYNC"])).toEqual([expect.objectContaining({ status: "SENT" })]);
   });
 
   it("still saves the change when Google is failing", async () => {
@@ -298,9 +301,9 @@ describe("Google Sheets in the API", () => {
     await agent.patch(`/api/v1/admin/orders/${created.body.id}/status`).send({ status: "DELIVERED" }).expect(200);
     await settleBackgroundWork();
 
-    expect(await prisma.order.findUnique({ where: { id: created.body.id } })).toMatchObject({ status: "DELIVERED", paymentStatus: "PAID" });
+    expect(await first<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[created.body.id])).toMatchObject({ status: "DELIVERED", paymentStatus: "PAID" });
     // Google being down is never shown to anyone as a failed order: the job waits for a retry, the log has a code only.
-    const [job] = await (prisma as any).notificationOutbox.findMany({ where: { orderId: created.body.id, eventType: "SHEET_SYNC" } });
+    const [job] = await rows<NotificationOutboxRow>("SELECT * FROM public.\"NotificationOutbox\" WHERE \"orderId\" IS NOT DISTINCT FROM $1 AND \"eventType\" IS NOT DISTINCT FROM $2",[created.body.id,"SHEET_SYNC"]);
     // Waiting for a retry. (If a change arrived while an attempt was still running, it waits for that attempt's lease
     // to end before trying again, so its last error may already have been cleared.)
     expect(job.status).toBe("PENDING");
@@ -318,7 +321,7 @@ describe("Google Sheets in the API", () => {
     await settleBackgroundWork();
     await processOutbox();
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(await (prisma as any).notificationOutbox.findMany({ where: { orderId: placed.body.id, eventType: "SHEET_SYNC" } })).toEqual([expect.objectContaining({ status: "DISABLED" })]);
+    expect(await rows<NotificationOutboxRow>("SELECT * FROM public.\"NotificationOutbox\" WHERE \"orderId\" IS NOT DISTINCT FROM $1 AND \"eventType\" IS NOT DISTINCT FROM $2",[placed.body.id,"SHEET_SYNC"])).toEqual([expect.objectContaining({ status: "DISABLED" })]);
   });
 
   it("reports status and syncs every order, for the admin only", async () => {
@@ -334,7 +337,7 @@ describe("Google Sheets in the API", () => {
     const product = await seededProduct("house-plant");
     const placed: string[] = [];
     for (let index = 0; index < 3; index += 1) placed.push((await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }))).body.id);
-    await prisma.order.updateMany({ where: { id: { in: placed.slice(0, 2) } }, data: { status: "DELIVERED", paymentStatus: "PAID" } });
+    await fixtureWrite("UPDATE public.\"Order\" SET \"status\"=$1,\"paymentStatus\"=$2,\"updatedAt\"=$3 WHERE \"id\"=ANY($4::text[])",["DELIVERED","PAID",new Date(),placed.slice(0, 2)]);
     configureSheets();
     const { state, fetchMock } = fakeGoogle();
     vi.stubGlobal("fetch", fetchMock);
@@ -351,7 +354,7 @@ describe("Google Sheets in the API", () => {
   async function completedPaidOrder() {
     const created = await placeOrder();
     await settleBackgroundWork();
-    await prisma.order.update({ where: { id: created.body.id }, data: { status: "DELIVERED", paymentStatus: "PAID" } });
+    await fixtureWriteRow<OrderRow>("UPDATE public.\"Order\" SET \"status\"=$1,\"paymentStatus\"=$2,\"updatedAt\"=$3 WHERE \"id\" IS NOT DISTINCT FROM $4 RETURNING *",["DELIVERED","PAID",new Date(),created.body.id]);
     return created.body as { id: string; orderNumber: string };
   }
 
@@ -366,7 +369,7 @@ describe("Google Sheets in the API", () => {
     const refused = await agent.post(`/api/v1/admin/sheets/sync/${order.id}`);
     expect(refused.status).toBe(502);
     expect(refused.body.error.code).toBe("SHEETS_AUTH_FAILED");
-    expect(await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).toMatchObject({ status: "DELIVERED", sheetSyncedAt: null, sheetSyncError: "GOOGLE_AUTH_FAILED" });
+    expect(await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[order.id])).toMatchObject({ status: "DELIVERED", sheetSyncedAt: null, sheetSyncError: "GOOGLE_AUTH_FAILED" });
 
     // Retrying once Google works writes one row and clears the error; retrying again does not add a second row.
     resetGoogleTokenCache();
@@ -375,7 +378,7 @@ describe("Google Sheets in the API", () => {
     expect((await agent.post(`/api/v1/admin/sheets/sync/${order.id}`).expect(200)).body).toEqual({ written: true, qualifies: true });
     await agent.post(`/api/v1/admin/sheets/sync/${order.id}`).expect(200);
     expect(state.rows.filter((row) => row[1] === order.orderNumber)).toHaveLength(1);
-    const synced = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    const synced = await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[order.id]);
     expect(synced.sheetSyncError).toBeNull();
     expect(synced.sheetSyncedAt).toBeInstanceOf(Date);
     const listed = await agent.get("/api/v1/admin/orders");
@@ -396,7 +399,7 @@ describe("Google Sheets in the API", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     await agent.patch(`/api/v1/admin/orders/${created.body.id}/status`).send({ status: "DELIVERED" }).expect(200);
     await settleBackgroundWork();
-    expect(await prisma.order.findUniqueOrThrow({ where: { id: created.body.id } })).toMatchObject({ status: "DELIVERED", sheetSyncError: "SHEETS_SYNC_FAILED" });
+    expect(await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[created.body.id])).toMatchObject({ status: "DELIVERED", sheetSyncError: "SHEETS_SYNC_FAILED" });
   });
 
   it("does not mark orders that do not belong in the sheet, and refuses unknown orders", async () => {
@@ -407,7 +410,7 @@ describe("Google Sheets in the API", () => {
     const agent = await loggedInAgent();
     expect((await agent.post(`/api/v1/admin/sheets/sync/${created.body.id}`).expect(200)).body).toEqual({ written: false, qualifies: false });
     expect(state.rows).toHaveLength(0);
-    expect(await prisma.order.findUniqueOrThrow({ where: { id: created.body.id } })).toMatchObject({ sheetSyncedAt: null, sheetSyncError: null });
+    expect(await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[created.body.id])).toMatchObject({ sheetSyncedAt: null, sheetSyncError: null });
     expect((await agent.post("/api/v1/admin/sheets/sync/no-such-order")).status).toBe(404);
     expect((await request(createApp()).post(`/api/v1/admin/sheets/sync/${created.body.id}`)).status).toBe(401);
   });
@@ -418,7 +421,7 @@ describe("Google Sheets in the API", () => {
     const order = await completedPaidOrder();
     const agent = await loggedInAgent();
     expect((await agent.post("/api/v1/admin/sheets/sync").expect(200)).body).toEqual({ synced: 1 });
-    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).sheetSyncedAt).toBeInstanceOf(Date);
+    expect((await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[order.id])).sheetSyncedAt).toBeInstanceOf(Date);
   });
 
   it("answers a failed sync with a generic error that carries no Google details", async () => {

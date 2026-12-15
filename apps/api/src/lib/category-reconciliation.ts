@@ -1,4 +1,7 @@
-import type { Prisma } from "../../generated/sqlite/index.js";
+import { randomUUID } from "node:crypto";
+import { rows as queryRows, first, execute } from "./db-query.js";
+import type { QueryExecutor } from "./pg-transaction.js";
+import type { CategoryRow, ProductRow, ProductMediaRow, ProductCategoryRow } from "./db-rows.js";
 import { CATEGORY_TREE, isAssignableCategory } from "./category-hierarchy.js";
 import { SHOP_CATEGORIES } from "./shop-categories.js";
 
@@ -41,22 +44,22 @@ export function plannedPlacement(row: PlacementRow) {
     reviewNote: `${row.mappingConfidence}: ${row.mappingNote}` };
 }
 
-export async function ensureCategories(tx: Prisma.TransactionClient) {
+export async function ensureCategories(tx: QueryExecutor) {
   const ids = new Map<string, string>();
   for (const definition of CATEGORY_TREE) {
     const parentId = definition.parentSlug ? ids.get(definition.parentSlug)! : null;
-    const category = await tx.category.upsert({ where: { slug: definition.slug }, update: {}, create: { slug: definition.slug, name: definition.name, nameAr: SHOP_CATEGORIES.find(c => c.key === definition.slug)?.ar, parentId, sortOrder: definition.sortOrder } });
+    await execute('INSERT INTO public."Category" (id,slug,name,"nameAr","parentId","sortOrder","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (slug) DO NOTHING',[randomUUID(),definition.slug,definition.name,SHOP_CATEGORIES.find(c=>c.key===definition.slug)?.ar??null,parentId,definition.sortOrder,new Date()],tx);
+    const category=await first<CategoryRow>('SELECT * FROM public."Category" WHERE slug=$1',[definition.slug],tx);
+    if(!category)throw new Error("Category disappeared");
     if (category.parentId !== parentId) throw new Error(`Existing category hierarchy differs: ${category.slug}`);
     ids.set(category.slug, category.id);
   }
   return ids;
 }
 
-export async function inspectCategoryPlan(tx: Prisma.TransactionClient, rows: PlacementRow[]) {
-  const [products, media] = await Promise.all([
-    tx.product.findMany({ orderBy: { id: "asc" } }),
-    tx.productMedia.findMany({ orderBy: { id: "asc" } }),
-  ]);
+export async function inspectCategoryPlan(tx: QueryExecutor, rows: PlacementRow[]) {
+  const products = await queryRows<ProductRow>('SELECT * FROM public."Product" ORDER BY id',[],tx);
+  const media = await queryRows<ProductMediaRow>('SELECT * FROM public."ProductMedia" ORDER BY id',[],tx);
   const byId = new Map(products.map(product => [product.id, product]));
   const issues: string[] = [];
   if (rows.length !== 124 || new Set(rows.map(row => row.productId)).size !== 124) issues.push("Expected 124 distinct placement IDs");
@@ -72,21 +75,21 @@ export async function inspectCategoryPlan(tx: Prisma.TransactionClient, rows: Pl
 }
 
 /** Call inside a transaction. No Product or ProductMedia writes. */
-export async function applyCategoryPlan(tx: Prisma.TransactionClient, rows: PlacementRow[]) {
+export async function applyCategoryPlan(tx: QueryExecutor, rows: PlacementRow[]) {
   const before = await inspectCategoryPlan(tx, rows);
   if (before.issues.length) throw new Error(before.issues.join("\n"));
   const ids = await ensureCategories(tx);
   for (const row of rows) {
     const { slug, ...placement } = plannedPlacement(row);
     const data = { ...placement, categoryId: ids.get(slug)! };
-    const existing = await tx.productCategory.findUnique({ where: { productId: row.productId } });
+    const existing = await first<ProductCategoryRow>('SELECT * FROM public."ProductCategory" WHERE "productId"=$1',[row.productId],tx);
     if (existing) {
       if (Object.entries(data).some(([key, value]) => existing[key as keyof typeof existing] !== value)) throw new Error(`Existing assignment differs; refusing overwrite: ${row.productId}`);
-    } else await tx.productCategory.create({ data: { productId: row.productId, ...data } });
+    } else await execute('INSERT INTO public."ProductCategory" ("productId","categoryId","ownerPriority","sortOrder","reviewRequired","reviewNote") VALUES ($1,$2,$3,$4,$5,$6)',[row.productId,data.categoryId,data.ownerPriority,data.sortOrder,data.reviewRequired,data.reviewNote],tx);
   }
   const after = await inspectCategoryPlan(tx, rows);
   for (const key of ["products", "media"] as const) if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) throw new Error(`Preservation check failed: ${key}`);
-  if (await tx.productCategory.count() !== 124) throw new Error("Expected exactly 124 category links");
-  await tx.category.updateMany({ data: { updatedAt: new Date() } });
+  if (Number((await first<{count:string}>('SELECT count(*) FROM public."ProductCategory"',[],tx))?.count) !== 124) throw new Error("Expected exactly 124 category links");
+  await execute('UPDATE public."Category" SET "updatedAt"=$1',[new Date()],tx);
   return { products: 124, media: 280, links: 124, reviewTasks: rows.filter(row => plannedPlacement(row).reviewRequired).length };
 }

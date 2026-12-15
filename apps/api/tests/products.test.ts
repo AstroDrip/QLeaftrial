@@ -1,19 +1,21 @@
+import type { ProductRow, CategoryRow } from "../src/lib/db-rows.js";
+import { fixtureWrite, fixtureWriteRow, requireRow, insertProductFixture, insertFixtures } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { seedDatabase } from "../prisma/seed";
+import { seedDatabase } from "../scripts/seed";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 
 describe("product catalogue", () => {
   beforeEach(async () => {
-    await prisma.orderItem.deleteMany();
-    await prisma.order.deleteMany();
-    await prisma.product.deleteMany();
-    await prisma.adminUser.deleteMany();
+    await fixtureWrite("DELETE FROM public.\"OrderItem\"",[]);
+    await fixtureWrite("DELETE FROM public.\"Order\"",[]);
+    await fixtureWrite("DELETE FROM public.\"Product\"",[]);
+    await fixtureWrite("DELETE FROM public.\"AdminUser\"",[]);
     await seedDatabase();
   });
 
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   it("filters published products and excludes admin-only fields", async () => {
     const response = await request(createApp()).get("/api/v1/products?q=house");
@@ -48,7 +50,7 @@ describe("product catalogue", () => {
     expect(response.body).not.toHaveProperty("inStock");
   });
   it("carries existing bilingual card descriptions through product listings", async () => {
-    await prisma.product.update({ where: { slug: "house-plant" }, data: { description: "Owner description.", descriptionAr: "وصف النبات من المالك", placement: "indoor" } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"description\"=$1,\"descriptionAr\"=$2,\"placement\"=$3,\"updatedAt\"=$4 WHERE \"slug\" IS NOT DISTINCT FROM $5 RETURNING *",["Owner description.","وصف النبات من المالك","indoor",new Date(),"house-plant"]);
     const en = await request(createApp()).get("/api/v1/products?q=house").expect(200);
     const ar = await request(createApp()).get("/api/v1/products?q=house&lang=ar").expect(200);
     expect(en.body.items[0]).toMatchObject({ description: "Owner description.", placement: "indoor" });
@@ -56,9 +58,8 @@ describe("product catalogue", () => {
   });
 
   it("filters by category and light while excluding unpublished products", async () => {
-    const category = await prisma.category.findUniqueOrThrow({ where: { slug: "indoor-premium" } });
-    await prisma.product.create({
-      data: {
+    const category = await requireRow<CategoryRow>("SELECT * FROM public.\"Category\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",["indoor-premium"]);
+    await insertProductFixture({
         slug: "unpublished-house-plant",
         sku: "QL-UHP-001",
         name: "Unpublished House Plant",
@@ -69,8 +70,7 @@ describe("product catalogue", () => {
         costPrice: 1,
         published: false,
         categories: { create: { categoryId: category.id, sortOrder: 10000 } },
-      },
-    });
+      });
 
     const response = await request(createApp())
       .get("/api/v1/products?category=indoor&light=Bright%20indirect&page=1");
@@ -98,7 +98,7 @@ describe("product catalogue", () => {
 
     expect(detailResponse.status).toBe(200);
     expect(detailResponse.headers["cache-control"]).toBe("public, max-age=0, s-maxage=60, stale-while-revalidate=120");
-    await prisma.product.update({ where: { slug: "house-plant" }, data: { published: false } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"published\"=$1,\"updatedAt\"=$2 WHERE \"slug\" IS NOT DISTINCT FROM $3 RETURNING *",[false,new Date(),"house-plant"]);
     const unpublished = await request(createApp()).get("/api/v1/products/house-plant").expect(404);
     expect(unpublished.headers["cache-control"]).toBe("no-store");
   });
@@ -144,8 +144,7 @@ describe("product catalogue", () => {
   });
 
   it("uses a stable slug tie-breaker for equal prices", async () => {
-    await prisma.product.createMany({
-      data: [
+    await insertFixtures("Product",[
         {
           slug: "z-equal-price",
           sku: "QL-ZEP-001",
@@ -168,8 +167,7 @@ describe("product catalogue", () => {
           costPrice: 40,
           published: true,
         },
-      ],
-    });
+      ]);
 
     const response = await request(createApp()).get(
       "/api/v1/products?sort=price-asc&page=1",
@@ -182,8 +180,7 @@ describe("product catalogue", () => {
   });
 
   it("returns filter metadata independently of catalogue pagination", async () => {
-    await prisma.product.create({
-      data: {
+    await insertProductFixture({
         slug: "patio-palm",
         sku: "QL-PP-100",
         name: "Patio Palm",
@@ -193,8 +190,7 @@ describe("product catalogue", () => {
         priceQar: 300,
         costPrice: 150,
         published: true,
-      },
-    });
+      });
 
     const response = await request(createApp()).get("/api/v1/products/filters");
 
@@ -233,7 +229,7 @@ describe("product catalogue", () => {
 
 
   it("finds enriched light descriptions using the same stable filter key in both languages", async () => {
-    await prisma.product.update({ where: { slug: "house-plant" }, data: { light: "Bright indirect light with gentle morning sun; acclimatise gradually to stronger direct sun." } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"light\"=$1,\"updatedAt\"=$2 WHERE \"slug\" IS NOT DISTINCT FROM $3 RETURNING *",["Bright indirect light with gentle morning sun; acclimatise gradually to stronger direct sun.",new Date(),"house-plant"]);
     for (const lang of ["en", "ar"]) {
       const response = await request(createApp()).get(`/api/v1/products?lang=${lang}&light=Bright%20indirect`);
       expect(response.status).toBe(200);

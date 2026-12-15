@@ -89,8 +89,10 @@ try {
   // Absence is required: the Express route owns /sitemap.xml.
 }
 const fn = config.functions?.["api/index.ts"];
+if (String(fn?.includeFiles ?? "").includes("generated/")) problems.push("Unexpected generated database client inclusion");
+if (!String(fn?.includeFiles ?? "").includes("apps/api/src/lib/geo/*.json")) problems.push("Missing geographic JSON assets");
 if (!fn || typeof fn.maxDuration !== "number" || !fn.includeFiles) {
-  problems.push("api/index.ts must declare maxDuration and includeFiles for Prisma assets");
+  problems.push("api/index.ts must declare maxDuration and includeFiles for the HTML shell and geography assets");
 }
 
 for (const source of ["/shop", "/plants/:slug", "/blog/:slug"]) {

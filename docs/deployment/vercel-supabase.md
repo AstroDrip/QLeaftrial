@@ -1,6 +1,8 @@
+> PostgreSQL-only candidate: use direct `pg` runtime, `npm run supabase:status`, and `npm run supabase:check`. No new migration is required for removing the ORM. Automatic remote migration and fixture seeding are disabled; do not run old client generation or production seed instructions. Earlier release steps below document historical procedures, not authorization to execute them now.
+
 # Vercel + Supabase deployment
 
-QLeaves deploys as one Vercel project. Vite builds the storefront into `apps/web/dist`; `api/index.ts` exposes Express as a Node.js Vercel Function. Local development continues to use the Vite proxy and SQLite.
+QLeaves deploys as one Vercel project. Vite builds the storefront into `apps/web/dist`; `api/index.ts` exposes Express as a Node.js Vercel Function. Local development uses the Vite proxy and PostgreSQL. For a disposable local database, use `npm run setup`; this does not replace a backup or authorize use of production data.
 
 ## Vercel project settings
 
@@ -71,9 +73,9 @@ GOOGLE_PRIVATE_KEY=<private_key from the JSON key, pasted as-is>
 
 ## Database connections and initialization
 
-Use Supavisor transaction mode on port `6543` for serverless `DATABASE_URL`; with Prisma 6, append `pgbouncer=true&connection_limit=1`. Percent-encode reserved password characters. Use the direct endpoint or Supavisor session mode on port `5432` for administrative `DIRECT_URL`.
+Use Supavisor transaction mode on port `6543` for serverless `DATABASE_URL`; legacy `pgbouncer` and `connection_limit` URL options are accepted for existing configurations, but are not required by `pg`. Percent-encode reserved password characters. Use the direct endpoint or Supavisor session mode on port `5432` for administrative `DIRECT_URL`.
 
-The running app talks to PostgreSQL through `pg` and Prisma's `PrismaPg` adapter with a pool of one connection per function instance (`DB_POOL_MAX`, capped at 5, raises it). `pg` sends unnamed statements, which the transaction pooler supports. Keep the Vercel function region (`bom1` in `vercel.json`, matching the Mumbai project ap-south-1) next to the Supabase project's region; check the region under Supabase → Project Settings → General and change `regions` only if they differ.
+The running app talks to PostgreSQL directly through `pg` with a pool of one connection per function instance (`DB_POOL_MAX`, capped at 5, raises it). `pg` sends unnamed statements, which the transaction pooler supports. Keep the Vercel function region (`bom1` in `vercel.json`, matching the Mumbai project ap-south-1) next to the Supabase project's region; check the region under Supabase → Project Settings → General and change `regions` only if they differ.
 
 ### Schema changes: versioned migrations
 
@@ -100,13 +102,13 @@ https://YOUR_DEPLOYMENT/sitemap.xml
 
 If an API URL returns the React document, confirm the Root Directory and dashboard overrides. If `health` succeeds but `ready` fails, use the request ID to inspect connection/schema errors and run schema commands only against the explicitly intended database.
 
-If Prisma reports `Authentication failed against database server`, the application has reached PostgreSQL but Supabase rejected the username/password in `DATABASE_URL`. Copy a fresh **transaction pooler** connection string from the intended Supabase project, replace the password with that project's current database password, percent-encode reserved password characters, update the Vercel variable for every intended environment, and redeploy. Do not use the Supabase API/service-role key as the database password. A successful `/api/v1/health` only proves function routing; `/api/v1/ready` is the database credential/schema check.
+If PostgreSQL reports an authentication failure, the application has reached PostgreSQL but Supabase rejected the username/password in `DATABASE_URL`. Copy a fresh **transaction pooler** connection string from the intended Supabase project, replace the password with that project's current database password, percent-encode reserved password characters, update the Vercel variable for every intended environment, and redeploy. Do not use the Supabase API/service-role key as the database password. A successful `/api/v1/health` only proves function routing; `/api/v1/ready` is the database credential/schema check.
 
 Arabic catalogue copy is stored in the nullable `nameAr`, `descriptionAr`, `categoryAr`, and `lightAr` product columns. Existing rows remain readable, but editors should populate all four Arabic values in Admin Products so Arabic storefront pages never need the legacy English fallback.
 
 ## Preview, security, and caching
 
-Use a separate Preview database/bucket if Preview can create orders or products. `npm run vercel-build` validates configuration, generates clients, checks types, and builds; it does not deploy a schema or seed data.
+Use a separate Preview database/bucket if Preview can create orders or products. `npm run vercel-build` validates configuration and migration history, checks types, generates the public catalogue snapshot, and builds; it does not deploy a schema or seed data.
 
 The Content Security Policy is report-only during this release. Review structured `csp-report` events before promotion to enforcement; do not copy full report payloads into tickets if they contain customer URLs. Hashed Vite assets receive immutable caching, the dynamic sitemap uses a five-minute shared cache with stale revalidation, and API/admin responses remain controlled by Express.
 

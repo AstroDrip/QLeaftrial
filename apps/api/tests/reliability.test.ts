@@ -1,16 +1,19 @@
+import { rows } from "../src/lib/db-query.js";
+import type { OrderItemRow, ProductRow } from "../src/lib/db-rows.js";
+import { insertFixture, fixtureCount, fixtureWriteRow } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import argon2 from "argon2";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { seedDatabase } from "../prisma/seed";
+import { seedDatabase } from "../scripts/seed";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { clearLoginAttempts } from "../src/modules/auth/login-rate-limit";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
 
 // Failure scenarios from production: a database that is down or slow, retried checkouts, a second admin.
 
 describe("admin login", () => {
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
   beforeEach(async () => {
     await resetDatabase();
     await clearLoginAttempts();
@@ -18,12 +21,10 @@ describe("admin login", () => {
   });
 
   it("accepts the password of any admin account, not only the oldest one", async () => {
-    await prisma.adminUser.create({
-      data: { email: "second-admin@qleaves.local", name: "Second Admin", passwordHash: await argon2.hash("a-second-password") },
-    });
+    await insertFixture("AdminUser",{ email: "second-admin@qleaves.local", name: "Second Admin", passwordHash: await argon2.hash("a-second-password") });
 
     const second = await request(createApp()).post("/api/v1/auth/login").send({ password: "a-second-password" });
-    const first = await request(createApp()).post("/api/v1/auth/login").send({ password: "taimuomar" });
+    const first = await request(createApp()).post("/api/v1/auth/login").send({ password: process.env.QLEAVES_ADMIN_SEED_PASSWORD });
     const wrong = await request(createApp()).post("/api/v1/auth/login").send({ password: "not-a-password" });
 
     expect(second.status).toBe(200);
@@ -50,8 +51,8 @@ describe("placing an order exactly once", () => {
     expect(retry.headers["idempotent-replayed"]).toBe("true");
     expect(retry.body.id).toBe(first.body.id);
     expect(retry.body.orderNumber).toBe(first.body.orderNumber);
-    expect(await prisma.order.count()).toBe(1);
-    expect(await prisma.orderItem.findMany()).toMatchObject([{ productId: product.id, quantity: 1, unitPriceQar: product.priceQar }]);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(1);
+    expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\"",[])).toMatchObject([{ productId: product.id, quantity: 1, unitPriceQar: product.priceQar }]);
   });
 
   it("creates one order when a double tap sends two requests at the same moment", async () => {
@@ -66,7 +67,7 @@ describe("placing an order exactly once", () => {
 
     expect([a.status, b.status].sort()).toEqual([200, 201]);
     expect(a.body.id).toBe(b.body.id);
-    expect(await prisma.order.count()).toBe(1);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(1);
   });
 
   it("keeps separate checkouts separate, and refuses a malformed key", async () => {
@@ -81,7 +82,7 @@ describe("placing an order exactly once", () => {
     expect(one.body.id).not.toBe(two.body.id);
     expect(one.body.orderNumber).not.toBe(two.body.orderNumber);
     expect(bad.status).toBe(400);
-    expect(await prisma.order.count()).toBe(2);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(2);
   });
 
   it("gives every order a distinct number even when many arrive at once", async () => {
@@ -111,12 +112,12 @@ describe("placing an order exactly once", () => {
     expect(lowPrice.body.subtotalQar).toBe(product.priceQar * 2);
     expect(lowPrice.body.items[0].unitPriceQar).toBe(product.priceQar);
     expect(tamperedTotal.status).toBe(400);
-    expect(await prisma.order.count()).toBe(1);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(1);
   });
 
   it("refuses an unpublished product and an unknown product without saving anything", async () => {
     const product = await seededProduct("house-plant");
-    await prisma.product.update({ where: { id: product.id }, data: { published: false } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"published\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[false,new Date(),product.id]);
 
     const unpublished = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }));
     const unknown = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: "no-such-product", quantity: 1 }] }));
@@ -125,7 +126,7 @@ describe("placing an order exactly once", () => {
     expect(unpublished.status).toBe(400);
     expect(unknown.status).toBe(400);
     expect(negative.status).toBe(400);
-    expect(await prisma.order.count()).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(0);
   });
 
   it("records two independent requests for the same product", async () => {
@@ -139,9 +140,9 @@ describe("placing an order exactly once", () => {
     ]);
 
     expect(results.map((result) => result.status)).toEqual([201, 201]);
-    expect(await prisma.order.count()).toBe(2);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(2);
     expect(new Set(results.map((result) => result.body.id)).size).toBe(2);
-    const lines = await prisma.orderItem.findMany();
+    const lines = await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\"",[]);
     expect(lines).toHaveLength(2);
     for (const line of lines) expect(line).toMatchObject({ productId: product.id, quantity: 1, unitPriceQar: product.priceQar });
   });
@@ -152,7 +153,7 @@ describe("public catalogue and settings", () => {
 
   it("serves only published products with customer-safe fields, cached at the edge", async () => {
     const hidden = await seededProduct("house-plant");
-    await prisma.product.update({ where: { id: hidden.id }, data: { published: false } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"published\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[false,new Date(),hidden.id]);
 
     const response = await request(createApp()).get("/api/v1/catalogue");
 

@@ -1,6 +1,7 @@
 import { getAccessToken, normalizePrivateKey, SheetsError, type ServiceAccount } from "./google-auth.js";
 import { withSheetWrite } from "./sheet-write-lock.js";
-import { prisma } from "../../lib/prisma.js";
+import { first, execute } from "../../lib/db-query.js";
+import { readOrder } from "../orders/order.repository.js";
 
 const API = "https://sheets.googleapis.com/v4/spreadsheets";
 const REQUEST_TIMEOUT_MS = 8_000;
@@ -148,14 +149,14 @@ export async function requiresSheetReconciliation(order: SheetOrder): Promise<bo
   if (order.status === "DELIVERED" || order.sheetSyncedAt) return true;
   if (!order.id) return false;
   // A reopened order may have been written to Sheets before its last-sync marker was saved.
-  return Boolean(await (prisma as any).adminAuditLog.findFirst({ where: { orderId: order.id, action: "order.status", detail: { contains: '"reopened":true' } }, select: { id: true } }));
+  return Boolean(await first(`SELECT "id" FROM public."AdminAuditLog" WHERE "orderId"=$1 AND "action"='order.status' AND strpos("detail",$2)>0 LIMIT 1`,[order.id,'"reopened":true']));
 }
 
 export async function syncOrder(order: SheetOrder, config: SheetsConfig): Promise<boolean> {
   if (!await requiresSheetReconciliation(order)) return false;
   return withSheetWrite(async () => {
     // Read again inside the lock so a queued manual or background job cannot write a stale snapshot.
-    const current = order.id ? await prisma.order.findUnique({ where: { id: order.id }, include: { items: true } }) : order;
+    const current = order.id ? await readOrder(order.id) : order;
     if (!current || !await requiresSheetReconciliation(current)) return false;
     return syncOrderUnlocked(current, config);
   });
@@ -185,10 +186,7 @@ async function syncOrderUnlocked(order: SheetOrder, config: SheetsConfig): Promi
 export async function recordSheetSync(orderIds: string[], errorCode: string | null, written = true): Promise<void> {
   if (orderIds.length === 0) return;
   try {
-    await (prisma.order as unknown as { updateMany(args: unknown): Promise<unknown> }).updateMany({
-      where: { id: { in: orderIds } },
-      data: errorCode === null ? { ...(written ? { sheetSyncedAt: new Date() } : {}), sheetSyncError: null } : { sheetSyncError: errorCode },
-    });
+    await execute(`UPDATE public."Order" SET "sheetSyncedAt"=CASE WHEN $2::text IS NULL AND $3::boolean THEN $4 ELSE "sheetSyncedAt" END,"sheetSyncError"=$2,"updatedAt"=$4 WHERE "id"=ANY($1::text[])`,[orderIds,errorCode,written,new Date()]);
   } catch {
     // The order may have been deleted meanwhile; nothing to record.
   }

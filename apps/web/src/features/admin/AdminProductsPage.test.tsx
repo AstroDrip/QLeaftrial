@@ -59,7 +59,7 @@ async function openMedia(name = "Monstera") {
 }
 
 function selectSection(label: "General" | "Media" | "Care") {
-  fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: label }));
 }
 
 function openGroup(label: string) {
@@ -665,7 +665,7 @@ describe("AdminProductsPage", () => {
     await user.click(within(card).getByRole("button", { name: /save details/i }));
 
     expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { featured: true, scientificName: "Monstera deliciosa" });
-    await user.click(within(card).getByRole("button", { name: "Care", exact: true }));
+    await user.click(within(card).getByRole("button", { name: "Care" }));
     await user.selectOptions(within(card).getByLabelText(/monstera care level/i), "easy");
     await user.click(within(card).getByRole("button", { name: /save details/i }));
     expect(adminApi.updateProduct).toHaveBeenLastCalledWith("plant-1", { careLevel: "easy" });

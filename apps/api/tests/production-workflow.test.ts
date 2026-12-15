@@ -14,13 +14,6 @@ const deploymentEnvironmentScript = fileURLToPath(
   new URL("../../../scripts/verify-vercel-env.mjs", import.meta.url),
 );
 
-function runProductionPrisma(script: string, arguments_: string[] = []) {
-  return runCommand(process.execPath, [npmCli, "run", script, ...arguments_], {
-    cwd: apiDirectory,
-    env: { ...process.env, DATABASE_URL: postgresqlUrl, DIRECT_URL: directUrl },
-  });
-}
-
 function selectPostgreSqlWithoutUrl() {
 
   return runCommand(
@@ -29,7 +22,7 @@ function selectPostgreSqlWithoutUrl() {
       "--import", "tsx",
       "--input-type=module",
       "--eval",
-      "import './src/lib/prisma.ts'",
+      "import {runtimePoolOptions} from './src/lib/pg-pool.ts'; runtimePoolOptions()",
     ],
     {
       cwd: apiDirectory,
@@ -47,7 +40,7 @@ function selectProductionWithoutProvider() {
       "--import", "tsx",
       "--input-type=module",
       "--eval",
-      "import './src/lib/prisma.ts'",
+      "import {runtimePoolOptions} from './src/lib/pg-pool.ts'; runtimePoolOptions()",
     ],
     {
       cwd: apiDirectory,
@@ -93,7 +86,7 @@ function verifyDeploymentEnvironment(
 
 
 
-describe("production Prisma workflow", () => {
+describe("production PostgreSQL workflow", () => {
   it("restricts the release inspection to an explicit TLS Supabase session connection", () => {
     const session = "postgresql://postgres.test:fake@aws-0-ap-south-1.pooler.supabase.com:5432/postgres";
     expect(releaseConnection(session)).toBe(session);
@@ -102,20 +95,17 @@ describe("production Prisma workflow", () => {
       expect(() => releaseConnection(invalid)).toThrow();
     }
   });
-  it("generates and validates the PostgreSQL client without a live database", async () => {
-    const generated = await runProductionPrisma("prisma:generate:production");
-    const validated = await runProductionPrisma("prisma:validate:production");
-    const deployment = await runProductionPrisma("prisma:deploy:production", ["--", "--help"]);
-
-    expect(generated.stdout).toMatch(/postgresql[\\/]schema\.prisma/);
-    expect(validated.stdout).toContain("is valid");
-    // Production schema changes go through reviewed, versioned migrations, never `db push`.
-    expect(deployment.stdout).toContain("migrate deploy");
-  }, 60_000);
+  it("validates all reviewed PostgreSQL migrations without a live database", async()=>{
+    const {readSqlMigrations}=await import('../scripts/sql-migrations.js');
+    const migrations=readSqlMigrations();
+    expect(migrations).toHaveLength(21);
+    expect(migrations[0].name).toBe('0_init');
+    expect(migrations.at(-1)?.name).toBe('9k_catalogue_photo_framing');
+  });
 
   it("requires a PostgreSQL URL before selecting the production client", async () => {
     await expect(selectPostgreSqlWithoutUrl()).rejects.toThrow(
-      "DATABASE_URL is required for PostgreSQL runtime selection",
+      "DATABASE_URL is required",
     );
   });
 

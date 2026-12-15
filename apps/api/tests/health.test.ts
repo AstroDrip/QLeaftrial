@@ -1,6 +1,7 @@
+import { failSqlOnce } from "./sql-faults.js";
 import request from "supertest";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { seedDatabase } from "../prisma/seed";
+import { seedDatabase } from "../scripts/seed";
 import { createApp } from "../src/app";
 
 describe("GET /api/v1/health", () => {
@@ -37,8 +38,7 @@ describe("GET /api/v1/health", () => {
     );
   });
   it("returns 503 when the database check fails", async () => {
-    const { prisma } = await import("../src/lib/prisma");
-    const countSpy = vi.spyOn(prisma.product, "count").mockRejectedValueOnce(new Error("Connection terminated"));
+    const countSpy = failSqlOnce(sql => sql.includes('public."Order"'), Object.assign(new Error("Connection terminated"),{code:"08006"}));
 
     const response = await request(createApp())
       .get("/api/v1/ready")
@@ -55,7 +55,7 @@ describe("GET /api/v1/health", () => {
       },
     });
 
-    countSpy.mockRestore();
+    countSpy.restore();
   });
 });
 

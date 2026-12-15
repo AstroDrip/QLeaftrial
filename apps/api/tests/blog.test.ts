@@ -1,13 +1,13 @@
+import { fixtureWrite, fixtureCount } from "./sql-fixtures.js";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { loggedInAgent, resetDatabase } from "./helpers";
 
 const draft = { slug: "fixture-article", title: "Fixture article", excerpt: "Fixture excerpt", author: "Fixture editor", topic: "Fixture", language: "en", content: [{ type: "paragraph", text: "Fixture **formatted** content" }], coverId: null, published: false };
 describe("blog publication and privacy", () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
-  beforeEach(async () => { await prisma.blogArticle.deleteMany(); await resetDatabase(); });
+  beforeEach(async () => { await fixtureWrite("DELETE FROM public.\"BlogArticle\"",[]); await resetDatabase(); });
   it("requires admin authentication for all management operations", async () => {
     const app = request(createApp());
     await app.get("/api/v1/admin/blog").expect(401);
@@ -58,7 +58,7 @@ describe("blog publication and privacy", () => {
   it("refuses a public production image bucket before uploading any draft bytes", async () => {
     const admin = await loggedInAgent();
     const created = await admin.post("/api/v1/admin/blog").send(draft).expect(201);
-    vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "postgresql");
+    vi.stubEnv("QLEAVES_STORAGE_MODE", "mock");
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_fixture");
     vi.stubEnv("SUPABASE_PRODUCT_IMAGE_BUCKET", "product-images");
@@ -68,6 +68,6 @@ describe("blog publication and privacy", () => {
     const response = await admin.post(`/api/v1/admin/blog/${created.body.id}/images`).send({ dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6YJYAAAAASUVORK5CYII=", alt: "Fixture pixel" }).expect(503);
     expect(response.body.error.code).toBe("BLOG_STORAGE_UNAVAILABLE");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(await prisma.blogImage.count({ where: { articleId: created.body.id } })).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"BlogImage\" WHERE \"articleId\" IS NOT DISTINCT FROM $1",[created.body.id])).toBe(0);
   });
 });

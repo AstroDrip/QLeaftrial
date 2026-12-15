@@ -1,40 +1,45 @@
+import { failSqlOnce } from "./sql-faults.js";
+import { rows } from "../src/lib/db-query.js";
+import type { ProductRow, AdminAuditLogRow, OrderRow } from "../src/lib/db-rows.js";
+import { fixtureCount, fixtureWriteRow, requireRow } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import { verifyPaidOrderArchive } from "./order-archive-scenario";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
 
 // Money and order-state rules: what an admin may change, when, and that every such change is attributed.
 describe("order money and state integrity", () => {
   beforeEach(resetDatabase);
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   it("archives paid delivered orders without losing invoices, sales or Sheets eligibility", verifyPaidOrderArchive);
 
   it.each([{ published: false }, { priceQar: 0 }])("rejects a stale cart when the product becomes unavailable (%j)", async (data) => {
     const product = await seededProduct("house-plant");
-    await prisma.product.update({ where: { id: product.id }, data });
-    const before = await prisma.order.count();
+    if (data.published === false) await fixtureWriteRow<ProductRow>('UPDATE public."Product" SET published=false,"updatedAt"=$1 WHERE id=$2 RETURNING *',[new Date(),product.id]);
+    else await fixtureWriteRow<ProductRow>('UPDATE public."Product" SET "priceQar"=0,"updatedAt"=$1 WHERE id=$2 RETURNING *',[new Date(),product.id]);
+    const before = await fixtureCount("SELECT count(*) FROM public.\"Order\"",[]);
     const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }));
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe("PRODUCT_NOT_FOUND");
-    expect(await prisma.order.count()).toBe(before);
-    expect(await prisma.orderItem.count()).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(before);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"OrderItem\"",[])).toBe(0);
   });
 
   async function placed(priceQar = 120, quantity = 1) {
     const product = await seededProduct("house-plant");
-    await prisma.product.update({ where: { id: product.id }, data: { priceQar } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[priceQar,new Date(),product.id]);
     const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity }] }));
     expect(response.status).toBe(201);
     return response.body as { id: string; orderNumber: string };
   }
-  const audit = (orderId: string) => (prisma as any).adminAuditLog.findMany({ where: { orderId }, orderBy: { createdAt: "asc" } });
+  const audit = (orderId: string) => rows<AdminAuditLogRow>("SELECT * FROM public.\"AdminAuditLog\" WHERE \"orderId\" IS NOT DISTINCT FROM $1 ORDER BY \"createdAt\" ASC",[orderId]);
 
   it("verifies Fawran only after the fee is final and records refund follow-up on decline", async () => {
     const product = await seededProduct("house-plant");
-    await prisma.product.update({ where: { id: product.id }, data: { priceQar: 100 } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[100,new Date(),product.id]);
     const submit = () => request(createApp()).post("/api/v1/orders")
       .set("Idempotency-Key", "fawran-checkout-key-0001")
       .send(validOrder({ paymentMethod: "FAWRAN", items: [{ productId: product.id, quantity: 1 }] }));
@@ -82,7 +87,7 @@ describe("order money and state integrity", () => {
 
   it("keeps a Fawran reference private and does not treat it as payment", async () => {
     const product = await seededProduct("house-plant");
-    await prisma.product.update({ where: { id: product.id }, data: { priceQar: 160 } });
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[160,new Date(),product.id]);
     vi.stubEnv("FAWRAN_RECIPIENT_NAME", "Test fixture merchant");
     vi.stubEnv("FAWRAN_RECIPIENT_IDENTIFIER", "fixture-only");
     try {
@@ -112,24 +117,20 @@ describe("order money and state integrity", () => {
     const response = await admin.patch(`/api/v1/admin/orders/${order.id}/payment`).send({ paymentStatus: "PAID" });
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe("ORDER_CLOSED");
-    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).paymentStatus).toBe("PENDING");
+    expect((await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[order.id])).paymentStatus).toBe("PENDING");
   });
 
   it("answers 404 for an unknown order and 503, not 404, when the database is down", async () => {
     const admin = await loggedInAgent();
     expect((await admin.patch("/api/v1/admin/orders/does-not-exist/payment").send({ paymentStatus: "PAID" })).status).toBe(404);
     const order = await placed(200);
-    const outage = Object.assign(new Error("Can't reach database server"), { code: "P1001" });
-    // Replace the method only for this one call and put the real one back by hand (Prisma's client is a proxy).
-    const client = prisma as unknown as { $transaction: unknown };
-    const real = client.$transaction;
-    client.$transaction = vi.fn().mockRejectedValue(outage);
+    const fault=failSqlOnce(sql=>sql.includes('FROM public."Order"')&&sql.includes('FOR UPDATE'),Object.assign(new Error('Connection terminated'),{code:'08006'}));
     try {
       const response = await admin.patch(`/api/v1/admin/orders/${order.id}/payment`).send({ paymentStatus: "PAID" });
       expect(response.status).toBe(503);
       expect(response.body.error.code).not.toBe("ORDER_NOT_FOUND");
     } finally {
-      client.$transaction = real;
+      fault.restore();
     }
   });
 
@@ -154,13 +155,13 @@ describe("order money and state integrity", () => {
     expect(JSON.parse(changes[1].detail)).toEqual({ from: 15, to: 20 });
     expect(changes[1].adminName).toBeTruthy();
     expect(changes[1].adminUserId).toBeTruthy();
-    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } }) as any).deliveryFeeConfirmedBy).toBe(changes[1].adminName);
+    expect((await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[order.id]) as any).deliveryFeeConfirmedBy).toBe(changes[1].adminName);
 
     await admin.patch(`/api/v1/admin/orders/${order.id}/payment`).send({ paymentStatus: "PAID" }).expect(200);
     const late = await admin.patch(`/api/v1/admin/orders/${order.id}/delivery-fee`).send({ deliveryFeeQar: 5 });
     expect(late.status).toBe(409);
     expect(late.body.error.code).toBe("DELIVERY_FEE_FINAL");
-    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).deliveryFeeQar).toBe(20);
+    expect((await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[order.id])).deliveryFeeQar).toBe(20);
     // Entering the same figure again is not a change and is not logged.
     const before = (await audit(order.id)).length;
     await admin.patch(`/api/v1/admin/orders/${order.id}/payment`).send({ paymentStatus: "PAID" }).expect(200);
@@ -169,7 +170,7 @@ describe("order money and state integrity", () => {
 
   it("attributes status, payment and deletion to the admin who did them, and keeps the record after deletion", async () => {
     const order = await placed(200);
-    await prisma.order.update({ where: { id: order.id }, data: { deliveryChargePending: false, deliveryFeeConfirmedAt: new Date() } });
+    await fixtureWriteRow<OrderRow>("UPDATE public.\"Order\" SET \"deliveryChargePending\"=$1,\"deliveryFeeConfirmedAt\"=$2,\"updatedAt\"=$3 WHERE \"id\" IS NOT DISTINCT FROM $4 RETURNING *",[false,new Date(),new Date(),order.id]);
     const admin = await loggedInAgent();
     await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "accepted" }).expect(200);
     await admin.patch(`/api/v1/admin/orders/${order.id}/payment`).send({ paymentStatus: "PAID" }).expect(200);

@@ -1,7 +1,9 @@
+import type { OrderDeliveryLocationRow, OrderRow } from "../src/lib/db-rows.js";
+import { requireRow, fixtureCount, fixtureWriteRow, fixtureWrite } from "./sql-fixtures.js";
+import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
 import { isInQatar, municipalityAt, reverseGeocode, searchPlaces } from "../src/lib/geo/qatar";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
 import { clearOrderRateLimit } from "../src/modules/orders/order-rate-limit";
@@ -99,7 +101,7 @@ describe("geo API", () => {
 
 describe("delivery location on orders", () => {
   beforeEach(resetDatabase);
-  afterAll(() => prisma.$disconnect());
+  afterAll(() => closePool());
 
   async function order(body: Record<string, unknown>) {
     await clearOrderRateLimit();
@@ -110,15 +112,15 @@ describe("delivery location on orders", () => {
   it("saves the confirmed location with the order, with the area taken from the coordinates", async () => {
     const created = await order({ deliveryLocation: location() });
     expect(created.status).toBe(201);
-    const stored = await prisma.orderDeliveryLocation.findUniqueOrThrow({ where: { orderId: created.body.id } });
+    const stored = await requireRow<OrderDeliveryLocationRow>("SELECT * FROM public.\"OrderDeliveryLocation\" WHERE \"orderId\" IS NOT DISTINCT FROM $1 LIMIT 1",[created.body.id]);
     expect(stored).toMatchObject({ ...SOUQ_WAQIF, countryCode: "QA", source: "search", precision: "street", area: "Souq Waqif", zone: "3", building: "12", unit: "Flat 4", landmark: "Opposite the falcon souq" });
     expect(stored.confirmedAt).toBeInstanceOf(Date);
-    const orderRow = await prisma.order.findUniqueOrThrow({ where: { id: created.body.id } });
+    const orderRow = await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[created.body.id]);
     expect(orderRow.deliveryLocationManual).toBe(false);
   });
 
   it("rejects locations outside Qatar, impossible coordinates, stale or future confirmations, and unknown fields, saving nothing", async () => {
-    const before = await prisma.order.count();
+    const before = await fixtureCount("SELECT count(*) FROM public.\"Order\"",[]);
     const cases = [
       location({ latitude: 26.2235, longitude: 50.5876 }),
       location({ latitude: 25.2048, longitude: 55.2708, countryCode: "QA" }),
@@ -136,24 +138,24 @@ describe("delivery location on orders", () => {
       expect(response.status, JSON.stringify(deliveryLocation)).toBe(400);
     }
     expect((await order({ deliveryLocation: location(), deliveryLocationManual: true })).status).toBe(400);
-    expect(await prisma.order.count()).toBe(before);
-    expect(await prisma.orderDeliveryLocation.count()).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(before);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"OrderDeliveryLocation\"",[])).toBe(0);
   });
 
   it("records a manual address when the map was unavailable, and accepts orders from older pages without any location", async () => {
     const manual = await order({ deliveryLocationManual: true });
     expect(manual.status).toBe(201);
-    expect(await prisma.order.findUniqueOrThrow({ where: { id: manual.body.id } })).toMatchObject({ deliveryLocationManual: true });
+    expect(await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[manual.body.id])).toMatchObject({ deliveryLocationManual: true });
     const older = await order({});
     expect(older.status).toBe(201);
-    expect(await prisma.orderDeliveryLocation.count()).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"OrderDeliveryLocation\"",[])).toBe(0);
   });
 
   it("does not leave a location behind when the order itself fails", async () => {
     const product = await seededProduct("house-plant");
     const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send({ ...validOrder({ items: [{ productId: product.id, quantity: 999_99 }] }), deliveryLocation: location() });
     expect(response.status).toBeGreaterThanOrEqual(400);
-    expect(await prisma.orderDeliveryLocation.count()).toBe(0);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"OrderDeliveryLocation\"",[])).toBe(0);
   });
 
   it("shows the location to the admin only, and keeps it off the public invoice", async () => {
@@ -174,10 +176,10 @@ describe("delivery location on orders", () => {
 
   it("removes the location with its order", async () => {
     const created = await order({ deliveryLocation: location() });
-    await prisma.order.update({ where: { id: created.body.id }, data: { status: "CANCELLED" } });
-    await prisma.orderItem.deleteMany({ where: { orderId: created.body.id } });
-    await prisma.order.delete({ where: { id: created.body.id } });
-    expect(await prisma.orderDeliveryLocation.count()).toBe(0);
+    await fixtureWriteRow<OrderRow>("UPDATE public.\"Order\" SET \"status\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",["CANCELLED",new Date(),created.body.id]);
+    await fixtureWrite("DELETE FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[created.body.id]);
+    await fixtureWrite("DELETE FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1",[created.body.id]);
+    expect(await fixtureCount("SELECT count(*) FROM public.\"OrderDeliveryLocation\"",[])).toBe(0);
   });
 
   // Delivery is Qatar-wide: a confirmed pin in any populated part of the country is accepted, the order's area
@@ -210,7 +212,7 @@ describe("delivery location on orders", () => {
 
   it("keeps the customer's own neighbourhood wording, and still accepts written-address orders for any municipality", async () => {
     const custom = await order({ deliveryLocation: location({ area: "Old Souq quarter" }) });
-    expect((await prisma.orderDeliveryLocation.findUniqueOrThrow({ where: { orderId: custom.body.id } })).area).toBe("Old Souq quarter");
+    expect((await requireRow<OrderDeliveryLocationRow>("SELECT * FROM public.\"OrderDeliveryLocation\" WHERE \"orderId\" IS NOT DISTINCT FROM $1 LIMIT 1",[custom.body.id])).area).toBe("Old Souq quarter");
     for (const area of ["Umm Salal", "Al Daayen", "Al Shamal", "Al Shahaniya", "الشحانية", "Al Khor"]) {
       expect((await order({ area, deliveryLocationManual: true })).status, area).toBe(201);
     }

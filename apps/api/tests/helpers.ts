@@ -1,7 +1,10 @@
+import { settleBackgroundWork } from "../src/lib/after-response.js";
+import { first } from "../src/lib/db-query.js";
+import type { ProductRow } from "../src/lib/db-rows.js";
+import { fixtureWrite, fixtureStoreSettings } from "./sql-fixtures.js";
 import request from "supertest";
 import { createApp } from "../src/app";
-import { prisma } from "../src/lib/prisma";
-import { seedDatabase } from "../prisma/seed";
+import { seedDatabase } from "../scripts/seed";
 
 type ValidOrder = {
   customerName: string;
@@ -16,25 +19,22 @@ type ValidOrder = {
 };
 
 export async function resetDatabase(): Promise<void> {
-  await prisma.rateLimitBucket.deleteMany();
-  await (prisma as any).adminAuditLog.deleteMany();
-  await (prisma as any).notificationOutbox.deleteMany();
-  await prisma.orderItem.deleteMany();
-  await prisma.order.deleteMany();
-  await prisma.storeSettings.deleteMany();
-  await prisma.review.deleteMany();
-  await prisma.product.deleteMany();
-  await prisma.adminUser.deleteMany();
+  await settleBackgroundWork();
+  await fixtureWrite("DELETE FROM public.\"RateLimitBucket\"",[]);
+  await fixtureWrite("DELETE FROM public.\"AdminAuditLog\"",[]);
+  await fixtureWrite("DELETE FROM public.\"NotificationOutbox\"",[]);
+  await fixtureWrite("DELETE FROM public.\"OrderItem\"",[]);
+  await fixtureWrite("DELETE FROM public.\"Order\"",[]);
+  await fixtureWrite("DELETE FROM public.\"StoreSettings\"",[]);
+  await fixtureWrite("DELETE FROM public.\"Review\"",[]);
+  await fixtureWrite("DELETE FROM public.\"Product\"",[]);
+  await fixtureWrite("DELETE FROM public.\"AdminUser\"",[]);
 }
 
 export async function seededProduct(slug: string) {
   await seedDatabase();
-  await prisma.storeSettings.upsert({
-    where: { id: "storefront" },
-    create: { id: "storefront", deliveryFeeQar: 0 },
-    update: {},
-  });
-  const product = await prisma.product.findUnique({ where: { slug } });
+  await fixtureStoreSettings();
+  const product = await first<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",[slug]);
 
   if (!product) {
     throw new Error(`Seeded product not found: ${slug}`);
@@ -60,8 +60,8 @@ export function validOrder(overrides: Partial<ValidOrder> = {}): ValidOrder {
 export async function loggedInAgent() {
   await seedDatabase();
   const agent = request.agent(createApp());
-  // SQLite test runs use the development seed password; the PostgreSQL run seeds its own (tests/pg/use-pg-database.ts).
-  const password = process.env.QLEAVES_DATABASE_PROVIDER === "postgresql" ? process.env.QLEAVES_ADMIN_SEED_PASSWORD : "taimuomar";
+  // The disposable PostgreSQL suite supplies a dedicated test password.
+  const password = process.env.QLEAVES_ADMIN_SEED_PASSWORD;
   const response = await agent.post("/api/v1/auth/login").send({ password });
 
   if (response.status !== 200) {

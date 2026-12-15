@@ -1,8 +1,8 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { categorySelection, publicCategoryFields, type CategoryRelation } from "./category-hierarchy.js";
+import { publicCategoryFields, type CategoryRelation } from "./category-hierarchy.js";
 import { ownerCategoryOrder } from "./shop-categories.js";
-import { prisma } from "./prisma.js";
+import { readPublicProducts, categoryOrderRows, catalogueUpdatedAt } from "../modules/products/public-product.repository.js";
 import { buildHomeBootstrap, isHomeBootstrap } from "./home-bootstrap.js";
 
 // The public catalogue: every published product with only customer-safe fields. It is served two ways:
@@ -73,59 +73,6 @@ export interface PublicCatalogue {
   categoryOrder?: string[];
   products: PublicCatalogueProduct[];
 }
-
-const publicMediaSelection = {
-  url: true,
-  altText: true,
-  width: true,
-  height: true,
-  purpose: true,
-  sortOrder: true,
-  photoKey: true,
-  catalogueCrop: true,
-} as const;
-
-const publicProductSelection = {
-  categories: categorySelection,
-  spaces: { select: { space: true } },
-  id: true,
-  slug: true,
-  name: true,
-  nameAr: true,
-  description: true,
-  descriptionAr: true,
-  category: true,
-  categoryAr: true,
-  light: true,
-  lightAr: true,
-  priceQar: true,
-  compareAtPriceQar: true,
-  featured: true,
-  scientificName: true,
-  searchAliases: true,
-  careLevel: true,
-  heightCm: true,
-  sizeNote: true,
-  sizeNoteAr: true,
-  potIncluded: true,
-  handlingNote: true,
-  handlingNoteAr: true,
-  placement: true,
-  watering: true,
-  wateringAr: true,
-  humidity: true,
-  humidityAr: true,
-  soil: true,
-  soilAr: true,
-  temperature: true,
-  temperatureAr: true,
-  createdAt: true,
-  updatedAt: true,
-  media: {
-    select: publicMediaSelection,
-    orderBy: { sortOrder: "asc" as const },
-  },
-} as const;
 
 // Public fields only. Supplier cost, internal notes, and admin-only data are
 // deliberately excluded so the snapshot is safe to serve to any customer.
@@ -226,28 +173,12 @@ function mapProduct(record: {
 
 // The newest change across published products, their photos, so every meaningful catalogue
 // change produces a new version string. Three single-row aggregates, not a scan of every row.
-async function latestCatalogueUpdate(): Promise<Date> {
-  const [categories, products, media] = await Promise.all([
-    prisma.category.aggregate({ _max: { updatedAt: true } }).then(result => result),
-    prisma.product.aggregate({ where: { published: true }, _max: { updatedAt: true } }),
-    prisma.productMedia.aggregate({ where: { product: { published: true } }, _max: { updatedAt: true } }),
-  ]);
-  const times = [products._max.updatedAt, media._max.updatedAt, categories._max.updatedAt]
-    .filter((value): value is Date => value instanceof Date)
-    .map((value) => value.getTime());
-  return times.length ? new Date(Math.max(...times)) : new Date(0);
-}
-
 export async function buildPublicCatalogue(): Promise<PublicCatalogue> {
   const generatedAt = new Date();
   const [latest, products, categories] = await Promise.all([
-    latestCatalogueUpdate(),
-    prisma.product.findMany({
-      where: { published: true },
-      select: publicProductSelection,
-      orderBy: { name: "asc" },
-    }),
-    prisma.category.findMany({ select: { slug: true, sortOrder: true } }),
+    catalogueUpdatedAt(),
+    readPublicProducts(),
+    categoryOrderRows(),
   ]);
 
   return {

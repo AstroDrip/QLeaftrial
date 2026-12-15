@@ -1,5 +1,5 @@
 // Local server settings. The database environment is checked where the client is created
-// (lib/prisma.ts), so there is exactly one place that decides between PostgreSQL and SQLite.
+// (lib/pg-pool.ts). Runtime queries use direct PostgreSQL only.
 export const config = {
   port: Number(process.env.PORT ?? 3000),
 };
