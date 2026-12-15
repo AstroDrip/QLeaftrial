@@ -1,4 +1,4 @@
-import { isAssignableCategory } from "../../lib/category-hierarchy.js";
+import { CATEGORY_TREE, categoryDescendantSlugs, isAssignableCategory } from "../../lib/category-hierarchy.js";
 import { ensureCategories } from "../../lib/category-reconciliation.js";
 import { prisma } from "../../lib/prisma.js";
 import type { Prisma } from "../../../generated/sqlite/index.js";
@@ -20,6 +20,8 @@ const adminProductSelection = {
   categories: { select: { ownerPriority: true, sortOrder: true, category: { select: { slug: true } } } },
   id: true,
   slug: true,
+  sku: true,
+  createdAt: true,
   name: true,
   nameAr: true,
   description: true,
@@ -65,6 +67,8 @@ type AdminProductRecord = {
   categories?: Array<{ category: { slug: string }; ownerPriority: boolean; sortOrder: number }>;
   id: string;
   slug: string;
+  sku: string;
+  createdAt: Date;
   name: string;
   nameAr: string | null;
   description: string;
@@ -107,6 +111,8 @@ export type AdminProduct = {
   categoryOwnerPriority: boolean | null;
   id: string;
   slug: string;
+  sku: string;
+  createdAt: Date;
   name: string;
   nameAr: string | null;
   description: string;
@@ -269,6 +275,8 @@ function toAdminProduct(product: AdminProductRecord): AdminProduct {
   return {
     id: product.id,
     slug: product.slug,
+    sku: product.sku,
+    createdAt: product.createdAt,
     name: product.name,
     nameAr: product.nameAr,
     description: product.description,
@@ -330,6 +338,18 @@ export async function listAdminProducts(): Promise<AdminProduct[]> {
 export const adminProductPageSchema = pageQuerySchema.extend({
   view: z.enum(["all", "drafts", "review", "featured", "unpriced", "no-photo", "uncategorized", "missing-arabic"]).default("all"),
   sort: z.enum(["name", "newest", "price-asc", "price-desc"]).default("name"),
+  category: z.string().refine(value => value === "uncategorized" || CATEGORY_TREE.some(c => c.slug === value)).optional(),
+  publication: z.enum(["published", "unpublished"]).optional(),
+  photo: z.enum(["missing", "present"]).optional(),
+  priceMode: z.enum(["unset", "candidates", "range"]).optional(),
+  priceMin: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(0).max(2147483647)).optional(),
+  priceMax: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(0).max(2147483647)).optional(),
+  review: z.literal("required").optional(),
+  featured: z.literal("true").optional(),
+  arabic: z.enum(["missing-any", "missing-name", "missing-description"]).optional(),
+}).superRefine((value, ctx) => {
+  if ((value.priceMin !== undefined || value.priceMax !== undefined) && value.priceMode !== "range") ctx.addIssue({ code: "custom", message: "Price bounds require range mode" });
+  if (value.priceMin !== undefined && value.priceMax !== undefined && value.priceMin > value.priceMax) ctx.addIssue({ code: "custom", message: "Minimum price exceeds maximum" });
 });
 
 const VIEWS = {
@@ -346,14 +366,36 @@ const VIEWS = {
 /** One page of products for the admin list, with the count of every view for the tabs. */
 export async function listAdminProductsPage(query: z.infer<typeof adminProductPageSchema>) {
   const db = prisma as any;
-  const search = query.q ? { OR: [{ name: containsText(query.q) }, { nameAr: containsText(query.q) }, { scientificName: containsText(query.q) }, { slug: containsText(query.q) }, { sku: containsText(query.q) }] } : {};
-  const whereFor = (view: keyof typeof VIEWS) => ({ AND: [VIEWS[view], search] });
-  const where = whereFor(query.view);
+  // Prisma has no portable TRIM predicate. Fetch only whitespace-only exceptions;
+  // null and empty strings remain in the normal database predicates below.
+  const whitespace = " \t\n\r\v\f\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+  const blankRows = await prisma.$queryRaw<Array<{ id: string; nameAr: string | null; descriptionAr: string | null }>>`
+    SELECT "id", "nameAr", "descriptionAr" FROM "Product"
+    WHERE ("nameAr" IS NOT NULL AND "nameAr" <> '' AND trim("nameAr", ${whitespace}) = '')
+       OR ("descriptionAr" IS NOT NULL AND "descriptionAr" <> '' AND trim("descriptionAr", ${whitespace}) = '')`;
+  const blankNames = blankRows.filter(row => row.nameAr !== null && !row.nameAr.trim()).map(row => row.id);
+  const blankDescriptions = blankRows.filter(row => row.descriptionAr !== null && !row.descriptionAr.trim()).map(row => row.id);
+  const search = query.q ? { OR: [{ name: containsText(query.q) }, { nameAr: containsText(query.q) }, { scientificName: containsText(query.q) }, { slug: containsText(query.q) }, { sku: containsText(query.q) }, { searchAliases: containsText(query.q) }] } : {};
+  const missingName = { OR: [{ nameAr: null }, { nameAr: "" }, { id: { in: blankNames } }] };
+  const missingDescription = { OR: [{ descriptionAr: null }, { descriptionAr: "" }, { id: { in: blankDescriptions } }] };
+  const viewPredicate = (view: keyof typeof VIEWS) => view === "missing-arabic" ? { OR: [missingName, missingDescription] } : VIEWS[view];
+  const whereFor = (view: keyof typeof VIEWS) => ({ AND: [viewPredicate(view), search] });
+  const filters: object[] = [viewPredicate(query.view), search];
+  if (query.category) filters.push(query.category === "uncategorized" ? { categories: { none: {} } } : { categories: { some: { category: { slug: { in: categoryDescendantSlugs(query.category) } } } } });
+  if (query.publication) filters.push({ published: query.publication === "published" });
+  if (query.photo) filters.push({ media: query.photo === "missing" ? { none: {} } : { some: {} } });
+  if (query.priceMode === "unset") filters.push({ priceQar: { lte: 0 } });
+  if (query.priceMode === "candidates") filters.push({ priceQar: { in: [10, 99] } });
+  if (query.priceMode === "range") filters.push({ priceQar: { ...(query.priceMin !== undefined ? { gte: query.priceMin } : {}), ...(query.priceMax !== undefined ? { lte: query.priceMax } : {}) } });
+  if (query.review) filters.push({ needsReview: true });
+  if (query.featured) filters.push({ featured: true });
+  if (query.arabic) filters.push(query.arabic === "missing-name" ? missingName : query.arabic === "missing-description" ? missingDescription : { OR: [missingName, missingDescription] });
+  const where = { AND: filters };
   const orderBy = {
-    name: [{ name: "asc" }],
-    newest: [{ createdAt: "desc" }, { name: "asc" }],
-    "price-asc": [{ priceQar: "asc" }, { name: "asc" }],
-    "price-desc": [{ priceQar: "desc" }, { name: "asc" }],
+    name: [{ name: "asc" }, { id: "asc" }],
+    newest: [{ createdAt: "desc" }, { name: "asc" }, { id: "asc" }],
+    "price-asc": [{ priceQar: "asc" }, { name: "asc" }, { id: "asc" }],
+    "price-desc": [{ priceQar: "desc" }, { name: "asc" }, { id: "asc" }],
   }[query.sort];
   const views = Object.keys(VIEWS) as Array<keyof typeof VIEWS>;
   const [items, totalItems, ...viewCounts] = await Promise.all([

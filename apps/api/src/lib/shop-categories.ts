@@ -24,12 +24,12 @@ const CATEGORY_IMAGES: Record<string, string> = {
   "gift-plants": "gift-plants", "hanging-plants-succulents": "hanging-plants", outdoor: "outdoor-plants",
   "outdoor-flowering-plants": "outdoor-plants", "jasmine-varieties-climbers": "jasmine-climbers",
   trees: "trees", "fruits-herbs": "fruits-herbs", "garden-materials": "garden-accessories",
+  "rare-exotic-plants": "rare-exotic-plants",
 };
 export const SHOP_CATEGORIES: readonly ShopCategoryDefinition[] = CATEGORY_TREE.map(category => ({
   key: category.slug, en: category.name, ar: ARABIC[category.slug], parent: category.parentSlug,
   aliases: category.slug === "indoor" ? ["Indoor Plants"] : category.slug === "outdoor" ? ["Outdoor Plants"] : category.slug === "garden-materials" ? ["Garden Accessories", "Pots", "Pots & Planters"] : [],
-  // No owner-supplied photograph exists for this new category yet. Use the existing neutral leaf asset.
-  image: category.slug === "rare-exotic-plants" ? CATEGORY_PLACEHOLDER : `/media/categories/${CATEGORY_IMAGES[category.slug]}`,
+  image: `/media/categories/${CATEGORY_IMAGES[category.slug]}`,
 }));
 
 const fold = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");

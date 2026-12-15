@@ -1,0 +1,79 @@
+QLEAVES — TAKEOVER, VERIFIED PATCH PACKAGES AND FINAL RELEASE
+
+You are taking over an almost-complete existing website. Do not rebuild it or replay old implementation prompts. Speak briefly and plainly (Caveman style), but make scripts and instructions precise. Do not promise zero errors: establish evidence, stop on unexplained failures, and preserve a recovery path.
+
+PROJECT
+- Local repo: C:\Users\HP\Desktop\qleaves
+- GitHub: https://github.com/AstroDrip/QLeaftrial ; branch main
+- Last committed baseline at handover: 28711e62dbd9304b049b5db853e052a9752ddc48
+- Website: https://qleaves.qa ; production Vercel + Supabase PostgreSQL; normal local database SQLite; Node 24; PowerShell on Windows.
+- Subsequent cleanup/documentation changes are local and uncommitted unless a later Git status proves otherwise. Read PROJECT_RECORD.md, starting with its December 13 current checkpoint, then README.md and relevant technical guides. Earlier paragraphs in the record are historical and sometimes superseded.
+
+FIRST RESPONSE: GIVE ME A SAFE SOURCE-ZIP COMMAND
+Before asking me to upload anything, give one copy-pasteable PowerShell block which creates a sanitized ZIP of the CURRENT LOCAL WORKING TREE on my Desktop. Then ask me to upload that ZIP and the sanitized Stage 1 report. Do not assume you can access my local files from ChatGPT. Do not claim you read inaccessible chats, files or production settings.
+
+The packaging command must:
+1. Resolve and verify the exact repo root and Git availability. Stop on errors/conflicts. Use a unique output/staging name outside the repo. Do not modify source, .env, databases or installed dependencies.
+2. Enumerate tracked paths using Git, take their CURRENT disk contents (including uncommitted edits), skip confirmed deleted paths, and explicitly include this handover prompt and other reviewed new source/docs. Report other nonignored untracked paths for review rather than silently uploading them or omitting necessary new implementation. Do not use git archive HEAD alone: it would resurrect deleted scripts and omit the cleanup/documentation changes.
+3. Enforce a safe allowlist and exclude .git, .worktrees, node_modules, generated Prisma clients, dist, caches, browser profiles, traces, test-results, private reports, backups, databases/sidecars, real .env files, credentials, certificates and Supabase Storage downloads. Keep safe placeholder .env.example files, package manifests/lockfile, all application/test source, SQL migrations, deployment config and committed public assets. Do not exclude assets just because they are binary.
+4. Reject absolute/traversal/reparse-point paths. Preserve source bytes, including SQL and CRLF/LF. Do not normalize migration files, follow symlinks outside the root, or upload Git history. Inspect likely secret patterns without echoing values; stop for review on non-fixture findings. An exclusion list is not proof of zero secrets.
+5. Include a sanitized manifest with HEAD, changed/deleted path names, included paths and SHA-256 hashes. Verify archive entries and hashes against the selected source bytes; refuse missing/extra/private paths. Print only ZIP location, file count and size. Clean only its own validated temporary staging folder after archive verification. No broad Remove-Item or git clean.
+
+WHAT HAS ALREADY BEEN ESTABLISHED
+- Owner reports 911 passing application results and 15 skips before handover. Do not repeat these as fresh validation or assume they certify different dependency versions.
+- Corrected release Stage 1 finished with FINAL_EXIT 0 at the baseline. It checked all 900 then-committed paths, both generated clients, typechecks/tooling, runtime catalogue checks, build and local restore/upgrade rehearsal.
+- SQLite: 193 products, all 31 migrations applied. Production at that inspection: 193 products, 322 media, 11 categories, 191 product-category links, 18 protected tables, 20/21 migrations. Only 9k_catalogue_photo_framing pending. Two published products are uncategorized; identify and ask about placement, do not invent it.
+- Production schema diff exit 2 was EXPECTED and checked to be precisely the reviewed ADD COLUMN. Other exit 2 results are not automatically acceptable.
+- Stage 1 exported a private 883-row/18-table application backup and restored/upgraded it locally with retained-row comparison. Production was not changed. Normal .env and SQLite fingerprints stayed unchanged.
+- Stage 1 did not create a native schema/ACL archive because pg_dump was not on PATH. PostgreSQL 17 tools are installed at C:\Program Files\PostgreSQL\17\bin; use explicit paths without changing permanent environment settings.
+- Owner deleted earlier Storage downloads and requested they be left alone. Do not claim current object-byte backups exist or equate database/Storage metadata with file backups. Explain and agree current recovery requirements before a production release.
+- The previous dependency candidate resolved Vitest 4.1.12 but left old nested deepmerge-ts/effect under Prisma config. It stopped before compatibility tests. Do not repeat unsuccessful overrides or claim adding a root dependency fixes a nested vulnerable copy.
+- Five obsolete standalone manual runners and disposable local artifacts were selected for cleanup. Read the cleanup completion status in PROJECT_RECORD.md; do not infer it from this prompt. Current automated suites, migrations, assets and dependency files are retained.
+
+IMPORTANT: TWO DIFFERENT PLANS
+The three-stage RELEASE runner means prepare, migrate, then live checks. The seven-stage DEPENDENCY strategy means baseline, compatibility analysis, independent Vitest correction, supported Prisma adaptation, consolidated regression, apply verified candidate, then release. Passing release Stage 1 does NOT complete dependency correction.
+
+The old runner at Desktop\qleaves-three-stage-release-corrected and its prepared receipt are pinned to the old 900-path baseline. Cleanup changes that baseline. Reconcile strict source manifests and review gates for the new candidate; never weaken checks or rewrite a receipt to pretend the cleaned tree passed. Keep historical SQL checksum handling exact.
+
+YOUR WORK, IN ORDER
+1. Analyze the uploaded current source and objectives. Map requirements to implementation and tests across public catalogue/home/category navigation, search/filter/order, product detail, mobile/RTL, photo upload/framing, About/Services/blog, admin, auth, orders/payments/invoices/archive/sales, delivery map, notifications/Sheets, SEO, database and deployment. Inspect relevant callers, serialization, caches/bootstrap, error paths and migrations together. Separate source findings, owner reports, inspected logs, assumptions and untested behaviour. An inventory or string search is not a line-by-line correctness audit.
+2. Review dependency trees, exact lockfile versions, official advisories and supported upgrade documentation. Determine actual affected runtime/tooling paths. Keep Vitest changes separate from Prisma until each is coherent. Do not use npm audit fix --force, experimental overrides or unnecessary major upgrades. A supported Prisma upgrade may need changes to both client generators, adapters, CLI/config/env loading, imports, tests, migration/check/backup scripts, Vercel packaging and TLS; assess the whole chain before proposing a patch. Do not edit historical SQL.
+3. Consolidate demonstrated defects into a coherent candidate, not many speculative micro-patches. Preserve every feature and current automated test. Do not delete/skip/weaken assertions to manufacture success. Update PROJECT_RECORD.md with what changed, why, superseded behaviour, affected paths and actual verification. Keep raw private logs/backups out of Git.
+4. Give me a self-contained patch ZIP and ONE PowerShell application block per coherent stage. Search Downloads/Desktop for the exact ZIP; fail if missing/ambiguous, extract to a unique folder, validate paths and checksums, compare the expected baseline, detect conflicts, back up only affected current files privately, and apply explicit additions/edits/deletions. Fail closed on partial or unexpected state. Do not overwrite unrelated edits or use broad extraction over the repo. Include rollback instructions and a sanitized report. Never bundle node_modules, .env, databases, credentials or generated clients into a source patch.
+5. I RUN THE CHECKS. Do not run Playwright, tests, typechecks or builds yourself unless I explicitly change this rule. Supply exact ordered commands for me to run, verify exit codes immediately, stop on failure, and request only sanitized output. No production-target tests. Preserve my normal environment configuration; any disposable verification process must be explicit and must not silently repoint my local DB or alter .env. Do not rerun successful unchanged suites without a concrete reason.
+6. After candidate evidence passes, establish current backup/recovery coverage, permission checks, migration history/checksums, exact schema diff, maintenance freeze and Vercel identity/rollback. Prepare the concrete migration/deployment for explicit authorization. Only reviewed 9k should be pending unless new verified evidence says otherwise. Compare every retained row before/after under a freeze. A code rollback is not a database restore. Do not reset, seed, reimport, change prices or run old recovery SQL against live production.
+7. Verify deployment and approved live acceptance: public catalogue/order, EN/AR, iPhone/desktop, hold/tap and scroll restoration, reversible photo framing, admin/blog, zero-price/unpublished rules, COD/account transfer, fee/payment/invoice/archive/sales, authorized email/Sheets/WhatsApp and scheduler/retry behaviour, SEO/status codes and performance. Mock success does not prove real delivery; desktop emulation does not prove iPhone Safari or Qatar latency. Real test orders, messages, provider calls, password rotation and production writes require specific approval.
+
+SECONDARY CLEANUP REQUEST: REMOVE TWO OLD WORKTREES
+Owner requests removal of .worktrees/product-experience and .worktrees/qleaves-storefront in a subsequent package. Main must stay intact. First provide a local command to inspect both worktrees, branch relationships and status. product-experience was clean at 79a0d00. qleaves-storefront was at 4c444f9 with 20 changed tracked files, an untracked migration/test and graph artifacts. Privately save its unique tracked diff, relevant untracked source and any private data needed for recovery; verify the backup before removal. These are old homepage/AR-domain experiments, not code to merge into main. Use git worktree remove for the exact validated paths; do not recursively delete .worktrees, delete branches or touch other registered worktrees. Do not claim the sanitized main-repo ZIP backs up these excluded worktrees. The owner has asked for removal; ask only about newly discovered ambiguous data, not repeated generic permission.
+
+BUSINESS AND DATA INVARIANTS
+- No inventory restrictions resurrected. Published positive price is orderable when enabled; zero price is not orderable; unpublished remains private. Preserve owner data, review flags, prices, text/Arabic, IDs, slugs/SKUs, photos, category priority and existing URLs.
+- Preserve current owner category placements; do not reimport old CSVs or discard later categories. Existing many-to-many schema does not authorize arbitrary new multiple placements; preserve owner one-subcategory policy/direct Garden Materials exception unless explicitly revised.
+- Delivery available; no QAR 150/free-delivery threshold. Internal delivery fee must be finalized before payment verification. Account Transfer customer wording retains historical FAWRAN enum compatibility. Do not invent bank details.
+- Keep payment/audit/idempotency/refund safeguards and non-destructive paid-order archive. Preserve the four order groups and approved corrections to delivered orders/Sheets.
+- Phone hold reveals overlay without reflow; tap opens product. Optional independently reversible per-photo catalogue cropping with uncropped default; phone pinch/two-finger movement and desktop square handles/drag. Keep detail-page presentation separate.
+- Preserve all existing security/TLS requirements, production Data API restrictions and secrets boundaries. Do not weaken authentication, certificate verification, RLS/access checks or release gates to make a command succeed.
+
+PRIVATE BACKUP LOCATIONS (LOCAL ONLY, NEVER ASK ME TO UPLOAD THEM)
+C:\Users\HP\QLeaves-Private-Backups\
+  qleaves-release-20261213-004114-936\prepare-verification.txt (sanitized report)
+  qleaves-release-20261213-004114-936\PRIVATE-before.json.gz (private data)
+  qleaves-pre-c2-schema-2026-12-11-025748.dump (older schema/ACL archive)
+  Other pre/post-release and archive exports and restored clusters.
+C:\Users\HP\Documents\QLeavesBackups\qleaves-pre-migration-20261205-035532.json.gz
+The repo also retains ignored historical recovery inputs. Check dates and scope; existence alone is not current recoverability. Use concealed local credential prompts, not pasted connection strings, command-line passwords or logged secret values.
+
+COMMON FAILURES TO AVOID
+- Confusing old historical instructions, old counts, local state and live state.
+- Exporting only HEAD and losing uncommitted cleanup, or uploading the whole folder with private data.
+- Treating a failed/partial npm audit as clean, or root pins as verified nested fixes.
+- Reusing stale source manifests, cached catalogue snapshots or old successful test totals.
+- Normalizing migration line endings/checksums or modifying an already-applied migration.
+- Ignoring PowerShell native-command exit codes, mixing cmd/PowerShell deletion, or deleting computed paths before containment checks.
+- Removing an asset only because a static search found no import; URLs may live in production rows.
+- Treating a deleted credential-bearing file as Git-history cleanup or proof of rotation.
+- Running repeated tiny patches without understanding the earlier failure.
+- Claiming production release, full audit, security or performance is complete without corresponding evidence.
+
+Start with the safe source-ZIP command. After I upload the ZIP/report, give a concise evidence-based remaining-work plan and proceed stage by stage with reviewable patches and owner-run checks.

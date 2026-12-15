@@ -84,7 +84,7 @@ for (const lang of ["en", "ar"] as const) {
     await page.locator("#admin-products-search-input").fill("E2E Care Fern");
     const card = page.locator(".admin-product-card").filter({ has: page.getByRole("heading", { name: lang === "en" ? "E2E Care Fern" : "سرخس العناية للاختبار" }) });
     await expect(card).toHaveCount(1);
-    await expect(card.locator(".admin-product-card__editor textarea")).toHaveCount(0);
+    await expect(card.locator(".admin-product-panel textarea")).toHaveCount(0);
     await expect(card.locator(".admin-product-card__field input")).toBeVisible();
     const category = card.locator(".admin-product-category-quick");
     await expect(category).not.toHaveAttribute("open", "");
@@ -95,13 +95,25 @@ for (const lang of ["en", "ar"] as const) {
     await card.locator(".admin-product-card__expand").click();
     await expect(card.locator(".admin-product-card__field input")).toBeVisible();
     await expect(card.locator(".admin-product-card__organisation")).not.toHaveAttribute("open", "");
-    await card.locator(".admin-product-card__editor > summary").click();
-    await expect(card.locator(".admin-product-card__editor textarea")).toBeVisible();
-    await expect(card.locator('input[aria-label$=" height"]')).toBeVisible();
-    const care = card.locator(".admin-product-details-form__group").first();
-    await expect(care).not.toHaveAttribute("open", "");
-    await care.locator("summary").click();
-    await expect(care.locator("input").first()).toBeVisible();
+    const sections = card.locator(".admin-product-sections button");
+    const general = card.locator(".admin-product-panel").nth(0);
+    const media = card.locator(".admin-product-panel").nth(1);
+    const care = card.locator(".admin-product-panel").nth(2);
+    await expect(general.locator("textarea")).toBeVisible();
+    await expect(general.locator('input[aria-label$=" height"]')).toBeVisible();
+    for (const width of [360, 375, 390, 393, 412, 430, 768, 1024, 1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await sections.nth(0).click();
+      await expect(general).toBeVisible();
+      await noOverflow(page);
+      await sections.nth(1).click();
+      await expect(media).toBeVisible();
+      await expect(media.locator(".admin-product-language")).toHaveCount(0);
+      await noOverflow(page);
+      await sections.nth(2).click();
+      await expect(care.locator("input").first()).toBeVisible();
+      await noOverflow(page);
+    }
     await card.locator(".admin-product-card__expand").click();
     await expect(card.locator(".admin-product-card__field input")).toBeVisible();
     await noOverflow(page);

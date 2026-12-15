@@ -494,6 +494,7 @@ test.describe("admin", () => {
       await expect(card.getByText("Category and order saved")).toBeVisible();
       await expect(category).not.toHaveAttribute("open", "");
       await expect(category.locator(".admin-priority-summary")).toContainText("Auto (0)");
+      await card.getByRole("button", { name: "Manage photos for E2E Care Fern" }).click();
       await card.getByRole("button", { name: "Adjust card photo" }).click();
       const editor = card.locator(".photo-framing");
       await expect(editor.getByRole("button", { name: "Save framing" })).toBeEnabled();
@@ -601,6 +602,7 @@ test.describe("admin", () => {
 
     const before = await (await request.get("/api/v1/products/e2e-care-fern")).json();
     const originalUrls = before.media.map((media: { url: string }) => media.url);
+    await card.getByRole("button", { name: "Media", exact: true }).click();
     expect(originalUrls.length).toBeGreaterThan(0);
     // Register before file selection: hashing/resizing can start after the change event returns.
     const replacement = page.waitForResponse(response => response.request().method() === "PUT" && /\/api\/v1\/admin\/products\/[^/]+\/photos\/[^/?]+$/.test(new URL(response.url()).pathname), { timeout: 45_000 });
@@ -632,6 +634,7 @@ test.describe("admin", () => {
     await page.locator("#admin-products-search-input").fill(name);
     const card = page.locator(".admin-product-card").filter({ hasText: name });
     await expect(card).toHaveCount(1);
+    await card.getByRole("button", { name: `Manage photos for ${name}` }).click();
     const adds = card.getByRole("button", { name: `Add photo (${name})` });
     await expect(adds).toHaveCount(3);
     for (const button of await adds.all()) await expect(button).toBeEnabled();

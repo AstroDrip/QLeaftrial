@@ -13,7 +13,8 @@ const sources = {
   'trees': 'https://images.unsplash.com/photo-1757681745764-135e27f90ea5?auto=format&fit=crop&fm=jpg&ixid=NHwxMjA3fDA%3D&ixlib=rb-4.1.0&q=85&w=2400',
   'fruits-herbs': 'https://images.unsplash.com/photo-1551808412-621ce53e64e4?auto=format&fit=crop&fm=jpg&ixid=NHwxMjA3fDA%3D&ixlib=rb-4.1.0&q=85&w=2400',
 };
-const inputDir = process.argv[2];
+const rareSource = process.argv.find(arg => arg.startsWith('--rare-source='))?.slice('--rare-source='.length);
+const inputDir = rareSource ? undefined : process.argv[2];
 const files = new Map();
 const temp = await mkdtemp(join(tmpdir(), 'qleaves-categories-'));
 let browser;
@@ -46,9 +47,10 @@ try {
       await writeFile(join(temp, name), content); files.set(name, content.length);
     }
   }
-  for (const [stem, url] of Object.entries(sources)) {
+  for (const [stem, url] of Object.entries(rareSource ? { 'rare-exotic-plants': '' } : sources)) {
     let bytes;
-    if (inputDir) bytes = await readFile(join(resolve(inputDir), `${stem}.jpg`));
+    if (rareSource) bytes = await readFile(resolve(rareSource));
+    else if (inputDir) bytes = await readFile(join(resolve(inputDir), `${stem}.jpg`));
     else {
       const response = await fetch(url, { signal: AbortSignal.timeout(45000) });
       if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) throw new Error(`Could not download ${stem}: HTTP ${response.status}. Download from the credited photo page and use the local-directory option.`);
@@ -60,7 +62,7 @@ try {
   // No existing 640/960 assets are overwritten. All inputs must decode successfully before publication.
   for (const [name, bytes] of files) {
     // copy via writeFile instead of cross-device rename (TEMP may be on a different drive).
-    await writeFile(join(root, name), await readFile(join(temp, name)));
+    await writeFile(join(root, name), await readFile(join(temp, name)), rareSource ? { flag: 'wx' } : undefined);
     console.log(`${name}: ${bytes} bytes`);
   }
   console.log(`Prepared ${files.size} files. Review the nine square crops before committing.`);

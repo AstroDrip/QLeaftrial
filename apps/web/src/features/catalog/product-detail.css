@@ -12,7 +12,7 @@
 .product-detail__price { font-size: var(--step-2); font-weight: 700; font-variant-numeric: tabular-nums; }
 .product-detail__stock { justify-self: start; padding: .2rem .7rem; border-radius: var(--radius-full); background: rgba(63, 91, 67, .12); color: var(--moss-deep); font-size: .8rem; font-weight: 600; }
 .product-detail__stock[data-testid="out-of-stock"] { background: rgba(163, 64, 42, .1); color: var(--danger); }
-.product-detail__description { max-width: 62ch; color: var(--text-muted); white-space: pre-line; }
+.product-detail__description { max-width: 62ch; color: var(--text-muted); white-space: pre-line; overflow-wrap: anywhere; }
 .product-detail__facts { display: grid; gap: .5rem; line-height: 1.8; margin: 0; padding: var(--space-4); list-style: none; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
 .product-detail__facts span { color: var(--text-soft); font-weight: 600; }
 /* Label and value each in their own box: a long botanical name wraps under its label instead of overlapping it. */

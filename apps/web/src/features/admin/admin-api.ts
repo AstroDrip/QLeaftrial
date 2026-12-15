@@ -11,6 +11,8 @@ export interface AdminProduct {
   categoryOwnerPriority?: boolean | null;
   id: string;
   slug: string;
+  sku?: string;
+  createdAt?: string;
   name: string;
   nameAr?: string | null;
   description: string;
@@ -388,7 +390,7 @@ async function photoPayload(file: File, imageAltText: string, directUpload: bool
 }
 
 export type ProductView = "all" | "drafts" | "review" | "featured" | "unpriced" | "no-photo" | "uncategorized" | "missing-arabic";
-export type ProductPageParams = { page: number; pageSize: number; q?: string; view?: ProductView; sort?: "name" | "newest" | "price-asc" | "price-desc" };
+export type ProductPageParams = { page: number; pageSize: number; q?: string; view?: ProductView; category?: string; publication?: "published" | "unpublished"; photo?: "missing" | "present"; priceMode?: "unset" | "candidates" | "range"; priceMin?: number; priceMax?: number; review?: "required"; featured?: "true"; arabic?: "missing-any" | "missing-name" | "missing-description"; sort?: "name" | "newest" | "price-asc" | "price-desc" };
 export type OrderTab = "PENDING" | "CONFIRMED" | "CANCELLED" | "DELIVERED";
 export type OrderPageParams = { page: number; pageSize: number; q?: string; tab: OrderTab; archive?: "active" | "archived"; sort?: "newest" | "oldest" | "total-desc" };
 export type InvoicePageParams = { page: number; pageSize: number; q?: string; from?: string; to?: string; payment?: "all" | "paid" | "unpaid" };

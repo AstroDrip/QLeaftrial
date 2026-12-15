@@ -54,6 +54,14 @@ async function expandProduct(name = "Monstera") {
   expect(button).toHaveAttribute("aria-expanded", "true");
 }
 
+async function openMedia(name = "Monstera") {
+  fireEvent.click(await screen.findByRole("button", { name: `Manage photos for ${name}` }));
+}
+
+function selectSection(label: "General" | "Media" | "Care") {
+  fireEvent.click(screen.getByRole("button", { name: label, exact: true }));
+}
+
 function openGroup(label: string) {
   const details = screen.getByText(label).parentElement as HTMLDetailsElement;
   details.open = true;
@@ -167,17 +175,14 @@ describe("AdminProductsPage", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Monstera" })).toBeInTheDocument();
     expect(screen.queryByLabelText(/monstera english description/i)).not.toBeInTheDocument();
     expect(screen.queryByText("A lovely plant for your home.")).not.toBeInTheDocument();
-    expect(screen.getByText("Published")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Published" })).toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: /monstera price/i })).toBeVisible();
     await expandProduct();
     expect(screen.getByRole("spinbutton", { name: /monstera price/i })).toBeVisible();
-    const summary = screen.getByText("Edit details");
-    (summary.parentElement as HTMLDetailsElement).open = true;
-    fireEvent(summary.parentElement!, new Event("toggle"));
     expect(screen.getByRole("textbox", { name: /monstera english description/i })).toHaveValue("A lovely plant for your home.");
-    openGroup("Care & size");
+    selectSection("Care");
     expect(screen.getByRole("textbox", { name: /monstera english light/i })).toHaveValue("Bright indirect");
-    expect(screen.getByText("Advanced product options").parentElement).not.toHaveAttribute("open");
+    expect(screen.queryByRole("textbox", { name: /monstera english description/i })).not.toBeInTheDocument();
   });
 
   it("edits the name in place without opening the full product editor", async () => {
@@ -268,32 +273,28 @@ describe("AdminProductsPage", () => {
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
 
     await expandProduct();
-    const summary = await screen.findByText("Edit details");
-    (summary.parentElement as HTMLDetailsElement).open = true;
-    fireEvent(summary.parentElement!, new Event("toggle"));
     const name = screen.getByRole("textbox", { name: /monstera english name/i });
     fireEvent.change(name, { target: { value: "Monstera Deliciosa" } });
-    openGroup("Care & size");
+    selectSection("Care");
     fireEvent.change(screen.getByRole("textbox", { name: /monstera english light/i }), { target: { value: "" } });
-    await act(async () => {
-      fireEvent.submit(name.closest("form")!);
-    });
-
-    expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { name: "Monstera Deliciosa", light: null });
-    expect(await screen.findByText("Details saved")).toBeInTheDocument();
+    const light = screen.getByRole("textbox", { name: /monstera english light/i });
+    await act(async () => { fireEvent.submit(light.closest("form")!); });
+    expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { light: null });
+    selectSection("General");
+    expect(name).toHaveValue("Monstera Deliciosa");
+    await act(async () => { fireEvent.submit(name.closest("form")!); });
+    expect(adminApi.updateProduct).toHaveBeenLastCalledWith("plant-1", { name: "Monstera Deliciosa" });
+    expect(within(screen.getByRole("region", { name: "General" })).getByText("Details saved")).toBeInTheDocument();
   });
 
   it("cancels detail changes without saving, leaving the quick price and photos available", async () => {
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AdminProductsPage /></QueryClientProvider>);
     await expandProduct();
-    await screen.findByText("Edit details");
-    openGroup("Edit details");
     fireEvent.change(screen.getByRole("textbox", { name: /monstera english name/i }), { target: { value: "Unsaved name" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(adminApi.updateProduct).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Monstera" })).toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: /monstera price/i })).toHaveValue(180);
-    openGroup("Edit details");
     expect(screen.getByRole("textbox", { name: /monstera english name/i })).toHaveValue("Monstera");
   });
 
@@ -309,6 +310,7 @@ describe("AdminProductsPage", () => {
       return updated;
     });
     renderPage();
+    await openMedia();
     const card = (await screen.findByRole("heading", { name: "Monstera", level: 2 })).closest("li")!;
     const editor = within(within(card).getByTestId("product-photos-editor"));
     expect(editor.getByRole("img", { name: /photo coming soon/i })).toBeInTheDocument();
@@ -337,6 +339,7 @@ describe("AdminProductsPage", () => {
     withPhotos("a");
     vi.mocked(adminApi.addPhoto).mockResolvedValue({ ...product, photos: [photo("a"), photo("b")] });
     renderPage();
+    await openMedia();
     const [add] = await screen.findAllByRole("button", { name: "Add photo (Monstera)" });
     const input = screen.getByLabelText("Monstera: Add photo") as HTMLInputElement;
     const click = vi.spyOn(input, "click");
@@ -355,6 +358,7 @@ describe("AdminProductsPage", () => {
   it("rejects unsupported photo files before uploading", async () => {
     withPhotos("a");
     renderPage();
+    await openMedia();
     await screen.findAllByRole("button", { name: "Add photo (Monstera)" });
     await act(async () => {
       fireEvent.change(screen.getByLabelText("Monstera: Add photo"), { target: { files: [new File(["x"], "notes.pdf", { type: "application/pdf" })] } });
@@ -367,6 +371,7 @@ describe("AdminProductsPage", () => {
     const hash = createHash("sha256").update("image").digest("hex");
     vi.mocked(adminApi.products).mockResolvedValue([{ ...product, photos: [photo("a", { contentHash: hash })] }]);
     renderPage();
+    await openMedia();
     await screen.findAllByRole("button", { name: "Add photo (Monstera)" });
     await act(async () => {
       fireEvent.change(screen.getByLabelText("Monstera: Add photo"), { target: { files: [new File(["image"], "again.png", { type: "image/png" })] } });
@@ -379,8 +384,9 @@ describe("AdminProductsPage", () => {
     withPhotos("a", "b", "c");
     vi.mocked(adminApi.reorderPhotos).mockImplementation(async (_id, keys) => ({ ...product, photos: keys.map((key) => photo(key)) }));
     renderPage();
+    await openMedia();
     expect(await screen.findByRole("button", { name: "Make main" })).toBeDisabled();
-    expect(screen.queryByText(/of 3 photos/)).not.toBeInTheDocument();
+    expect(screen.getByText("3 of 3 photos")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Photo 3 of 3" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Make main" })); });
     expect(adminApi.reorderPhotos).toHaveBeenCalledWith("plant-1", ["c", "a", "b"]);
@@ -390,10 +396,27 @@ describe("AdminProductsPage", () => {
     expect(adminApi.reorderPhotos).toHaveBeenLastCalledWith("plant-1", ["a", "c", "b"]);
   });
 
+  it("navigates photos without changing their order and stops at the ends", async () => {
+    withPhotos("a", "b", "c");
+    renderPage();
+    await openMedia();
+    const previous = await screen.findByRole("button", { name: "Previous photo" });
+    const next = screen.getByRole("button", { name: "Next photo" });
+    expect(previous).toBeDisabled();
+    fireEvent.click(next);
+    expect(screen.getByRole("button", { name: "Photo 2 of 3" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(next);
+    expect(next).toBeDisabled();
+    fireEvent.click(previous);
+    expect(screen.getByRole("button", { name: "Photo 2 of 3" })).toHaveAttribute("aria-pressed", "true");
+    expect(adminApi.reorderPhotos).not.toHaveBeenCalled();
+  });
+
   it("reorders photos by dragging one onto another", async () => {
     withPhotos("a", "b", "c");
     vi.mocked(adminApi.reorderPhotos).mockImplementation(async (_id, keys) => ({ ...product, photos: keys.map((key) => photo(key)) }));
     renderPage();
+    await openMedia();
     const first = (await screen.findByRole("button", { name: "Photo 1 of 3 (Main)" })).closest("li")!;
     const last = screen.getByRole("button", { name: "Photo 3 of 3" }).closest("li")!;
     expect(first).toHaveAttribute("draggable", "true");
@@ -409,6 +432,7 @@ describe("AdminProductsPage", () => {
     withPhotos("a", "b");
     vi.mocked(adminApi.removePhoto).mockResolvedValue({ ...product, photos: [photo("a")] });
     renderPage();
+    await openMedia();
     fireEvent.click(await screen.findByRole("button", { name: "Photo 2 of 2" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(adminApi.removePhoto).not.toHaveBeenCalled();
@@ -421,6 +445,7 @@ describe("AdminProductsPage", () => {
     withPhotos("a", "b");
     vi.mocked(adminApi.replacePhoto).mockResolvedValue({ ...product, photos: [photo("a"), photo("b")] });
     renderPage();
+    await openMedia();
     await screen.findByRole("button", { name: "Replace" });
     let finish!: (value: ArrayBuffer) => void;
     const file = new File(["new"], "new.png", { type: "image/png" });
@@ -441,12 +466,12 @@ describe("AdminProductsPage", () => {
     vi.mocked(adminApi.replacePhoto).mockResolvedValue({ ...product, photos: [photo("a"), photo("b")] });
     vi.mocked(adminApi.describePhoto).mockResolvedValue({ ...product, photos: [photo("a"), photo("b", { altText: "Monstera leaf close-up" })] });
     renderPage();
+    await openMedia();
     fireEvent.click(await screen.findByRole("button", { name: "Photo 2 of 2" }));
     const file = new File(["new"], "new.png", { type: "image/png" });
     await act(async () => { fireEvent.change(screen.getByLabelText("Monstera: Replace"), { target: { files: [file] } }); });
     await waitFor(() => expect(adminApi.replacePhoto).toHaveBeenCalledWith("plant-1", "b", file, "Monstera b", expect.any(Function)));
 
-    await expandProduct();
     openGroup("Photo accessibility");
     const description = await screen.findByLabelText("Photo description");
     fireEvent.change(description, { target: { value: "Monstera leaf close-up" } });
@@ -475,10 +500,7 @@ describe("AdminProductsPage", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
     await expandProduct();
-    const summary = await screen.findByText("Edit details");
-    (summary.parentElement as HTMLDetailsElement).open = true;
-    fireEvent(summary.parentElement!, new Event("toggle"));
-    openGroup("Care & size");
+    selectSection("Care");
     expect(screen.getByText(/empty items are not shown to customers/i)).toBeInTheDocument();
     fireEvent.change(screen.getByRole("textbox", { name: /monstera english humidity/i }), { target: { value: "Average room humidity" } });
     fireEvent.change(screen.getByRole("textbox", { name: /monstera english temperature/i }), { target: { value: "18 to 30 °C" } });
@@ -487,35 +509,52 @@ describe("AdminProductsPage", () => {
 
     const toggle = screen.getByRole("group", { name: /monstera card language/i });
     fireEvent.click(within(toggle).getByRole("button", { name: "عربي" }));
-    const arabicSummary = screen.getByText("Edit Arabic details");
-    (arabicSummary.parentElement as HTMLDetailsElement).open = true;
-    fireEvent(arabicSummary.parentElement!, new Event("toggle"));
-    openGroup("Care & size");
+    selectSection("Care");
     const soil = await screen.findByRole("textbox", { name: /monstera arabic soil/i });
     fireEvent.change(soil, { target: { value: "خلطة جيدة التصريف" } });
     await act(async () => { fireEvent.submit(soil.closest("form")!); });
     expect(adminApi.updateProduct).toHaveBeenLastCalledWith("plant-1", { soilAr: "خلطة جيدة التصريف" });
   });
 
-  it("edits height, pot and size notes, and refuses an impossible height", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
+  it("edits height and size notes separately and refuses an impossible height", async () => {
+    renderPage();
     await expandProduct();
-    const summary = await screen.findByText("Edit details");
-    (summary.parentElement as HTMLDetailsElement).open = true;
-    fireEvent(summary.parentElement!, new Event("toggle"));
-    openGroup("Care & size");
     const height = screen.getByRole("spinbutton", { name: /monstera height/i });
     fireEvent.change(height, { target: { value: "0" } });
     await act(async () => { fireEvent.submit(height.closest("form")!); });
     expect(screen.getByText(/height must be a whole number/i)).toBeInTheDocument();
     expect(adminApi.updateProduct).not.toHaveBeenCalled();
-
     fireEvent.change(height, { target: { value: "150" } });
-    fireEvent.change(screen.getByRole("combobox", { name: /monstera pot included/i }), { target: { value: "no" } });
-    fireEvent.change(screen.getByRole("textbox", { name: /monstera english size note/i }), { target: { value: "Tall floor plant" } });
     await act(async () => { fireEvent.submit(height.closest("form")!); });
-    expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { sizeNote: "Tall floor plant", heightCm: 150, potIncluded: false });
+    expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { heightCm: 150 });
+    selectSection("Care");
+    const note = screen.getByRole("textbox", { name: /monstera english size note/i });
+    fireEvent.change(note, { target: { value: "Tall floor plant" } });
+    await act(async () => { fireEvent.submit(note.closest("form")!); });
+    expect(adminApi.updateProduct).toHaveBeenLastCalledWith("plant-1", { sizeNote: "Tall floor plant" });
+    expect(screen.queryByRole("combobox", { name: /pot included/i })).not.toBeInTheDocument();
+  });
+
+  it("retains translated drafts while switching languages and all three sections", async () => {
+    renderPage();
+    await expandProduct();
+    const englishName = screen.getByRole("textbox", { name: /monstera english name/i });
+    fireEvent.change(englishName, { target: { value: "Unsaved English name" } });
+    fireEvent.click(screen.getByRole("button", { name: "عربي" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /monstera arabic name/i }), { target: { value: "مونستيرا جديدة" } });
+    selectSection("Care");
+    const soil = screen.getByRole("textbox", { name: /monstera arabic soil/i });
+    fireEvent.change(soil, { target: { value: "تربة جيدة" } });
+    selectSection("Media");
+    expect(screen.queryByRole("group", { name: /monstera card language/i })).not.toBeInTheDocument();
+    selectSection("General");
+    expect(screen.getByRole("textbox", { name: /monstera arabic name/i })).toHaveValue("مونستيرا جديدة");
+    fireEvent.click(screen.getByRole("button", { name: "EN" }));
+    expect(screen.getByRole("textbox", { name: /monstera english name/i })).toHaveValue("Unsaved English name");
+    selectSection("Care");
+    fireEvent.click(screen.getByRole("button", { name: "عربي" }));
+    expect(screen.getByRole("textbox", { name: /monstera arabic soil/i })).toHaveValue("تربة جيدة");
+    expect(adminApi.updateProduct).not.toHaveBeenCalled();
   });
 
   it("warns about a product priced 0 QAR, which can still be published (customers see Price coming soon)", async () => {
@@ -540,9 +579,6 @@ describe("AdminProductsPage", () => {
     fireEvent.click(within(toggle).getByRole("button", { name: "عربي" }));
     expect(screen.getByText(/no arabic copy yet/i)).toBeInTheDocument();
 
-    const summary = screen.getByText("Edit Arabic details");
-    (summary.parentElement as HTMLDetailsElement).open = true;
-    fireEvent(summary.parentElement!, new Event("toggle"));
     const name = screen.getByRole("textbox", { name: /monstera arabic name/i });
     fireEvent.change(name, { target: { value: "مونستيرا" } });
     await act(async () => {
@@ -605,7 +641,7 @@ describe("AdminProductsPage", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("The same photo was chosen twice."));
   });
 
-  it("edits the featured flag, original price, care details and review flag, and filters by them", async () => {
+  it("edits featured and care details separately and filters by review status", async () => {
     const draft = { ...product, id: "plant-2", slug: "calathea", name: "Calathea Ornata", published: false, needsReview: true, reviewNote: "Confirm the variety" };
     vi.mocked(adminApi.products).mockResolvedValue([product, draft]);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -614,23 +650,42 @@ describe("AdminProductsPage", () => {
 
     await expandProduct("Calathea Ornata");
     expect(await screen.findByText(/needs review: confirm the variety/i)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /needs review 1/i }));
+    await user.click(screen.getByRole("button", { name: /filters \(0\)/i }));
+    await user.click(screen.getByRole("checkbox", { name: "Needs review" }));
+    await screen.findByText("1 matching products");
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toContain("Calathea Ornata");
     expect(screen.queryByRole("heading", { name: "Monstera" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /^all 2/i }));
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    await screen.findByText("2 matching products");
 
     const card = screen.getByRole("heading", { name: "Monstera" }).closest("li")!;
     await expandProduct();
-    await user.click(within(card).getByText("Edit details"));
-    await user.click(within(card).getByText("Advanced product options"));
     await user.click(within(card).getByLabelText(/featured on the home page/i));
-    await user.type(within(card).getByLabelText(/monstera original price/i), "220");
-    await user.selectOptions(within(card).getByLabelText(/monstera care level/i), "easy");
     await user.type(within(card).getByLabelText(/monstera botanical name/i), "Monstera deliciosa");
     await user.click(within(card).getByRole("button", { name: /save details/i }));
 
-    expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", {
-      featured: true, compareAtPriceQar: 220, careLevel: "easy", scientificName: "Monstera deliciosa",
-    });
+    expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { featured: true, scientificName: "Monstera deliciosa" });
+    await user.click(within(card).getByRole("button", { name: "Care", exact: true }));
+    await user.selectOptions(within(card).getByLabelText(/monstera care level/i), "easy");
+    await user.click(within(card).getByRole("button", { name: /save details/i }));
+    expect(adminApi.updateProduct).toHaveBeenLastCalledWith("plant-1", { careLevel: "easy" });
+  });
+
+  it("keeps an open product editor and its draft when a filter removes the product", async () => {
+    vi.mocked(adminApi.products).mockResolvedValue([product]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
+    await expandProduct();
+    const description = screen.getByRole("textbox", { name: /monstera .*description/i });
+    await user.clear(description);
+    await user.type(description, "Unfinished product description");
+    await user.click(screen.getByRole("button", { name: /filters \(0\)/i }));
+    await user.selectOptions(screen.getByLabelText("Publication"), "unpublished");
+    expect(await screen.findByText(/products being edited remain visible/i)).toBeInTheDocument();
+    expect(description).toHaveValue("Unfinished product description");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Collapse options for Monstera" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Monstera" })).not.toBeInTheDocument());
   });
 });
