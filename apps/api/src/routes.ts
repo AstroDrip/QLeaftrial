@@ -15,7 +15,6 @@ import { reviewRouter } from "./modules/reviews/review.routes.js";
 import { notificationRouter } from "./modules/notifications/notification.routes.js";
 import { requireSameOrigin } from "./middleware/same-origin.js";
 import { blogRouter } from "./modules/blog/blog.routes.js";
-import { productSpacesRouter } from "./modules/products/product-spaces.routes.js";
 
 export const apiRouter = Router();
 export const siteRouter = Router();
@@ -25,7 +24,6 @@ siteRouter.use(sitemapRouter);
 // Admin and sign-in changes only from the QLeaves site (middleware/same-origin.ts).
 apiRouter.use(requireSameOrigin);
 apiRouter.use(blogRouter);
-apiRouter.use(productSpacesRouter);
 apiRouter.use(productCategoriesRouter);
 apiRouter.use(authRouter);
 apiRouter.use(adminProductRouter);

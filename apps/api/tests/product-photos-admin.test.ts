@@ -18,7 +18,7 @@ const hash = (n: number) => n.toString(16).padStart(64, "0");
 
 const newProduct = {
   name: "Photo Fern", slug: "photo-fern", sku: "QL-PF-1", description: "A fern used to test product photos.", category: "Indoor Plants",
-  priceQar: 90, costPrice: 30, imageAltText: "Photo fern, first photo", imageDataUrl: DATA_URL, contentHash: hash(1),
+  priceQar: 90, imageAltText: "Photo fern, first photo", imageDataUrl: DATA_URL, contentHash: hash(1),
 };
 const photo = (n: number) => ({ imageDataUrl: DATA_URL, imageAltText: `Photo fern, photo ${n}`, contentHash: hash(n) });
 

@@ -12,26 +12,17 @@ export const priceComingSoon = (isArabic: boolean) => (isArabic ? "السعر ق
 /** A plant customers can order: priced above 0 QAR (a 0 price is shown as "Price coming soon"). */
 export const forSale = (product: { priceQar: number }) => product.priceQar > 0;
 
-/** "Was" price and percentage only for a genuine reduction (the server already drops anything else). */
-export function ProductPrice({ priceQar, compareAtPriceQar, isArabic, className = "" }: {
+/** Display the selling price, or a clear message while it is unset. */
+export function ProductPrice({ priceQar, isArabic, className = "" }: {
   priceQar: number;
-  compareAtPriceQar?: number | null;
   isArabic: boolean;
   className?: string;
 }) {
   // 0 QAR means the price is not set yet: the plant is shown, but not for sale.
   if (priceQar <= 0) return <span className={`product-price product-price--soon ${className}`.trim()}>{priceComingSoon(isArabic)}</span>;
-  const reduced = compareAtPriceQar != null && compareAtPriceQar > priceQar;
-  const percent = reduced ? Math.round(((compareAtPriceQar - priceQar) / compareAtPriceQar) * 100) : 0;
   return (
     <span className={`product-price ${className}`.trim()}>
       <span className="product-price__now">{priceQar} QAR</span>
-      {reduced ? (
-        <>
-          <s className="product-price__was" aria-label={isArabic ? `السعر السابق ${compareAtPriceQar} ر.ق` : `Was ${compareAtPriceQar} QAR`}>{compareAtPriceQar} QAR</s>
-          {percent > 0 ? <span className="product-price__off">{isArabic ? `خصم ${percent}٪` : `-${percent}%`}</span> : null}
-        </>
-      ) : null}
     </span>
   );
 }
@@ -40,13 +31,11 @@ export function careLabels(isArabic: boolean) {
   return isArabic
     ? {
         careLevel: { easy: "سهل العناية", moderate: "عناية متوسطة", demanding: "يحتاج عناية" } as Record<string, string>,
-        placement: { indoor: "داخلي", outdoor: "خارجي", "indoor-outdoor": "داخلي أو خارجي" } as Record<string, string>,
-        titles: { botanical: "الاسم العلمي", light: "الإضاءة", watering: "الري", care: "العناية", placement: "المكان" },
+        titles: { botanical: "الاسم العلمي", light: "الإضاءة", watering: "الري", care: "العناية" },
       }
     : {
         careLevel: { easy: "Easy care", moderate: "Moderate care", demanding: "Needs attention" } as Record<string, string>,
-        placement: { indoor: "Indoor", outdoor: "Outdoor", "indoor-outdoor": "Indoor or outdoor" } as Record<string, string>,
-        titles: { botanical: "Botanical name", light: "Light", watering: "Watering", care: "Care", placement: "Placement" },
+        titles: { botanical: "Botanical name", light: "Light", watering: "Watering", care: "Care" },
       };
 }
 

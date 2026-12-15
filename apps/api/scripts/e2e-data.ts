@@ -51,8 +51,8 @@ export function e2eProducts() {
     return {
       slug: `e2e-plant-${number}`, sku: `E2E-${number}`, name, nameAr: `نبتة اختبار ${number}`,
       description: `${name} is a made-up plant used by the browser tests.`, descriptionAr: `نبتة اختبار ${number} تُستخدم في اختبارات المتصفح.`,
-      category, categoryAr, light, lightAr, priceQar: 40 + index, costPrice: 10, published: true,
-      careLevel: ["easy", "moderate", "demanding"][index % 3], placement: category === "Outdoor Plants" ? "outdoor" : "indoor",
+      category, categoryAr, light, lightAr, priceQar: 40 + index, published: true,
+      careLevel: ["easy", "moderate", "demanding"][index % 3],
       heightCm: [25, 60, 130][index % 3], createdAt: new Date(base + index * 3_600_000),
       media: photos(name, index, (index % 3) + 1),
     };
@@ -64,19 +64,19 @@ export function e2eProducts() {
       category: "Indoor Plants", categoryAr: "نباتات داخلية", light: "Medium indirect", lightAr: "إضاءة متوسطة غير مباشرة",
       watering: "Keep the soil lightly moist", wateringAr: "حافظ على رطوبة التربة قليلًا", humidity: "Likes humid air", humidityAr: "يحب الهواء الرطب",
       soil: "Peat-based mix", soilAr: "خلطة أساسها البيتموس", temperature: "18 to 28 °C", temperatureAr: "من 18 إلى 28 درجة مئوية",
-      careLevel: "moderate", placement: "indoor", priceQar: 85, costPrice: 20, published: true, createdAt: new Date(Date.UTC(2026, 8, 1)),
+      careLevel: "moderate", priceQar: 85, published: true, createdAt: new Date(Date.UTC(2026, 8, 1)),
       media: photos("E2E Care Fern", 200, 1),
     },
     {
       slug: "e2e-outdoor-palm", sku: "E2E-PALM", name: "E2E Outdoor Palm", nameAr: "نخلة خارجية للاختبار",
       description: "A made-up tall palm for the garden.", descriptionAr: "نخلة طويلة للحديقة للاختبار.",
       category: "Outdoor Plants", categoryAr: "نباتات خارجية", light: "Full sun", lightAr: "شمس كاملة",
-      placement: "outdoor", heightCm: 150, potIncluded: false, sizeNote: "Tall palm, about shoulder height", sizeNoteAr: "نخلة طويلة بارتفاع الكتف تقريبًا",
+      heightCm: 150, sizeNote: "Tall palm, about shoulder height", sizeNoteAr: "نخلة طويلة بارتفاع الكتف تقريبًا",
       handlingNote: "Delivered upright by two people", handlingNoteAr: "تُوصَل واقفة بواسطة شخصين",
-      priceQar: 450, costPrice: 200, published: true, createdAt: new Date(Date.UTC(2026, 8, 2)), media: photos("E2E Outdoor Palm", 201, 2),
+      priceQar: 450, published: true, createdAt: new Date(Date.UTC(2026, 8, 2)), media: photos("E2E Outdoor Palm", 201, 2),
     },
   ];
-  const photoFree = ["phone", "desktop"].map(project => ({
+  const photoFree = ["phone", "android", "desktop"].map(project => ({
     ...special[0], slug: `e2e-no-photo-${project}`, sku: `E2E-NO-PHOTO-${project}`, name: `E2E No Photo ${project}`, media: [],
   }));
   return [...plants, ...special, ...photoFree];

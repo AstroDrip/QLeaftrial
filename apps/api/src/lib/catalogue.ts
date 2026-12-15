@@ -28,7 +28,6 @@ export interface PublicCatalogueProduct {
   categoryParent?: string | null;
   categoryPriority?: boolean;
   categorySortOrder?: number;
-  spaces?: string[];
   id: string;
   slug: string;
   name: string;
@@ -40,7 +39,6 @@ export interface PublicCatalogueProduct {
   light: string | null;
   lightAr: string | null;
   priceQar: number;
-  compareAtPriceQar: number | null;
   featured: boolean;
   scientificName: string | null;
   // Extra search words set in admin, so the storefront can search its saved copy the way the API does.
@@ -49,10 +47,8 @@ export interface PublicCatalogueProduct {
   heightCm: number | null;
   sizeNote: string | null;
   sizeNoteAr: string | null;
-  potIncluded: boolean | null;
   handlingNote: string | null;
   handlingNoteAr: string | null;
-  placement: string | null;
   watering: string | null;
   wateringAr: string | null;
   humidity: string | null;
@@ -78,7 +74,6 @@ export interface PublicCatalogue {
 // deliberately excluded so the snapshot is safe to serve to any customer.
 function mapProduct(record: {
   categories?: CategoryRelation[];
-  spaces?: Array<{ space: string }>;
   id: string;
   slug: string;
   name: string;
@@ -90,7 +85,6 @@ function mapProduct(record: {
   light: string | null;
   lightAr: string | null;
   priceQar: number;
-  compareAtPriceQar: number | null;
   featured: boolean;
   scientificName: string | null;
   searchAliases: string | null;
@@ -98,10 +92,8 @@ function mapProduct(record: {
   heightCm: number | null;
   sizeNote: string | null;
   sizeNoteAr: string | null;
-  potIncluded: boolean | null;
   handlingNote: string | null;
   handlingNoteAr: string | null;
-  placement: string | null;
   watering: string | null;
   wateringAr: string | null;
   humidity: string | null;
@@ -140,12 +132,10 @@ function mapProduct(record: {
     description: record.description,
     descriptionAr: record.descriptionAr,
     ...publicCategoryFields(record.categories),
-    spaces: record.spaces?.map(entry => entry.space) ?? [],
 
     light: record.light,
     lightAr: record.lightAr,
     priceQar: record.priceQar,
-    compareAtPriceQar: record.compareAtPriceQar && record.priceQar > 0 && record.compareAtPriceQar > record.priceQar ? record.compareAtPriceQar : null,
     featured: record.featured,
     scientificName: record.scientificName,
     searchAliases: record.searchAliases?.trim() || null,
@@ -153,10 +143,8 @@ function mapProduct(record: {
     heightCm: record.heightCm,
     sizeNote: record.sizeNote,
     sizeNoteAr: record.sizeNoteAr,
-    potIncluded: record.potIncluded,
     handlingNote: record.handlingNote,
     handlingNoteAr: record.handlingNoteAr,
-    placement: record.placement,
     watering: record.watering,
     wateringAr: record.wateringAr,
     humidity: record.humidity,

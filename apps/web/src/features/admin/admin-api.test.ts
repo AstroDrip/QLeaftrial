@@ -16,7 +16,6 @@ const fields = {
   light: "Low indirect",
   lightAr: "إضاءة منخفضة غير مباشرة",
   priceQar: 90,
-  costPrice: 35,
   stock: 4,
   imageAltText: "New fern in a pot",
 };

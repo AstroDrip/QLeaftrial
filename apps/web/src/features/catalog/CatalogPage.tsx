@@ -1,6 +1,6 @@
 import { lightOptions } from "../../../../api/src/lib/light-filter";
 import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from "react";
-import { PLACEMENT_FILTERS, SIZE_FILTERS, inSize } from "./product-size";
+import { SIZE_FILTERS, inSize } from "./product-size";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { LocalizedLink as Link } from "../../app/localized-links";
@@ -16,7 +16,6 @@ import { Seo } from "../../components/Seo";
 import { categoryIntro } from "./category-intros";
 import "./catalog.css";
 import { friendlyError } from "../../lib/friendly-error";
-import { SHOP_SPACES } from "../../../../api/src/lib/shop-spaces";
 import { canonicalCategory, categoryName, orderedCategoryCounts, findShopCategory } from "./shop-categories";
 
 const SORT_OPTIONS = [
@@ -86,16 +85,13 @@ export function CatalogPage() {
   const requestedCategory = searchParams.get("category");
   const category = requestedCategory ? canonicalCategory(requestedCategory) : undefined;
   const light = searchParams.get("light") || undefined;
-  const placement = PLACEMENT_FILTERS.find((value) => value === searchParams.get("placement"));
   const size = SIZE_FILTERS.find((value) => value === searchParams.get("size"));
   const page = Number(searchParams.get("page") ?? 1) || 1;
 
   const params: ProductListParams = {
-    space: searchParams.get("space") || undefined,
     q: searchParams.get("q") ?? undefined,
     category,
     light,
-    placement,
     size,
     minPrice: orderingEnabled ? priceRange?.min : undefined,
     maxPrice: orderingEnabled ? priceRange?.max : undefined,
@@ -151,8 +147,8 @@ export function CatalogPage() {
   const lightLabels = filters?.lightLabels ?? savedLights.lightLabels;
   const sizes = filters?.sizes ?? SIZE_FILTERS.filter((value) => catalogue.data?.products.some((product) => product.heightCm != null && inSize(product.heightCm, value)));
   const sizeCopy = isArabic
-    ? { place: "المكان", anyPlace: "أي مكان", size: "الارتفاع", anySize: "أي ارتفاع", placements: { indoor: "داخلي", outdoor: "خارجي" }, sizes: { small: "أقل من 50 سم", medium: "50–119 سم", large: "120 سم فأكثر" } }
-    : { place: "Where", anyPlace: "Any place", size: "Height", anySize: "Any height", placements: { indoor: "Indoor", outdoor: "Outdoor" }, sizes: { small: "Under 50 cm", medium: "50–119 cm", large: "120 cm+" } };
+    ? { size: "الارتفاع", anySize: "أي ارتفاع", sizes: { small: "أقل من 50 سم", medium: "50–119 سم", large: "120 سم فأكثر" } }
+    : { size: "Height", anySize: "Any height", sizes: { small: "Under 50 cm", medium: "50–119 cm", large: "120 cm+" } };
   // When the live list fails, the saved catalogue is shown with a note instead of an error page. A live list that
   // has not answered after a few seconds gets the same note: the products on screen are the saved ones, and the
   // customer should know prices are confirmed at checkout. (Not sooner, so the note does not flash on a normal load.)
@@ -200,10 +196,8 @@ export function CatalogPage() {
   }
 
   const activeFilters = [
-    params.space ? { key: "space", text: SHOP_SPACES.find(space => space.key === params.space)?.[isArabic ? "ar" : "en"] ?? params.space } : null,
     params.q ? { key: "q", text: `“${params.q}”` } : null,
     params.light ? { key: "light", text: label(params.light, lightLabels) } : null,
-    placement ? { key: "placement", text: sizeCopy.placements[placement] } : null,
     size ? { key: "size", text: `${sizeCopy.size}: ${sizeCopy.sizes[size]}` } : null,
     priceRange && orderingEnabled ? { key: "price", text: `${priceRange.min}${priceRange.max ? `–${priceRange.max}` : "+"} QAR` } : null,
   ].filter((filter): filter is { key: string; text: string } => Boolean(filter));
@@ -270,7 +264,6 @@ export function CatalogPage() {
         </header>
 
         <div className="catalog__toolbar" data-testid="catalog-filters">
-          <label><span>{isArabic ? "تسوق حسب المساحة" : "Shop by Space"}</span><select value={params.space ?? ""} onChange={event => update({ space: event.target.value || undefined })}><option value="">{isArabic ? "كل المساحات" : "All spaces"}</option>{SHOP_SPACES.map(space => <option key={space.key} value={space.key}>{isArabic ? space.ar : space.en}</option>)}</select></label>
           {filtersPending || lights.length || params.light ? (
             <label>
               <span>{t.filterLight}</span>

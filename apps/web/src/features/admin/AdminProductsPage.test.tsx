@@ -28,7 +28,7 @@ const photo = (key: string, extra: Partial<AdminPhoto> = {}): AdminPhoto => ({ k
 const product = {
   id: "plant-1", slug: "monstera", name: "Monstera", category: "Indoor",
   description: "A lovely plant for your home.", light: "Bright indirect",
-  priceQar: 180, costPrice: 90, image: null,
+  priceQar: 180, image: null,
 };
 
 function fillNewPlantForm(altText = "Fern in a pot") {
@@ -44,7 +44,7 @@ function fillNewPlantForm(altText = "Fern in a pot") {
     (fields.getByText("Photo accessibility (optional)").parentElement as HTMLDetailsElement).open = true;
     fireEvent.change(fields.getByLabelText("Image alt text", { exact: true }), { target: { value: altText } });
   }
-  fireEvent.change(fields.getByLabelText("Cost (QAR)", { exact: true }), { target: { value: "50" } });
+  expect(fields.queryByLabelText("Cost (QAR)", { exact: true })).not.toBeInTheDocument();
   return form;
 }
 

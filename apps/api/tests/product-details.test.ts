@@ -17,17 +17,17 @@ describe("product details, merchandising and pricing rules", () => {
     const agent = await loggedInAgent();
 
     const saved = await agent.patch(`/api/v1/admin/products/${product.id}`).send({
-      featured: true, compareAtPriceQar: product.priceQar + 20, scientificName: "Dracaena trifasciata",
+      featured: true, scientificName: "Dracaena trifasciata",
       watering: "Let the soil dry out between waterings", wateringAr: "اترك التربة تجف بين الريّات",
-      careLevel: "easy", placement: "indoor", needsReview: true, reviewNote: "Check the pot size",
+      careLevel: "easy", needsReview: true, reviewNote: "Check the pot size",
     });
     expect(saved.status).toBe(200);
     expect(saved.body).toMatchObject({ featured: true, needsReview: true, reviewNote: "Check the pot size", careLevel: "easy" });
 
     const detail = await request(createApp()).get(`/api/v1/products/${product.slug}?lang=ar`);
     expect(detail.body).toMatchObject({
-      featured: true, compareAtPriceQar: product.priceQar + 20, scientificName: "Dracaena trifasciata",
-      watering: "اترك التربة تجف بين الريّات", careLevel: "easy", placement: "indoor",
+      featured: true, scientificName: "Dracaena trifasciata",
+      watering: "اترك التربة تجف بين الريّات", careLevel: "easy",
     });
     // Review notes and cost prices are for the shop only.
     expect(JSON.stringify(detail.body)).not.toMatch(/reviewNote|needsReview|costPrice/);
@@ -60,35 +60,37 @@ describe("product details, merchandising and pricing rules", () => {
     expect(tooShort.status).toBe(400);
   });
 
-  it("saves size details, shows them in the customer's language and filters by place and size", async () => {
+  it("saves size details, shows them in the customer's language and filters by size", async () => {
     const tall = await seededProduct("snake-plant");
     const agent = await loggedInAgent();
     const saved = await agent.patch(`/api/v1/admin/products/${tall.id}`).send({
-      heightCm: 150, potIncluded: false, placement: "indoor-outdoor",
+      heightCm: 150,
       sizeNote: "Tall floor plant", sizeNoteAr: "نبات أرضي طويل",
       handlingNote: "Delivered upright by two people", handlingNoteAr: "يُوصَل واقفًا بواسطة شخصين",
     });
     expect(saved.status).toBe(200);
-    expect(saved.body).toMatchObject({ heightCm: 150, potIncluded: false, sizeNote: "Tall floor plant", handlingNoteAr: "يُوصَل واقفًا بواسطة شخصين" });
+    expect(saved.body).toMatchObject({ heightCm: 150, sizeNote: "Tall floor plant", handlingNoteAr: "يُوصَل واقفًا بواسطة شخصين" });
+    expect(saved.body).not.toHaveProperty("potIncluded");
 
     const arabic = await request(createApp()).get(`/api/v1/products/${tall.slug}?lang=ar`);
-    expect(arabic.body).toMatchObject({ heightCm: 150, potIncluded: false, sizeNote: "نبات أرضي طويل", handlingNote: "يُوصَل واقفًا بواسطة شخصين" });
+    expect(arabic.body).toMatchObject({ heightCm: 150, sizeNote: "نبات أرضي طويل", handlingNote: "يُوصَل واقفًا بواسطة شخصين" });
+    expect(arabic.body).not.toHaveProperty("potIncluded");
 
     const slugs = async (query: string) => (await request(createApp()).get(`/api/v1/products?${query}`)).body.items.map((item: { slug: string }) => item.slug);
     expect(await slugs("size=large")).toEqual([tall.slug]);
     expect(await slugs("size=small")).toEqual([]);
-    // A plant for indoors or outdoors is found by both choices.
     expect(await slugs("placement=outdoor")).toContain(tall.slug);
-    expect(await slugs("placement=indoor")).toContain(tall.slug);
     // An unknown value is ignored rather than refused.
     expect((await request(createApp()).get("/api/v1/products?size=huge")).status).toBe(200);
 
     const filters = await request(createApp()).get("/api/v1/products/filters");
     expect(filters.body.sizes).toEqual(["large"]);
-    expect(filters.body.placements).toEqual(expect.arrayContaining(["indoor", "outdoor"]));
+    expect(filters.body).not.toHaveProperty("placements");
 
     expect((await agent.patch(`/api/v1/admin/products/${tall.id}`).send({ heightCm: 0 })).status).toBe(400);
-    expect((await agent.patch(`/api/v1/admin/products/${tall.id}`).send({ heightCm: null, potIncluded: null })).body).toMatchObject({ heightCm: null, potIncluded: null });
+    expect((await agent.patch(`/api/v1/admin/products/${tall.id}`).send({ potIncluded: null })).status).toBe(400);
+    expect((await agent.patch(`/api/v1/admin/products/${tall.id}`).send({ placement: "indoor" })).status).toBe(400);
+    expect((await agent.patch(`/api/v1/admin/products/${tall.id}`).send({ heightCm: null })).body).toMatchObject({ heightCm: null });
   });
 
   it("finds a plant by its botanical name and by its category", async () => {
@@ -99,7 +101,7 @@ describe("product details, merchandising and pricing rules", () => {
     expect(botanical.body.items.map((item: { slug: string }) => item.slug)).toContain("snake-plant");
   });
 
-  it("refuses an original price that is not above a real price, and lets a 0 QAR plant be published (shown, not sold)", async () => {
+  it("rejects the retired price field and lets a 0 QAR plant be published (shown, not sold)", async () => {
     const product = await seededProduct("snake-plant");
     const agent = await loggedInAgent();
 
@@ -109,13 +111,13 @@ describe("product details, merchandising and pricing rules", () => {
     const publishDraft = await agent.patch(`/api/v1/admin/products/${product.id}`).send({ published: true });
     const pricedAndPublished = await agent.patch(`/api/v1/admin/products/${product.id}`).send({ priceQar: 55, published: true });
 
-    expect(notHigher.body.error.code).toBe("INVALID_COMPARE_AT_PRICE");
+    expect(notHigher.status).toBe(400);
     // Owner's decision (2026-11-18): a published plant may sit at 0 QAR ("Price coming soon"); it just cannot be ordered.
     expect(zeroPrice.status).toBe(200);
     expect(zeroPrice.body).toMatchObject({ priceQar: 0, published: true });
     expect(publishDraft.status).toBe(200);
     const wasPriceAtZero = await agent.patch(`/api/v1/admin/products/${product.id}`).send({ priceQar: 0, compareAtPriceQar: 120 });
-    expect(wasPriceAtZero.body.error.code).toBe("INVALID_COMPARE_AT_PRICE");
+    expect(wasPriceAtZero.status).toBe(400);
     expect(pricedAndPublished.status).toBe(200);
     expect(pricedAndPublished.body).toMatchObject({ priceQar: 55, published: true });
   });
@@ -133,11 +135,9 @@ describe("product details, merchandising and pricing rules", () => {
     expect(await fixtureCount("SELECT count(*) FROM public.\"OrderItem\"",[])).toBe(0);
   });
 
-  it("hides a 'was' price that is not a real reduction", async () => {
+  it("does not expose the retired price field on product details", async () => {
     const product = await seededProduct("snake-plant");
-    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"compareAtPriceQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[product.priceQar - 1,new Date(),product.id]);
-
     const detail = await request(createApp()).get(`/api/v1/products/${product.slug}`);
-    expect(detail.body.compareAtPriceQar).toBeNull();
+    expect(detail.body).not.toHaveProperty("compareAtPriceQar");
   });
 });

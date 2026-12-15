@@ -93,7 +93,7 @@ describe("HomePage", () => {
   describe("with the bootstrap that ships inside the page", () => {
     const product = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
       id, slug: id, name, nameAr: `${name} عربي`, category: "indoor-premium", categoryParent: "indoor", categorySortOrder: 10000, categoryAr: "نباتات داخلية", light: null, lightAr: null,
-      priceQar: 120, compareAtPriceQar: null, featured: false, careLevel: null, createdAt: "2026-11-10T00:00:00.000Z",
+      priceQar: 120, featured: false, careLevel: null, createdAt: "2026-11-10T00:00:00.000Z",
       image: { url: `/media/${id}.webp`, altText: name, width: 640, height: 800, purpose: "catalogue", sortOrder: 0 },
       description: "", descriptionAr: null, media: [], ...extra,
     });

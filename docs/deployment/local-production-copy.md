@@ -1,6 +1,6 @@
 # Private persistent local PostgreSQL copy
 
-Use a previously verified QLeaves application backup, not a live connection string. This workflow creates a new private cluster, restores the exact historical schema and records, and applies only the reviewed pending suffix of `9i_remove_reseller_inventory`, `9j_archive_delivered_orders` and `9k_catalogue_photo_framing`. It compares all retained records, permitting only the status conversions, removed inventory fields/tables, nullable archive and photo-framing columns (both initially null) and new migration-history rows described in the SQL. Other pending migrations require review. An already current backup requires no upgrade.
+Use a previously verified QLeaves application backup, not a live connection string. This workflow creates a new private cluster, restores the exact historical schema and records, and applies only the reviewed pending suffix of `9i_remove_reseller_inventory`, `9j_archive_delivered_orders`, `9k_catalogue_photo_framing` and `9l_remove_obsolete_product_fields`. It compares all retained records while allowing the changes described in those SQL files. The final migration deletes the four obsolete product fields and the `ProductSpace` table: preserve and verify the original backup, since those values cannot be recovered from the upgraded copy. Other pending migrations require review. An already current backup requires no upgrade.
 
 From `apps/api` in PowerShell:
 

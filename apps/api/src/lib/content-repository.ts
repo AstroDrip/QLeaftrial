@@ -5,7 +5,7 @@ import { CONTENT_FIELDS } from './prepared-content.js';
 import { editableProductFields } from '../modules/admin/admin-product.repository.js';
 
 const productKeys = new Set<string>(['id','slug','sku','updatedAt',...editableProductFields]);
-const contentKeys = new Set<string>([...CONTENT_FIELDS,'name','scientificName','searchAliases','reviewNote','needsReview','slug','category','categoryAr','nameAr','lightAr','placement']);
+const contentKeys = new Set<string>([...CONTENT_FIELDS,'name','scientificName','searchAliases','reviewNote','needsReview','slug','category','categoryAr','nameAr','lightAr']);
 const categoryKeys = new Set(['productId','sortOrder','ownerPriority','reviewRequired','reviewNote']);
 const mediaKeys = new Set(['id','productId','altText','updatedAt']);
 function value(v: unknown): DbValue {

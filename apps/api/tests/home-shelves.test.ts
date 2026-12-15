@@ -9,7 +9,6 @@ const newestFirst: P[] = [
   ...Array.from({ length: 6 }, (_, index) => plant(index, { category: "Garden Accessories" })),
   ...Array.from({ length: 40 }, (_, index) => plant(100 + index, {
     featured: index % 3 === 0,
-    compareAtPriceQar: index % 5 === 0 ? 150 : null,
     careLevel: index % 2 === 0 ? "easy" : "moderate",
     light: index % 2 === 1 ? "Low to bright indirect" : "Bright indirect",
   })),
@@ -28,7 +27,7 @@ describe("homepage shelves", () => {
       expect(shelves.easy).toHaveLength(4);
       expect(shelves.lowLight).toHaveLength(4);
       expect(shelves.featured.every((item) => item.featured)).toBe(true);
-      expect(shelves.offers.every((item) => item.compareAtPriceQar! > item.priceQar)).toBe(true);
+      expect(shelves).not.toHaveProperty("offers");
     }
   });
 
@@ -46,8 +45,7 @@ describe("homepage shelves", () => {
     expect(picked.map(item => item.id)).toEqual([old.id, later.id, "p1"]);
   });
 
-  it("drops offers when ordering is off, and leaves the featured choice to the shop", () => {
-    expect(pickShelves(pools, 5, { offers: false }).offers).toEqual([]);
+  it("leaves the featured choice to the shop", () => {
     const onlyTwoFeatured = shelfPools(newestFirst.map((item, index) => ({ ...item, featured: index === 10 || index === 20 })));
     expect(pickShelves(onlyTwoFeatured, 5).featured.map((item) => item.id).sort()).toEqual(["p104", "p114"]);
   });

@@ -35,7 +35,7 @@ describe("owner category reconciliation", () => {
   });
 
   it("imports idempotently without changing product, media, draft or price fields", async () => {
-    await insertFixtures("Product",rows.map((row, index) => ({ id: row.productId, sku: row.sku, slug: row.slug, name: `Fixture ${index}`, nameAr: "نبات للاختبار", description: "Preserve fixture description", descriptionAr: "وصف محفوظ", category: "Historical category", categoryAr: "تصنيف سابق", priceQar: index < 90 ? 0 : 120, costPrice: 17, published: row.published === "True", featured: index % 2 === 0 })));
+    await insertFixtures("Product",rows.map((row, index) => ({ id: row.productId, sku: row.sku, slug: row.slug, name: `Fixture ${index}`, nameAr: "نبات للاختبار", description: "Preserve fixture description", descriptionAr: "وصف محفوظ", category: "Historical category", categoryAr: "تصنيف سابق", priceQar: index < 90 ? 0 : 120, published: row.published === "True", featured: index % 2 === 0 })));
     await insertFixtures("ProductMedia",Array.from({ length: 280 }, (_, index) => ({ id: `fixture-media-${index}`, productId: rows[index % 124].productId, url: `/fixture/${index}.webp`, altText: "Preserve fixture photo", sortOrder: index })));
     const before = await sqlRows<ProductRow>("SELECT * FROM public.\"Product\" ORDER BY \"id\" ASC",[]);
     const media = await sqlRows<ProductMediaRow>("SELECT * FROM public.\"ProductMedia\" ORDER BY \"id\" ASC",[]);
@@ -77,7 +77,7 @@ describe("owner category reconciliation", () => {
     await fixtureWrite("DELETE FROM public.\"Product\"",[]);
     const categories = await ensureCategories(getPool());
     const rows = Array.from({ length: 53 }, (_, i) => ({
-      id: `merch-${String(i).padStart(2, "0")}`, slug: `merch-${i}`, sku: `MERCH-${i}`, name: `Merch ${i}`, description: "Test plant", category: "Legacy", priceQar: 100 + i, costPrice: 20, published: true,
+      id: `merch-${String(i).padStart(2, "0")}`, slug: `merch-${i}`, sku: `MERCH-${i}`, name: `Merch ${i}`, description: "Test plant", category: "Legacy", priceQar: 100 + i, published: true,
       categorySlug: ["indoor-premium", "office-plants", "rare-exotic-plants"][i % 3], ownerPriority: i < 15 || i % 2 === 0, sortOrder: i < 30 ? Math.floor(i / 3) + 1 : 0,
     }));
     await insertFixtures("Product",rows.map(({ categorySlug, ownerPriority, sortOrder, ...row }) => row));

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { SHOP_SPACES } from "../../lib/shop-spaces.js";
 
 const optionalFilter = z.preprocess(
   (value) => typeof value === "string" && value.trim() === "" ? undefined : value,
@@ -7,11 +6,9 @@ const optionalFilter = z.preprocess(
 );
 
 export const productQuerySchema = z.object({
-  space: z.enum(SHOP_SPACES.map(space => space.key)).optional(),
   q: optionalFilter,
   category: optionalFilter,
   light: z.preprocess(value => typeof value === "string" && !value.trim() ? undefined : value, z.string().trim().min(1).max(500).optional()),
-  placement: z.enum(["indoor", "outdoor"]).optional().catch(undefined),
   size: z.enum(["small", "medium", "large"]).optional().catch(undefined),
   lang: z.enum(["en", "ar"]).default("en"),
   minPrice: z.coerce.number().int().nonnegative().optional(),
@@ -41,7 +38,6 @@ export type ProductSummary = {
   categoryParent?: string | null;
   categoryPriority?: boolean;
   categorySortOrder?: number;
-  spaces?: string[];
   id: string;
   slug: string;
   name: string;
@@ -51,18 +47,14 @@ export type ProductSummary = {
   light: string | null;
   lightAr: string | null;
   priceQar: number;
-  // The genuine earlier price, present only when it is higher than priceQar.
-  compareAtPriceQar: number | null;
   featured: boolean;
   scientificName: string | null;
   careLevel: string | null;
   heightCm: number | null;
   sizeNote: string | null;
   sizeNoteAr: string | null;
-  potIncluded: boolean | null;
   handlingNote: string | null;
   handlingNoteAr: string | null;
-  placement: string | null;
   createdAt: string;
   image: ProductMedia | null;
   media: ProductMedia[];

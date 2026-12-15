@@ -14,7 +14,7 @@ export async function readAdminProduct(id:string,tx:QueryExecutor=getPool(),lock
   if(lock&&!await first('SELECT "id" FROM public."Product" WHERE "id"=$1 FOR UPDATE',[id],tx))return null;
   return first<AdminProductRecord>(`SELECT ${adminProjection} FROM public."Product" p WHERE p."id"=$1`,[id],tx);
 }
-export const editableProductFields=["priceQar","costPrice","published","name","description","category","light","nameAr","descriptionAr","categoryAr","lightAr","compareAtPriceQar","featured","scientificName","watering","wateringAr","humidity","humidityAr","soil","soilAr","temperature","temperatureAr","careLevel","heightCm","sizeNote","sizeNoteAr","potIncluded","handlingNote","handlingNoteAr","placement","needsReview","reviewNote","searchAliases"] as const satisfies readonly (keyof ProductRow)[];
+export const editableProductFields=["priceQar","published","name","description","category","light","nameAr","descriptionAr","categoryAr","lightAr","featured","scientificName","watering","wateringAr","humidity","humidityAr","soil","soilAr","temperature","temperatureAr","careLevel","heightCm","sizeNote","sizeNoteAr","handlingNote","handlingNoteAr","needsReview","reviewNote","searchAliases"] as const satisfies readonly (keyof ProductRow)[];
 export type ProductPatch=Partial<Pick<ProductRow,typeof editableProductFields[number]>>;
 export async function updateProduct(tx:QueryExecutor,id:string,patch:ProductPatch){
   const keys=editableProductFields.filter(k=>patch[k]!==undefined);
@@ -23,7 +23,7 @@ export async function updateProduct(tx:QueryExecutor,id:string,patch:ProductPatc
   const count=await execute(`UPDATE public."Product" SET ${sets.join(",")},"updatedAt"=$${values.length-1} WHERE "id"=$${values.length}`,values,tx);
   if(count!==1)throw new Error("Locked product update lost");
 }
-export async function insertProduct(tx:QueryExecutor,data:ProductPatch & Pick<ProductRow,"slug"|"sku"|"name"|"description"|"category"|"priceQar"|"costPrice"|"published">):Promise<string>{
+export async function insertProduct(tx:QueryExecutor,data:ProductPatch & Pick<ProductRow,"slug"|"sku"|"name"|"description"|"category"|"priceQar"|"published">):Promise<string>{
   const id=randomUUID(),keys=editableProductFields.filter(k=>data[k]!==undefined);
   const values:DbValue[]=[id,data.slug,data.sku,new Date(),...keys.map(k=>data[k]!)];
   await execute(`INSERT INTO public."Product" ("id","slug","sku","updatedAt",${keys.map(k=>`"${k}"`).join(",")}) VALUES (${values.map((_,i)=>`$${i+1}`).join(",")})`,values,tx);

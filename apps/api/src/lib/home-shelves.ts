@@ -8,16 +8,15 @@ export const SHELF_SIZE = 8;
 export const DISCOVERY_SIZE = 4;
 export const NOT_NEW_ARRIVALS = new Set(["garden-materials"]);
 export const LOW_LIGHT = LOWER_LIGHT;
-export const SHELF_IDS = ["featured", "new", "offers", "easy", "lowLight"] as const;
+export const SHELF_IDS = ["featured", "new", "easy", "lowLight"] as const;
 export type ShelfId = (typeof SHELF_IDS)[number];
-const SHOW: Record<ShelfId, number> = { featured: SHELF_SIZE, new: SHELF_SIZE, offers: SHELF_SIZE, easy: DISCOVERY_SIZE, lowLight: DISCOVERY_SIZE };
+const SHOW: Record<ShelfId, number> = { featured: SHELF_SIZE, new: SHELF_SIZE, easy: DISCOVERY_SIZE, lowLight: DISCOVERY_SIZE };
 
 export type ShelfProduct = PublicCategoryFields & {
-  id: string; category: string; priceQar: number; compareAtPriceQar?: number | null; featured?: boolean | null;
+  id: string; category: string; priceQar: number; featured?: boolean | null;
   careLevel?: string | null; light?: string | null;
 };
 
-const isOffer = (product: ShelfProduct) => product.priceQar > 0 && product.compareAtPriceQar != null && product.compareAtPriceQar > product.priceQar;
 const isPlant = (product: ShelfProduct) => !NOT_NEW_ARRIVALS.has(canonicalCategory(product.category));
 
 /** Candidate pools use owner priority and placement order, not creation dates. */
@@ -27,7 +26,6 @@ export function shelfPools<T extends ShelfProduct>(products: T[], selection: T[]
   return {
     featured: ordered.filter(product => product.featured),
     new: fresh,
-    offers: ordered.filter(isOffer),
     easy: ordered.filter(product => product.careLevel === "easy"),
     lowLight: ordered.filter(product => matchesLight(product.light, LOW_LIGHT)),
   };
@@ -63,11 +61,10 @@ export function seededShuffle<T>(items: T[], seed: number): T[] {
 }
 
 /** Owner-ordered shelves. The seed is retained for call compatibility and photo variety elsewhere. */
-export function pickShelves<T extends ShelfProduct>(pools: Record<ShelfId, T[]>, _seed: number, options: { offers?: boolean } = {}): Record<ShelfId, T[]> {
+export function pickShelves<T extends ShelfProduct>(pools: Record<ShelfId, T[]>, _seed: number): Record<ShelfId, T[]> {
   const shown = new Set<string>();
   const result = {} as Record<ShelfId, T[]>;
   for (const id of SHELF_IDS) {
-    if (id === "offers" && options.offers === false) { result[id] = []; continue; }
     const free = pools[id].filter((product) => !shown.has(product.id));
     const picked = free.slice(0, SHOW[id]);
     picked.forEach((product) => shown.add(product.id));

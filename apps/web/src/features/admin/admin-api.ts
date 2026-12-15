@@ -22,10 +22,8 @@ export interface AdminProduct {
   light: string | null;
   lightAr?: string | null;
   priceQar: number;
-  costPrice?: number;
   image?: { url: string; altText: string } | null;
   published?: boolean;
-  compareAtPriceQar?: number | null;
   featured?: boolean;
   scientificName?: string | null;
   watering?: string | null;
@@ -40,10 +38,8 @@ export interface AdminProduct {
   heightCm?: number | null;
   sizeNote?: string | null;
   sizeNoteAr?: string | null;
-  potIncluded?: boolean | null;
   handlingNote?: string | null;
   handlingNoteAr?: string | null;
-  placement?: "indoor" | "outdoor" | "indoor-outdoor" | null;
   needsReview?: boolean;
   reviewNote?: string | null;
   searchAliases?: string | null;
@@ -79,13 +75,11 @@ export interface CreateAdminProductFields {
   light?: string;
   lightAr?: string;
   priceQar: number;
-  costPrice: number;
   imageAltText?: string;
 }
 
 export type AdminProductPatch = Partial<{
   priceQar: number;
-  costPrice: number;
   published: boolean;
   name: string;
   description: string;
@@ -95,7 +89,6 @@ export type AdminProductPatch = Partial<{
   descriptionAr: string;
   categoryAr: string;
   lightAr: string;
-  compareAtPriceQar: number | null;
   featured: boolean;
   scientificName: string | null;
   watering: string | null;
@@ -110,10 +103,8 @@ export type AdminProductPatch = Partial<{
   heightCm: number | null;
   sizeNote: string | null;
   sizeNoteAr: string | null;
-  potIncluded: boolean | null;
   handlingNote: string | null;
   handlingNoteAr: string | null;
-  placement: "indoor" | "outdoor" | "indoor-outdoor" | null;
   needsReview: boolean;
   reviewNote: string | null;
   searchAliases?: string | null;

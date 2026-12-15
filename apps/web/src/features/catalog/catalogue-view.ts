@@ -4,7 +4,7 @@ import type { ProductDetail, ProductListParams, ProductListResponse, ProductMedi
 import { searchProducts } from "./search";
 import { canonicalCategory } from "./shop-categories";
 import { orderCatalogueProducts, categoryDescendantSlugs } from "../../../../api/src/lib/category-hierarchy";
-import { inSize, placementValues } from "./product-size";
+import { inSize } from "./product-size";
 import { matchesLight } from "../../../../api/src/lib/light-filter";
 import { productExcerpt } from "../../../../api/src/lib/product-excerpt";
 
@@ -49,21 +49,17 @@ export function catalogueProductToSummary(product: CatalogueProduct, language: S
     categoryPriority: product.categoryPriority,
     categorySortOrder: product.categorySortOrder,
     categoryAr: product.categoryAr,
-    spaces: product.spaces ?? [],
     light: arabic && product.lightAr?.trim() ? product.lightAr : product.light,
     lightAr: product.lightAr,
     priceQar: product.priceQar,
-    compareAtPriceQar: product.compareAtPriceQar ?? null,
     featured: product.featured ?? false,
     scientificName: product.scientificName ?? null,
     careLevel: product.careLevel ?? null,
     heightCm: product.heightCm ?? null,
     sizeNote: (arabic && product.sizeNoteAr?.trim() ? product.sizeNoteAr : product.sizeNote) ?? null,
     sizeNoteAr: product.sizeNoteAr ?? null,
-    potIncluded: product.potIncluded ?? null,
     handlingNote: (arabic && product.handlingNoteAr?.trim() ? product.handlingNoteAr : product.handlingNote) ?? null,
     handlingNoteAr: product.handlingNoteAr ?? null,
-    placement: product.placement ?? null,
     createdAt: product.createdAt,
     image: mediaToSummary(product.image),
     media: product.media.map(mediaToSummary).filter((value): value is ProductMedia => Boolean(value)),
@@ -79,10 +75,8 @@ function searchCatalogue(products: CatalogueProduct[], query: string | undefined
 
 export function filterCatalogue(products: CatalogueProduct[], params: ProductListParams): CatalogueProduct[] {
   return searchCatalogue(products, params.q).filter((product) => {
-    if (params.space && !product.spaces?.includes(params.space)) return false;
     if (params.category && (product.categorySortOrder === undefined || !categoryDescendantSlugs(canonicalCategory(params.category)).includes(product.category))) return false;
     if (params.light && !matchesLight(product.light, params.light)) return false;
-    if (params.placement && !(product.placement && placementValues(params.placement).includes(product.placement))) return false;
     if (params.size && !(product.heightCm != null && inSize(product.heightCm, params.size))) return false;
     if (params.featured && !product.featured) return false;
     if (params.minPrice !== undefined && product.priceQar < params.minPrice) return false;

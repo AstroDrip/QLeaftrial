@@ -164,13 +164,13 @@ test.describe("catalogue", () => {
     await page.goto("/plants/e2e-care-fern");
     const care = page.getByTestId("plant-care");
     await expect(care.getByRole("heading", { name: "Plant care" })).toBeVisible();
-    await expect(care.locator(".plant-care__item")).toHaveCount(7);
-    await expect(care.locator(".plant-care__icon svg")).toHaveCount(7);
+    await expect(care.locator(".plant-care__item")).toHaveCount(6);
+    await expect(care.locator(".plant-care__icon svg")).toHaveCount(6);
     await expect(care).toContainText("Likes humid air");
     await expect(care).toContainText("18 to 28 °C");
 
     await page.goto("/plants/e2e-plant-002");
-    await expect(page.getByTestId("plant-care").locator(".plant-care__item dt")).toHaveText(["Light", "Care", "Placement"]);
+    await expect(page.getByTestId("plant-care").locator(".plant-care__item dt")).toHaveText(["Light", "Care"]);
 
     await page.evaluate(() => localStorage.setItem("qleaves-language", "ar"));
     await page.goto("/plants/e2e-care-fern");
@@ -191,7 +191,7 @@ test.describe("catalogue", () => {
     await page.goto("/plants/e2e-outdoor-palm");
     const facts = page.locator(".product-detail__facts");
     await expect(facts.locator("[data-fact=height]")).toContainText("About 150 cm with the pot");
-    await expect(facts.locator("[data-fact=pot]")).toContainText("Not included");
+    await expect(facts.locator("[data-fact=pot]")).toHaveCount(0);
     await expect(facts.locator("[data-fact=handling]")).toContainText("Delivered upright by two people");
   });
 
@@ -518,7 +518,7 @@ test.describe("admin", () => {
       await card.getByRole("button", { name: "Adjust card photo" }).click();
       const editor = card.locator(".photo-framing");
       await expect(editor.getByRole("button", { name: "Save framing" })).toBeEnabled();
-      if (info.project.name === "phone") await expect(editor.getByRole("button", { name: "Zoom in" })).toBeHidden();
+      if (info.project.name !== "desktop") await expect(editor.getByRole("button", { name: "Zoom in" })).toBeHidden();
       else await expect(editor.getByRole("button", { name: "Zoom in" })).toBeVisible();
       const layoutProblems = await editor.evaluate(root => {
         const bounds = root.getBoundingClientRect();
@@ -556,11 +556,11 @@ test.describe("admin", () => {
         await expect.poll(async () => Math.abs(parseFloat(await cropWidth()) - fullWidth)).toBeLessThan(0.1);
         await expect.poll(async () => Math.abs(parseFloat(await cropHeight()) - fullHeight)).toBeLessThan(0.1);
       };
-      if (info.project.name !== "phone") {
+      if (info.project.name === "desktop") {
         await editor.getByRole("button", { name: "Zoom in" }).click();
         await expect.poll(async () => parseFloat(await cropWidth())).toBeGreaterThan(fullWidth + 0.1);
       }
-      if (info.project.name === "phone") {
+      if (info.project.name !== "desktop") {
         const boundary = editor.locator(".photo-framing__cropper");
         await boundary.scrollIntoViewIfNeeded();
         const box = (await boundary.boundingBox())!;

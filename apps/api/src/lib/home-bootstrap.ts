@@ -9,10 +9,10 @@ import { productExcerpt } from "./product-excerpt.js";
 export type BootstrapMedia = { url: string; altText: string; width: number | null; height: number | null; purpose: string | null; sortOrder: number; catalogueCrop?: string | null; photoKey?: string | null };
 
 export type BootstrapSourceProduct = {
-  description?: string; descriptionAr?: string | null; placement?: string | null; spaces?: string[];
+  description?: string; descriptionAr?: string | null;
   id: string; slug: string; name: string; nameAr: string | null; category: string; categoryAr: string | null;
   categoryParent?: string | null; categoryPriority?: boolean; categorySortOrder?: number;
-  light: string | null; lightAr: string | null; priceQar: number; compareAtPriceQar?: number | null;
+  light: string | null; lightAr: string | null; priceQar: number;
   featured?: boolean; careLevel?: string | null; heightCm?: number | null; createdAt?: string;
   image: BootstrapMedia | null;
   /** All of the product's media rows; the bootstrap keeps only the card size of up to three distinct photographs. */
@@ -38,9 +38,7 @@ export function buildHomeBootstrap(catalogue: { version: string; generatedAt: st
   // Only the actual deterministic shelf selections, including the ordering-disabled variant.
   const chosen = new Map<string, BootstrapSourceProduct>();
   const pools = shelfPools(catalogue.products);
-  for (const offers of [true, false]) {
-    for (const shelf of Object.values(pickShelves(pools, 0, { offers }))) for (const product of shelf) chosen.set(product.id, product);
-  }
+  for (const shelf of Object.values(pickShelves(pools, 0))) for (const product of shelf) chosen.set(product.id, product);
 
   const categoryCounts: Record<string, number> = {};
   const categoryLabelsAr: Record<string, string> = {};
@@ -60,13 +58,12 @@ export function buildHomeBootstrap(catalogue: { version: string; generatedAt: st
       id: product.id, slug: product.slug, name: product.name, nameAr: product.nameAr,
       category: product.category, categoryAr: product.categoryAr, light: product.light, lightAr: product.lightAr,
       categoryParent: product.categoryParent, categoryPriority: product.categoryPriority, categorySortOrder: product.categorySortOrder,
-      priceQar: product.priceQar, compareAtPriceQar: product.compareAtPriceQar ?? null,
+      priceQar: product.priceQar,
       featured: Boolean(product.featured), careLevel: product.careLevel ?? null, heightCm: product.heightCm ?? null,
       createdAt: product.createdAt,
       image: product.image,
       // Cards change photographs before the API answers too: the card-size file of each distinct photograph.
       description: productExcerpt(product.description), descriptionAr: product.descriptionAr ? productExcerpt(product.descriptionAr) : null,
-      placement: product.placement ?? null, spaces: product.spaces ?? [],
       media: catalogueSizePhotos(product.media?.length ? product.media : product.image ? [product.image] : []),
     })),
   };

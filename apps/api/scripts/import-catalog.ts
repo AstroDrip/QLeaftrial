@@ -23,7 +23,6 @@ type CatalogProduct = {
   watering?: string | null;
   wateringAr?: string | null;
   careLevel?: string | null;
-  placement?: string | null;
   needsReview?: boolean;
   reviewNote?: string | null;
   priceQar: number;
@@ -34,9 +33,6 @@ type CatalogProduct = {
   media: CatalogMedia[];
 };
 
-// Imported from the client's previous WooCommerce store (sparkleplante.qa).
-// The old store had no cost prices; the shop sets real costs in admin.
-const IMPORTED_COST_PRICE = 0;
 
 // The development sample catalogue that this import replaces.
 const SAMPLE_SLUGS = ["house-plant", "fiddle-leaf-fig", "snake-plant", "monstera-deliciosa", "aloe-vera", "peace-lily"];
@@ -68,8 +64,8 @@ export async function applyCatalogUpdates(updates = readCatalogUpdates()): Promi
       if(!draft)continue;
       const taken=await first('SELECT id FROM public."Product" WHERE slug=$1',[data.slug],tx);
       if(draft.published||taken||!UNTOUCHED_DRAFT_NAME.test(draft.name)||await first('SELECT id FROM public."OrderItem" WHERE "productId"=$1 LIMIT 1',[draft.id],tx)){skipped.push(oldSlug);continue;}
-      const {slug,name,nameAr,category,categoryAr,light,lightAr,description,descriptionAr,scientificName,watering,wateringAr,careLevel,placement,needsReview,reviewNote}=data;
-      if((await compareUpdateProduct(tx,{id:draft.id,updatedAt:draft.updatedAt},{slug,name,nameAr,category,categoryAr,light,lightAr,description,descriptionAr,scientificName,watering,wateringAr,careLevel,placement,needsReview,reviewNote})).count!==1)throw new Error('Concurrent draft change');
+      const {slug,name,nameAr,category,categoryAr,light,lightAr,description,descriptionAr,scientificName,watering,wateringAr,careLevel,needsReview,reviewNote}=data;
+      if((await compareUpdateProduct(tx,{id:draft.id,updatedAt:draft.updatedAt},{slug,name,nameAr,category,categoryAr,light,lightAr,description,descriptionAr,scientificName,watering,wateringAr,careLevel,needsReview,reviewNote})).count!==1)throw new Error('Concurrent draft change');
       await execute('UPDATE public."ProductMedia" SET "altText"=$1,"updatedAt"=$2 WHERE "productId"=$3',[name,new Date(),draft.id],tx);renamed++;
     }
     for(const [slug,update] of Object.entries(updates.photoUpdates)){
@@ -90,7 +86,7 @@ export async function importCatalog(catalog = readCatalog()): Promise<{ created:
     let created=0;
     for(const {media,altText,stock,...fields} of catalog){
       if(await first('SELECT id FROM public."Product" WHERE slug=$1 OR sku=$2',[fields.slug,fields.sku],tx))continue;
-      const id=await insertProduct(tx,{...fields,costPrice:IMPORTED_COST_PRICE});
+      const id=await insertProduct(tx,fields);
       for(const [sortOrder,image] of media.entries())await insertMedia(tx,id,{...image,altText,sortOrder});
       created++;
     }

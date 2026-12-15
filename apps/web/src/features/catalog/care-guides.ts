@@ -1,6 +1,6 @@
 // Longer advice shown under a care value on the product page. It explains what the shop's standard wording means
 // in a home in Qatar; it never adds a fact about one particular plant. Light and watering are matched on the exact
-// English wording the shop uses (any other wording gets no advice), care level and placement on their fixed values.
+// English wording the shop uses (any other wording gets no advice), and care level on its fixed values.
 type Guide = { en: string; ar: string };
 
 const light: Record<string, Guide> = {
@@ -56,22 +56,7 @@ const careLevel: Record<string, Guide> = {
   },
 };
 
-const placement: Record<string, Guide> = {
-  indoor: {
-    en: "This plant is grown to live indoors. Keep it away from air-conditioning vents and from doors that let in blasts of hot air. In a Qatar summer it shouldn't go outside: the heat and direct sun damage the leaves quickly.",
-    ar: "مخصصة للعيش داخل المنزل. أبعدها عن فتحات التكييف وعن الأبواب التي يدخل منها الهواء الحار. ولا تخرجها في صيف قطر، فالحرارة والشمس المباشرة تتلف أوراقها بسرعة.",
-  },
-  outdoor: {
-    en: "Best outside, on a terrace, balcony or in the garden, where it gets plenty of sun and fresh air. It won't do well kept indoors. In the hottest months it drinks more, so check the soil often and water early in the morning or in the evening.",
-    ar: "أفضل مكان لها في الخارج، على تراس أو شرفة أو في الحديقة، حيث تحصل على الكثير من الشمس والهواء. لا تنمو جيدًا داخل المنزل. في أشد الأشهر حرارة تحتاج ماءً أكثر، فتفقّد التربة كثيرًا واسقِها في الصباح الباكر أو في المساء.",
-  },
-  "indoor-outdoor": {
-    en: "Happy on a sunny windowsill or outside on a balcony or terrace. Outdoors it can take more sun, though some afternoon shade helps in July and August. When moving it from indoors into full sun, do it gradually over a week or two so the leaves don't burn.",
-    ar: "ترتاح على حافة نافذة مشمسة أو في الخارج على شرفة أو تراس. في الخارج تتحمل شمسًا أكثر، لكن بعض الظل بعد الظهر يفيدها في يوليو وأغسطس. وعند نقلها من الداخل إلى الشمس الكاملة، افعل ذلك تدريجيًا خلال أسبوع أو أسبوعين حتى لا تحترق أوراقها.",
-  },
-};
-
-const tables = { light, watering, care: careLevel, placement } as const;
+const tables = { light, watering, care: careLevel } as const;
 
 // The Arabic product answer puts the Arabic wording in `light`, so the shop's Arabic standard phrases count too.
 const arabicPhrases: Record<string, string> = {

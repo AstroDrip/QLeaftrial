@@ -6,7 +6,6 @@ import { ProductImage } from "../../components/ProductImage";
 import { AddToCartButton } from "../cart/AddToCartButton";
 import { localizeProduct } from "./localize-product";
 import { useCardDetails } from "./use-card-details";
-import { SHOP_SPACES } from "../../../../api/src/lib/shop-spaces";
 import { productExcerpt } from "../../../../api/src/lib/product-excerpt";
 import type { ProductMedia, ProductSummary } from "./product-types";
 import { ProductPrice, forSale } from "./product-presentation";
@@ -67,10 +66,8 @@ export function ProductCard({
   const { content, language, isArabic } = useSiteLanguage();
   const localized = localizeProduct(product, isArabic);
   const description = productExcerpt(localized.description);
-  const placement = ({ indoor: isArabic ? "داخل المنزل" : "Indoors", outdoor: isArabic ? "خارج المنزل" : "Outdoors", "indoor-outdoor": isArabic ? "داخل المنزل وخارجه" : "Indoors or outdoors" } as Record<string, string>)[product.placement ?? ""];
-  const suitability = [placement, ...SHOP_SPACES.filter(space => product.spaces?.includes(space.key)).map(space => isArabic ? space.ar : space.en)].filter(Boolean).join(isArabic ? "، " : " · ");
   const detailsId = useId();
-  const hasDetails = Boolean(description || suitability);
+  const hasDetails = Boolean(description);
   const details = useCardDetails(hasDetails, detailsId);
   const Heading = headingLevel === 2 ? "h2" : "h3";
   // Up to three different photographs (the same picture is never shown twice).
@@ -91,9 +88,6 @@ export function ProductCard({
         ) : (
           <ProductImage catalogueOnly media={photos[0] ?? product.image} alt={alt} loading={eager ? "eager" : "lazy"} sizes={CARD_SIZES} />
         )}
-        {orderingEnabled && forSale(product) && product.compareAtPriceQar && product.compareAtPriceQar > product.priceQar ? (
-          <span className="product-card__badge product-card__badge--offer">{isArabic ? "عرض" : "Offer"}</span>
-        ) : null}
       </div>
       </div>
       <Heading className="product-card__name" title={localized.name}>
@@ -106,14 +100,13 @@ export function ProductCard({
       <div className={`product-card__footer${orderingEnabled ? " product-card__footer--ordering" : ""}`}>
         <div className="product-card__meta">
           <span className="product-card__category">{localized.category}</span>
-          {orderingEnabled ? <ProductPrice className="product-card__price" priceQar={product.priceQar} compareAtPriceQar={product.compareAtPriceQar} isArabic={isArabic} /> : null}
+          {orderingEnabled ? <ProductPrice className="product-card__price" priceQar={product.priceQar} isArabic={isArabic} /> : null}
         </div>
         {orderingEnabled && forSale(product) ? <AddToCartButton product={product} className="product-card__cart" /> : null}
       </div>
       {hasDetails ? <>
         <div id={detailsId} className="product-card__details" role="region" aria-label={isArabic ? "تفاصيل النبات" : "Plant details"} hidden={!details.open}>
           {description ? <p>{description}</p> : null}
-          {suitability ? <p className="product-card__suitability"><strong>{isArabic ? "المكان المناسب: " : "Suited to: "}</strong>{suitability}</p> : null}
         </div>
       </> : null}
     </li>

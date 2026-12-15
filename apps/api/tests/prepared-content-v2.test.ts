@@ -41,7 +41,7 @@ describe("V2 prepared content", () => {
     writeFileSync(master, f.master); writeFileSync(ready, f.ready); writeFileSync(deferred, f.deferred);
     for (const index of [0, 26, 27, 28]) {
       const row = f.rows[index];
-      await insertProductFixture({ id: row.id, slug: row.slug, sku: row.sku, name: "Fixture", category: "fixture", priceQar: 20, costPrice: 0, ...(index === 28 ? f.v1 : f.base), ...(index === 27 ? { light: "V1 light" } : {}) } as any);
+      await insertProductFixture({ id: row.id, slug: row.slug, sku: row.sku, name: "Fixture", category: "fixture", priceQar: 20, ...(index === 28 ? f.v1 : f.base), ...(index === 27 ? { light: "V1 light" } : {}) } as any);
     }
     const run = (...args: string[]) => JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "scripts/prepared-content-v2.ts", "--postgresql", "--approved-production-content-write", "--approved-final-content-write", `--master=${master}`, `--ready=${ready}`, `--deferred=${deferred}`, `--plan=${plan}`, ...args], { encoding: "utf8", env: { ...process.env } }));
     const preview = run(); expect(preview.ready).toBe(2); expect(preview.conflicts.find((x: any) => x.id === "id-27")).toBeTruthy(); expect(preview.deferred).toHaveLength(26);

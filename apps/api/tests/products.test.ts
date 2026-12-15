@@ -50,10 +50,11 @@ describe("product catalogue", () => {
     expect(response.body).not.toHaveProperty("inStock");
   });
   it("carries existing bilingual card descriptions through product listings", async () => {
-    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"description\"=$1,\"descriptionAr\"=$2,\"placement\"=$3,\"updatedAt\"=$4 WHERE \"slug\" IS NOT DISTINCT FROM $5 RETURNING *",["Owner description.","وصف النبات من المالك","indoor",new Date(),"house-plant"]);
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"description\"=$1,\"descriptionAr\"=$2,\"updatedAt\"=$3 WHERE \"slug\" IS NOT DISTINCT FROM $4 RETURNING *",["Owner description.","وصف النبات من المالك",new Date(),"house-plant"]);
     const en = await request(createApp()).get("/api/v1/products?q=house").expect(200);
     const ar = await request(createApp()).get("/api/v1/products?q=house&lang=ar").expect(200);
-    expect(en.body.items[0]).toMatchObject({ description: "Owner description.", placement: "indoor" });
+    expect(en.body.items[0]).toMatchObject({ description: "Owner description." });
+    expect(en.body.items[0]).not.toHaveProperty("placement");
     expect(ar.body.items[0]).toMatchObject({ description: "وصف النبات من المالك", descriptionAr: "وصف النبات من المالك" });
   });
 
@@ -67,7 +68,6 @@ describe("product catalogue", () => {
         category: "Indoor",
         light: "Bright indirect",
         priceQar: 1,
-        costPrice: 1,
         published: false,
         categories: { create: { categoryId: category.id, sortOrder: 10000 } },
       });
@@ -153,7 +153,6 @@ describe("product catalogue", () => {
           category: "Indoor",
           light: "Indirect",
           priceQar: 90,
-          costPrice: 40,
           published: true,
         },
         {
@@ -164,7 +163,6 @@ describe("product catalogue", () => {
           category: "Indoor",
           light: "Indirect",
           priceQar: 90,
-          costPrice: 40,
           published: true,
         },
       ]);
@@ -188,7 +186,6 @@ describe("product catalogue", () => {
         category: "Outdoor",
         light: "Full sun",
         priceQar: 300,
-        costPrice: 150,
         published: true,
       });
 

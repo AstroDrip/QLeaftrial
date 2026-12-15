@@ -37,7 +37,6 @@ export type EnrichmentRow = {
   careLevel: string;
   heightCm: string;
   sizeNote: string;
-  placement: string;
   contentReviewStatus: string;
   contentReviewNotes: string;
   researchSources: string;

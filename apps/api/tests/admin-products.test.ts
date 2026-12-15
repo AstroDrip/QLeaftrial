@@ -92,7 +92,7 @@ describe("admin product management", () => {
 
   it("generates unique stable identifiers for repeated names, capitalizes names and accepts a photo-free product", async () => {
     const admin = await loggedInAgent();
-    const input = { name: "garden fern", category: "indoor-premium", description: "A fern for indoor spaces.", priceQar: 90, costPrice: 30 };
+    const input = { name: "garden fern", category: "indoor-premium", description: "A fern for indoor spaces.", priceQar: 90 };
     const a = await admin.post("/api/v1/admin/products").send(input).expect(201);
     const b = await admin.post("/api/v1/admin/products").send(input).expect(201);
     expect(a.body.name).toBe("Garden fern");
@@ -159,7 +159,6 @@ describe("admin product management", () => {
       light: "Low indirect",
       lightAr: "إضاءة منخفضة غير مباشرة",
       priceQar: 90,
-      costPrice: 35,
       imageDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z2S8AAAAASUVORK5CYII=",
       imageAltText: "New fern in a pot",
     });
@@ -181,7 +180,7 @@ describe("admin product management", () => {
     const agent = await loggedInAgent();
     const response = await agent.post("/api/v1/admin/products").send({
       name: "new fern", description: "A fresh fern for a shaded corner.", category: "Indoor",
-      priceQar: 90, costPrice: 35,
+      priceQar: 90,
       imageDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z2S8AAAAASUVORK5CYII=",
     }).expect(201);
     expect(response.body.image.altText).toBe("New fern");
@@ -192,7 +191,7 @@ describe("admin product management", () => {
     const response = await agent.post("/api/v1/admin/products").send({
       name: "Unpriced Fern", slug: "unpriced-fern", sku: "QL-UF-009",
       description: "A fern whose price is not confirmed yet.", category: "Indoor", light: "Low indirect",
-      priceQar: 0, costPrice: 0,
+      priceQar: 0,
       imageDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z2S8AAAAASUVORK5CYII=",
       imageAltText: "Unpriced fern",
     });
@@ -221,7 +220,6 @@ describe("admin product management", () => {
       category: "Indoor",
       light: "Low indirect",
       priceQar: 90,
-      costPrice: 35,
     });
 
     expect(response.status).toBe(201);
@@ -266,7 +264,6 @@ describe("admin product management", () => {
       light: "Low indirect",
       lightAr: "إضاءة منخفضة غير مباشرة",
       priceQar: 95,
-      costPrice: 40,
       imageDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z2S8AAAAASUVORK5CYII=",
       imageAltText: "Arabic fern in a pot",
     });

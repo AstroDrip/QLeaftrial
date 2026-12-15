@@ -178,7 +178,7 @@ export function ProductPage() {
         </h1>
         {orderingEnabled ? (
           <p className="product-detail__price" data-testid="product-price">
-            <ProductPrice priceQar={product.priceQar} compareAtPriceQar={product.compareAtPriceQar} isArabic={isArabic} />
+            <ProductPrice priceQar={product.priceQar} isArabic={isArabic} />
           </p>
         ) : null}
         {orderingEnabled && product.priceQar > 0 ? <p className="product-detail__availability">{isArabic ? "متاح للطلب" : "Available to order"}</p> : null}

@@ -15,14 +15,13 @@ const MistIcon = (p: IconProps) => <svg {...base} {...p}><path d="M8 4.5s-3 3.3-
 const SoilIcon = (p: IconProps) => <svg {...base} {...p}><path d="M5 11h14l-1.6 9H6.6L5 11Z" /><path d="M12 11V7.5" /><path d="M12 8c0-2.2-1.6-3.5-3.8-3.5 0 2.2 1.5 3.5 3.8 3.5ZM12 8c0-2.2 1.6-3.5 3.8-3.5 0 2.2-1.5 3.5-3.8 3.5Z" /></svg>;
 const ThermometerIcon = (p: IconProps) => <svg {...base} {...p}><path d="M10 13.6V5a2 2 0 0 1 4 0v8.6a4 4 0 1 1-4 0Z" /><path d="M12 9.5V16" /></svg>;
 const HandIcon = (p: IconProps) => <svg {...base} {...p}><path d="M12 20v-7" /><path d="M12 13c0-3.2-2.3-5-5.5-5 0 3.2 2.1 5 5.5 5Z" /><path d="M12 13c0-3.2 2.3-5 5.5-5 0 3.2-2.1 5-5.5 5Z" /></svg>;
-const PlaceIcon = (p: IconProps) => <svg {...base} {...p}><path d="M4 11.5 12 5l8 6.5" /><path d="M6 10v9.5h12V10" /><path d="M10 19.5v-5h4v5" /></svg>;
 
 const copy = {
   en: { heading: "Plant care", humidity: "Humidity", soil: "Soil", temperature: "Temperature" },
   ar: { heading: "العناية بالنبات", humidity: "الرطوبة", soil: "التربة", temperature: "درجة الحرارة" },
 };
 
-type CareFields = Pick<ProductDetail, "light" | "lightAr" | "watering" | "wateringAr" | "humidity" | "humidityAr" | "soil" | "soilAr" | "temperature" | "temperatureAr" | "careLevel" | "placement">;
+type CareFields = Pick<ProductDetail, "light" | "lightAr" | "watering" | "wateringAr" | "humidity" | "humidityAr" | "soil" | "soilAr" | "temperature" | "temperatureAr" | "careLevel">;
 
 export function careRows(product: CareFields, isArabic: boolean): Array<{ key: string; icon: ReactNode; label: string; value: string; guide: string | null }> {
   const labels = careLabels(isArabic);
@@ -36,10 +35,9 @@ export function careRows(product: CareFields, isArabic: boolean): Array<{ key: s
     { key: "soil", icon: <SoilIcon />, label: t.soil, value: pick(product.soil, product.soilAr) },
     { key: "temperature", icon: <ThermometerIcon />, label: t.temperature, value: pick(product.temperature, product.temperatureAr) },
     { key: "care", icon: <HandIcon />, label: labels.titles.care, value: product.careLevel ? labels.careLevel[product.careLevel] ?? "" : "" },
-    { key: "placement", icon: <PlaceIcon />, label: labels.titles.placement, value: product.placement ? labels.placement[product.placement] ?? "" : "" },
   ];
-  // The advice is looked up from the English wording (light, watering) or the fixed value (care level, placement).
-  const source: Record<string, string | null | undefined> = { light: product.light, watering: product.watering, care: product.careLevel, placement: product.placement };
+  // Advice is looked up from the English wording or the fixed care level.
+  const source: Record<string, string | null | undefined> = { light: product.light, watering: product.watering, care: product.careLevel };
   return rows.filter((row) => row.value).map((row) => ({ ...row, guide: careGuide(row.key, source[row.key], isArabic) }));
 }
 

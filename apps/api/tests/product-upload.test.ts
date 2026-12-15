@@ -43,7 +43,6 @@ const newProduct = {
   light: "Low indirect",
   lightAr: "إضاءة منخفضة غير مباشرة",
   priceQar: 110,
-  costPrice: 45,
   imageAltText: "Direct fern in an olive planter",
 };
 

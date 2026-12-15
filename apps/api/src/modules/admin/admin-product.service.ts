@@ -37,14 +37,12 @@ export type AdminProduct = {
   light: string | null;
   lightAr: string | null;
   priceQar: number;
-  costPrice: number;
   image: { url: string; altText: string } | null;
   /** The product's photographs, main one first (at most three). */
   photos: AdminPhoto[];
   /** How many more photographs the product can take before it has the full three. */
   photosMissing: number;
   published: boolean;
-  compareAtPriceQar: number | null;
   featured: boolean;
   scientificName: string | null;
   watering: string | null;
@@ -59,10 +57,8 @@ export type AdminProduct = {
   heightCm: number | null;
   sizeNote: string | null;
   sizeNoteAr: string | null;
-  potIncluded: boolean | null;
   handlingNote: string | null;
   handlingNoteAr: string | null;
-  placement: string | null;
   needsReview: boolean;
   reviewNote: string | null;
   searchAliases: string | null;
@@ -87,12 +83,10 @@ function toAdminProduct(product: AdminProductRecord): AdminProduct {
     light: product.light,
     lightAr: product.lightAr,
     priceQar: product.priceQar,
-    costPrice: product.costPrice,
     image: product.media[0] ? { url: product.media[0].url, altText: product.media[0].altText } : null,
     photos,
     photosMissing: Math.max(0, MAX_PRODUCT_PHOTOS - photos.length),
     published: product.published,
-    compareAtPriceQar: product.compareAtPriceQar,
     featured: product.featured,
     scientificName: product.scientificName,
     watering: product.watering,
@@ -107,22 +101,12 @@ function toAdminProduct(product: AdminProductRecord): AdminProduct {
     heightCm: product.heightCm,
     sizeNote: product.sizeNote,
     sizeNoteAr: product.sizeNoteAr,
-    potIncluded: product.potIncluded,
     handlingNote: product.handlingNote,
     handlingNoteAr: product.handlingNoteAr,
-    placement: product.placement,
     needsReview: product.needsReview,
     reviewNote: product.reviewNote,
     searchAliases: product.searchAliases,
   };
-}
-
-// A product priced 0 QAR may be published (the owner's choice, 2026-11-18): customers see "Price coming soon" and
-// cannot order it (orders only accept products priced above 0). A "was" price only makes sense above a real price.
-function assertSellable(state: { published: boolean; priceQar: number; compareAtPriceQar: number | null | undefined }): void {
-  if (state.compareAtPriceQar != null && (state.priceQar <= 0 || state.compareAtPriceQar <= state.priceQar)) {
-    throw new ApiError(400, "INVALID_COMPARE_AT_PRICE", "The original price must be higher than the current price");
-  }
 }
 
 export async function listAdminProducts(): Promise<AdminProduct[]> {
@@ -192,7 +176,6 @@ export async function updateAdminProduct(
     const existing=await readAdminProduct(id,tx,true);
     if(!existing)throw new ApiError(404,"PRODUCT_NOT_FOUND","Product not found");
     const productFields:ProductPatch={...input,...(input.name!==undefined?{name:capitalizeProductName(input.name)}:{})};
-    assertSellable({published:productFields.published??existing.published,priceQar:productFields.priceQar??existing.priceQar,compareAtPriceQar:productFields.compareAtPriceQar!==undefined?productFields.compareAtPriceQar:existing.compareAtPriceQar});
     await updateProduct(tx,id,productFields);
     const product=await readAdminProduct(id,tx);if(!product)throw new Error("Product missing after update");
     const fields=Object.keys(productFields).filter(key=>productFields[key as keyof ProductPatch]!==undefined&&!Object.is(existing[key as keyof AdminProductRecord],product[key as keyof AdminProductRecord]));
@@ -246,7 +229,6 @@ export async function createAdminProduct(input: CreateAdminProductInput, actor: 
   const sku = input.sku ?? generated.sku;
   const name = capitalizeProductName(input.name);
   const published = input.priceQar > 0;
-  assertSellable({ published, priceQar: input.priceQar, compareAtPriceQar: input.compareAtPriceQar });
   const requiresStagedImages = usesNetworkStorage();
   if (requiresStagedImages && input.imageDataUrl) {
     throw new ApiError(400, "VALIDATION_ERROR", "Production product creation requires staged image variants");

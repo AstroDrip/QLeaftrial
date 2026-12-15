@@ -15,7 +15,7 @@ describe("homepage bootstrap", () => {
     ...Array.from({ length: 300 }, (_, index) => product(index)),
     ...Array.from({ length: 10 }, (_, index) => product(400 + index, { featured: true })),
     ...Array.from({ length: 30 }, (_, index) => product(500 + index, { category: "Garden Accessories", categoryAr: null })),
-    product(600, { compareAtPriceQar: 900 }),
+    product(600),
   ];
   const bootstrap = buildHomeBootstrap({ version: "2026-11-14T20:21:03.609Z", generatedAt: "2026-11-14T20:22:00.000Z", products });
 
@@ -27,25 +27,24 @@ describe("homepage bootstrap", () => {
     expect(bootstrap.products.every(product => product.description.length <= 221)).toBe(true);
     expect(isHomeBootstrap(bootstrap)).toBe(true);
   });
-  it("preserves Arabic descriptions and only supplied placement/space fields", () => {
-    const value = buildHomeBootstrap({ version: "2026-12-07T00:00:00.000Z", generatedAt: "", products: [product(1, { descriptionAr: "وصف من المالك", placement: "indoor", spaces: ["desk"] })] });
-    expect(value.products[0]).toMatchObject({ descriptionAr: "وصف من المالك", placement: "indoor", spaces: ["desk"] });
+  it("preserves Arabic descriptions without exposing space classifications", () => {
+    const value = buildHomeBootstrap({ version: "2026-12-07T00:00:00.000Z", generatedAt: "", products: [product(1, { descriptionAr: "وصف من المالك" })] });
+    expect(value.products[0]).toMatchObject({ descriptionAr: "وصف من المالك" });
+    expect(value.products[0]).not.toHaveProperty("spaces");
   });
 
-  it("holds the featured products, owner-selected plants and the offers", () => {
+  it("holds the featured products and owner-selected plants", () => {
     const ids = bootstrap.products.map((item) => item.id);
     expect(bootstrap.products.filter((item) => item.featured).length).toBeGreaterThanOrEqual(8);
-    expect(ids).toContain("p600");
+    expect(shelfPools(products)).not.toHaveProperty("offers");
     // The 30 newest products are garden accessories; they must not crowd out the plants.
     expect(bootstrap.products.filter((item) => item.category === "Garden Accessories")).toHaveLength(0);
     expect(ids).toContain("p400");
   });
 
   it("reproduces full-catalogue owner selection from the bootstrap", () => {
-    for (const offers of [true, false]) {
-      const selected = (items: BootstrapSourceProduct[]) => Object.values(pickShelves(shelfPools(items), 0, { offers })).map(shelf => shelf.map(item => item.id));
-      expect(selected(bootstrap.products)).toEqual(selected(products));
-    }
+    const selected = (items: BootstrapSourceProduct[]) => Object.values(pickShelves(shelfPools(items), 0)).map(shelf => shelf.map(item => item.id));
+    expect(selected(bootstrap.products)).toEqual(selected(products));
   });
 
   it("counts every published product per category", () => {

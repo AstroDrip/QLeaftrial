@@ -25,7 +25,7 @@ describe("final content transaction on PostgreSQL", () => {
     const categoryId = categories.get("indoor-premium");
     if (!categoryId) throw new Error("Missing canonical indoor-premium fixture");
     expect(await requireRow<{parent:{slug:string}}>("SELECT json_build_object('slug',(SELECT p.slug FROM public.\"Category\" p WHERE p.id=c.\"parentId\")) AS parent FROM public.\"Category\" c WHERE \"id\" IS NOT DISTINCT FROM $1",[categoryId])).toEqual({ parent: { slug: "indoor" } });
-    const create = (id: string, slug: string, name: string, sortOrder: number) => insertProductFixture({ id, slug, sku: id, name, description: "Original description", category: "Indoor", priceQar: 100, costPrice: 10, categories: { create: { categoryId, sortOrder, ownerPriority: true } } });
+    const create = (id: string, slug: string, name: string, sortOrder: number) => insertProductFixture({ id, slug, sku: id, name, description: "Original description", category: "Indoor", priceQar: 100, categories: { create: { categoryId, sortOrder, ownerPriority: true } } });
     await create("standard", "dieffenbachia", "Dieffenbachia", 3);
     await create("maroba", "diffenbachia-maroba", "Diffenbachia Maroba", 100);
     await create("congo", "philodendron-green-congo", "Philodendron Green Congo", 10);

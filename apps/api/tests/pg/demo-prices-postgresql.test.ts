@@ -1,47 +1,51 @@
 import type { ProductRow } from "../../src/lib/db-rows.js";
-import { fixtureWrite, fixtureWriteRow, fixtureCount, requireRow } from "../sql-fixtures.js";
+import { fixtureWriteRow, fixtureCount } from "../sql-fixtures.js";
 import { closePool } from "../../src/lib/pg-pool.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import pg from "pg";
 import request from "supertest";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "../../src/app";
 import { clearOrderRateLimit } from "../../src/modules/orders/order-rate-limit";
 import { resetDatabase, seededProduct, validOrder } from "../helpers";
+import { PG_TEST_URL } from "./global-setup";
+import { migrateRestoreSchema, repositoryMigrations } from "../../scripts/backup";
 
-// Migration 9c (owner's decision, 2026-11-18): every product at the demo price of 99 QAR goes to 0 QAR, published or
-// not, nothing unpublished, other prices untouched. A published plant at 0 QAR is shown but cannot be ordered.
 const migration = readFileSync(fileURLToPath(new URL("../../prisma/postgresql/migrations/9c_unset_demo_prices/migration.sql", import.meta.url)), "utf8");
 
 describe("demo prices set to 0 (migration 9c)", () => {
   afterAll(() => closePool());
-
-  it("sets every 99 QAR product to 0, keeps them published, leaves other prices alone, and 0 QAR plants cannot be ordered", async () => {
-    await fixtureWrite("DELETE FROM public.\"NotificationOutbox\"",[]);
-    await resetDatabase();
-    await clearOrderRateLimit();
-    const live = await seededProduct("snake-plant");
-    const draft = await seededProduct("peace-lily");
-    const priced = await seededProduct("aloe-vera");
-    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"compareAtPriceQar\"=$2,\"published\"=$3,\"updatedAt\"=$4 WHERE \"id\" IS NOT DISTINCT FROM $5 RETURNING *",[99,150,true,new Date(),live.id]);
-    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"published\"=$2,\"updatedAt\"=$3 WHERE \"id\" IS NOT DISTINCT FROM $4 RETURNING *",[99,false,new Date(),draft.id]);
-    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"published\"=$2,\"updatedAt\"=$3 WHERE \"id\" IS NOT DISTINCT FROM $4 RETURNING *",[100,true,new Date(),priced.id]);
-    const before = await fixtureCount("SELECT count(*) FROM public.\"Product\" WHERE \"priceQar\" IS NOT DISTINCT FROM $1",[99]);
-
-    await fixtureWrite(migration.split("\n").filter((line: string) => !line.startsWith("--")).join("\n"));
-
-    expect(before).toBe(2);
-    expect(await fixtureCount("SELECT count(*) FROM public.\"Product\" WHERE \"priceQar\" IS NOT DISTINCT FROM $1",[99])).toBe(0);
-    expect(await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[live.id])).toMatchObject({ priceQar: 0, compareAtPriceQar: null, published: true });
-    expect(await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[draft.id])).toMatchObject({ priceQar: 0, published: false });
-    expect(await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[priced.id])).toMatchObject({ priceQar: 100, published: true });
-
-    const shown = await request(createApp()).get(`/api/v1/products/${live.slug}`);
-    expect(shown.status).toBe(200);
-    expect(shown.body).toMatchObject({ priceQar: 0, compareAtPriceQar: null });
-    const order = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `pg-${crypto.randomUUID()}`)
-      .send(validOrder({ items: [{ productId: live.id, quantity: 1 }] }));
+  it("preserves the historical price-migration behavior on its matching schema", async () => {
+    const source = new URL(PG_TEST_URL);
+    if (source.hostname !== "127.0.0.1" || source.pathname !== "/qleaves_test") throw new Error("Disposable test database required");
+    const admin = new pg.Client({ connectionString: PG_TEST_URL });
+    await admin.connect();
+    const name = "qleaves_restore";
+    let created = false;
+    try {
+      await admin.query(`CREATE DATABASE "${name}"`); created = true;
+      const target = PG_TEST_URL.replace(/\/[^/]+$/, `/${name}`);
+      const migrations = repositoryMigrations();
+      await migrateRestoreSchema(target, migrations.slice(0, migrations.indexOf("9l_remove_obsolete_product_fields")));
+      const db = new pg.Client({ connectionString: target }); await db.connect();
+      try {
+        await db.query(`INSERT INTO "Product" (id,slug,sku,name,description,category,"priceQar","costPrice","compareAtPriceQar",published,"updatedAt") VALUES ('a','a','A','A','Test','Indoor',99,0,150,true,now()),('b','b','B','B','Test','Indoor',99,0,null,false,now()),('c','c','C','C','Test','Indoor',100,0,null,true,now())`);
+        await db.query(migration);
+        const result = await db.query('SELECT id,"priceQar","compareAtPriceQar",published FROM "Product" ORDER BY id');
+        expect(result.rows).toEqual([{id:"a",priceQar:0,compareAtPriceQar:null,published:true},{id:"b",priceQar:0,compareAtPriceQar:null,published:false},{id:"c",priceQar:100,compareAtPriceQar:null,published:true}]);
+      } finally { await db.end(); }
+    } finally { try { if (created) await admin.query(`DROP DATABASE "${name}"`); } finally { await admin.end(); } }
+  }, 180_000);
+  it("shows a published zero-price plant without permitting an order", async () => {
+    await resetDatabase(); await clearOrderRateLimit();
+    const product = await seededProduct("snake-plant");
+    await fixtureWriteRow<ProductRow>('UPDATE public."Product" SET "priceQar"=$1,published=true,"updatedAt"=$2 WHERE id=$3 RETURNING *',[0,new Date(),product.id]);
+    const shown = await request(createApp()).get(`/api/v1/products/${product.slug}`).expect(200);
+    expect(shown.body).toMatchObject({ priceQar: 0 });
+    expect(shown.body).not.toHaveProperty("compareAtPriceQar");
+    const order = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `pg-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }));
     expect(order.status).toBe(400);
-    expect(await fixtureCount("SELECT count(*) FROM public.\"Order\"",[])).toBe(0);
+    expect(await fixtureCount('SELECT count(*) FROM public."Order"',[])).toBe(0);
   });
 });

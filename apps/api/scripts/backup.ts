@@ -227,7 +227,8 @@ async function drill(file: string): Promise<void> {
 const inventoryRemoval = "9i_remove_reseller_inventory";
 export const archiveMigration = "9j_archive_delivered_orders";
 export const framingMigration = "9k_catalogue_photo_framing";
-const reviewedUpgrades = new Set([inventoryRemoval, archiveMigration, framingMigration]);
+export const productCleanupMigration = "9l_remove_obsolete_product_fields";
+const reviewedUpgrades = new Set([inventoryRemoval, archiveMigration, framingMigration, productCleanupMigration]);
 
 /** No other schema changes are authorized by this local-copy operation. */
 export function localCopyMigrations(backup: Backup): string[] {
@@ -253,6 +254,7 @@ export function assertLocalUpgrade(before: Backup, after: Backup): void {
   const applied = next.slice(previous.length);
   if (!applied.length || canonical(pending.slice(0, applied.length)) !== canonical(applied)) throw new Error("Unexpected migration history after local upgrade");
   const removed = new Set(applied.includes(inventoryRemoval) ? ["Inventory", "InventoryMovement"] : []);
+  if (applied.includes(productCleanupMigration)) removed.add("ProductSpace");
   for (const table of removed) if (Object.hasOwn(after.tables, table)) throw new Error(`${table}: obsolete table still exists`);
   const expectedTables = Object.keys(before.tables).filter(table => !removed.has(table)).sort();
   if (canonical(expectedTables) !== canonical(Object.keys(after.tables).sort())) throw new Error("Unexpected table set after local migration");
@@ -260,6 +262,16 @@ export function assertLocalUpgrade(before: Backup, after: Backup): void {
     const old = before.tables[table];
     const current = after.tables[table];
     let expected = old.data;
+    if (table === "Product" && applied.includes(productCleanupMigration)) {
+      expected = old.data.map(value => {
+        const row = { ...(value as Record<string, unknown>) };
+        delete row.costPrice;
+        delete row.compareAtPriceQar;
+        delete row.potIncluded;
+        delete row.placement;
+        return row;
+      });
+    }
     if (table === "Order" || table === "OrderItem") {
       expected = old.data.map(value => {
         const row = { ...(value as Record<string, unknown>) };

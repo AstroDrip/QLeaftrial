@@ -11,7 +11,7 @@ import { assertDisposable, type DisposableIdentity } from "./sql-migrations.js";
 import { sampleProducts } from "./sample-products.js";
 import { e2eOrders, e2eProducts } from "./e2e-data.js";
 
-type FixtureProduct = ProductPatch & Pick<ProductRow,"slug"|"sku"|"name"|"description"|"category"|"priceQar"|"costPrice"|"published"> & {createdAt?:Date};
+type FixtureProduct = ProductPatch & Pick<ProductRow,"slug"|"sku"|"name"|"description"|"category"|"priceQar"|"published"> & {createdAt?:Date};
 
 export async function addFixtureProduct(db: pg.Client, product: FixtureProduct, media: readonly NewMedia[], categoryId: string): Promise<string> {
   // This is only called inside seed transactions after cluster identity is verified.

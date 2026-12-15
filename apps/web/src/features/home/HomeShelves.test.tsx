@@ -32,18 +32,19 @@ describe("home page shelves", () => {
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  it("fills Featured, Offers and discovery shelves from real product data, each product on one shelf only", async () => {
+  it("fills Featured and discovery shelves from real product data, without an Offers shelf", async () => {
     renderHome([
       plant("p1", { featured: true }),
-      plant("p2", { compareAtPriceQar: 70 }),
+      plant("p2"),
       plant("p3", { careLevel: "easy" }), plant("p4", { careLevel: "easy" }),
       plant("p5", { light: "Low to bright indirect" }), plant("p6", { light: "Low to bright indirect" }),
-      plant("p7", { compareAtPriceQar: 40 }), // not a real reduction: never an offer
+      plant("p7"),
     ]);
 
     expect(await screen.findByTestId("shelf-featured")).toBeInTheDocument();
     expect(names("featured")).toEqual(["Plant p1"]);
-    const shelves = ["featured", "new", "offers", "easy", "low-light"].filter((id) => screen.queryByTestId(`shelf-${id}`));
+    expect(screen.queryByTestId("shelf-offers")).not.toBeInTheDocument();
+    const shelves = ["featured", "new", "easy", "low-light"].filter((id) => screen.queryByTestId(`shelf-${id}`));
     const all = shelves.flatMap(names);
     expect(new Set(all).size).toBe(all.length);
   });
@@ -61,9 +62,9 @@ describe("home page shelves", () => {
   it("keeps garden accessories out of New Arrivals, in either language", async () => {
     vi.mocked(productApi.list).mockResolvedValue({
       items: [
-        { id: "a1", slug: "fertiliser", name: "Fertiliser", nameAr: null, category: "Garden Accessories", categoryAr: "مستلزمات الحديقة", light: null, lightAr: null, priceQar: 30, compareAtPriceQar: null, featured: false, scientificName: null, careLevel: null, placement: null, createdAt: "2026-11-20T00:00:00.000Z", image: null, media: [] },
-        { id: "a2", slug: "soil", name: "Soil", nameAr: null, category: "مستلزمات الحديقة", categoryAr: "مستلزمات الحديقة", light: null, lightAr: null, priceQar: 20, compareAtPriceQar: null, featured: false, scientificName: null, careLevel: null, placement: null, createdAt: "2026-11-19T00:00:00.000Z", image: null, media: [] },
-        { id: "p9", slug: "p9", name: "Plant p9", nameAr: null, category: "indoor-premium", categoryParent: "indoor", categorySortOrder: 10000, categoryAr: null, light: null, lightAr: null, priceQar: 50, compareAtPriceQar: null, featured: false, scientificName: null, careLevel: null, placement: null, createdAt: "2026-11-18T00:00:00.000Z", image: null, media: [] },
+        { id: "a1", slug: "fertiliser", name: "Fertiliser", nameAr: null, category: "Garden Accessories", categoryAr: "مستلزمات الحديقة", light: null, lightAr: null, priceQar: 30, featured: false, scientificName: null, careLevel: null, createdAt: "2026-11-20T00:00:00.000Z", image: null, media: [] },
+        { id: "a2", slug: "soil", name: "Soil", nameAr: null, category: "مستلزمات الحديقة", categoryAr: "مستلزمات الحديقة", light: null, lightAr: null, priceQar: 20, featured: false, scientificName: null, careLevel: null, createdAt: "2026-11-19T00:00:00.000Z", image: null, media: [] },
+        { id: "p9", slug: "p9", name: "Plant p9", nameAr: null, category: "indoor-premium", categoryParent: "indoor", categorySortOrder: 10000, categoryAr: null, light: null, lightAr: null, priceQar: 50, featured: false, scientificName: null, careLevel: null, createdAt: "2026-11-18T00:00:00.000Z", image: null, media: [] },
       ],
       page: 1, pageSize: 24, totalItems: 3, totalPages: 1,
     });
@@ -73,7 +74,7 @@ describe("home page shelves", () => {
   });
 
   it("draws no Featured or Offers shelf when no product qualifies, instead of inventing one", async () => {
-    renderHome([plant("p1"), plant("p2", { compareAtPriceQar: 50 })]);
+    renderHome([plant("p1"), plant("p2")]);
 
     expect(await screen.findByTestId("shelf-new")).toBeInTheDocument();
     expect(screen.queryByTestId("shelf-featured")).not.toBeInTheDocument();

@@ -5,7 +5,7 @@ import { ProductCard } from "./ProductCard";
 import { useCartStore } from "../cart/cart-store";
 import type { ProductSummary } from "./product-types";
 vi.mock("../../app/route-modules", () => ({ prefetchRoute: vi.fn() }));
-const product: ProductSummary = { id: "card", slug: "card", name: "Owner plant", description: "Owner-provided description.", category: "indoor-premium", light: null, priceQar: 100, image: null, placement: "indoor", spaces: ["desk"] };
+const product: ProductSummary = { id: "card", slug: "card", name: "Owner plant", description: "Owner-provided description.", category: "indoor-premium", light: null, priceQar: 100, image: null };
 function setup(extra: Partial<ProductSummary> = {}, second = false) {
   const view = render(<MemoryRouter><Routes><Route path="/" element={<ul><ProductCard product={{ ...product, ...extra }} orderingEnabled />{second ? <ProductCard product={{ ...product, id: "second", slug: "second", name: "Second plant" }} orderingEnabled /> : null}</ul>} /><Route path="/plants/card" element={<h1>Product page</h1>} /></Routes></MemoryRouter>);
   return { ...view, card: screen.getAllByRole("listitem")[0], link: screen.getByRole("link", { name: "Owner plant" }) };
@@ -22,11 +22,11 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 const hold = (card: HTMLElement) => { fireEvent.pointerDown(card, touch); act(() => vi.advanceTimersByTime(450)); };
 describe("product card details", () => {
-  it("reveals existing description and suitability below the photo and price on hover", () => {
+  it("reveals the existing description below the photo and price on hover", () => {
     const { card } = setup(); fireEvent.pointerEnter(card, { pointerType: "mouse" });
     const details = screen.getByRole("region", { name: "Plant details" });
     expect(details).toHaveTextContent("Owner-provided description.");
-    expect(details).toHaveTextContent("Indoors · Desk Plants");
+    expect(details).not.toHaveTextContent("Indoors · Desk Plants");
     expect(card.querySelector(".product-card__visual")).not.toContainElement(details);
     expect(card.querySelector(".product-card__price")!.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.pointerLeave(card, { pointerType: "mouse" }); expect(details).not.toBeVisible();
@@ -73,7 +73,7 @@ describe("product card details", () => {
     expect(useCartStore.getState().items[0]?.quantity).toBe(1); expect(screen.queryByRole("heading", { name: "Product page" })).not.toBeInTheDocument();
   });
   it("does not invent missing descriptions or suitability from a name", () => {
-    const { card } = setup({ description: "", placement: null, spaces: [] }); fireEvent.pointerEnter(card, { pointerType: "mouse" });
+    const { card } = setup({ description: "" }); fireEvent.pointerEnter(card, { pointerType: "mouse" });
     expect(screen.queryByRole("region", { name: "Plant details", hidden: true })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Plant details" })).not.toBeInTheDocument();
   });

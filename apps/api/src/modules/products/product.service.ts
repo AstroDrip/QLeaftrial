@@ -1,4 +1,4 @@
-import { PLACEMENT_FILTERS, SIZE_FILTERS, inSize, placementValues, sizeRange } from "../../lib/product-size.js";
+import { SIZE_FILTERS, inSize, sizeRange } from "../../lib/product-size.js";
 import { lightOptions, matchesLight } from "../../lib/light-filter.js";
 import { readPublicProducts, countPublicProducts, publicPlacements, publicIds, categoryOrderRows, publicLightRows, publicFilterRows, type PublicProductRecord, type ProductFilters, type PublicOrder } from "./public-product.repository.js";
 import { productExcerpt } from "../../lib/product-excerpt.js";
@@ -25,21 +25,17 @@ function toSummary(
     description: productExcerpt(isArabic && product.descriptionAr?.trim() ? product.descriptionAr : product.description),
     descriptionAr: product.descriptionAr ? productExcerpt(product.descriptionAr) : null,
     ...publicCategoryFields(product.categories),
-    spaces: product.spaces?.map(entry => entry.space) ?? [],
     light: isArabic && product.lightAr?.trim() ? product.lightAr : product.light,
     lightAr: product.lightAr,
     priceQar: product.priceQar,
-    compareAtPriceQar: product.compareAtPriceQar && product.priceQar > 0 && product.compareAtPriceQar > product.priceQar ? product.compareAtPriceQar : null,
     featured: product.featured,
     scientificName: product.scientificName,
     careLevel: product.careLevel,
     heightCm: product.heightCm,
     sizeNote: isArabic && product.sizeNoteAr?.trim() ? product.sizeNoteAr : product.sizeNote,
     sizeNoteAr: product.sizeNoteAr,
-    potIncluded: product.potIncluded,
     handlingNote: isArabic && product.handlingNoteAr?.trim() ? product.handlingNoteAr : product.handlingNote,
     handlingNoteAr: product.handlingNoteAr,
-    placement: product.placement,
     createdAt: product.createdAt.toISOString(),
     image: image ?? null,
     media,
@@ -74,9 +70,7 @@ export async function listProducts(query: ProductQuery): Promise<{
 }> {
   const range = query.size ? sizeRange(query.size) : undefined;
   const filters: ProductFilters = {
-    space: query.space,
     categorySlugs: query.category ? categoryDescendantSlugs(canonicalCategory(query.category)) : undefined,
-    placements: query.placement ? placementValues(query.placement) : undefined,
     minHeight: range?.gte, maxHeightExclusive: range?.lt,
     minPrice: query.minPrice, maxPrice: query.maxPrice,
     featured: query.featured ? true : undefined,
@@ -150,7 +144,6 @@ export async function listProductFilters(language: ProductQuery["lang"] = "en"):
   lightLabels: Record<string, string>;
   categoryCounts: Record<string, number>;
   categoryOrder: string[];
-  placements: string[];
   sizes: string[];
 }> {
   const records = await publicFilterRows();
@@ -167,8 +160,6 @@ export async function listProductFilters(language: ProductQuery["lang"] = "en"):
     categoryLabels: Object.fromEntries(SHOP_CATEGORIES.map(category => [category.key, category.ar])),
     categoryCounts,
     categoryOrder: ownerCategoryOrder(await categoryOrderRows()),
-    // Only choices that would find something: "indoor" and "outdoor" (a plant for both counts for each).
-    placements: PLACEMENT_FILTERS.filter((value) => products.some((product) => product.placement && placementValues(value).includes(product.placement))),
     sizes: SIZE_FILTERS.filter((value) => products.some((product) => product.heightCm != null && inSize(product.heightCm, value))),
   };
 }

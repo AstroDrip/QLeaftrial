@@ -12,7 +12,7 @@ import { loggedInAgent, resetDatabase } from "../helpers";
 // The entire suite uses the disposable PostgreSQL cluster and local storage mode.
 const dataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6YJYAAAAASUVORK5CYII=";
 const hash = (n: number) => n.toString(16).padStart(64, "0");
-const product = { name: "Fixture Fern", slug: "direct-pg-fixture-fern", sku: "DIRECT-PG-FERN", description: "A fern for the direct PostgreSQL fixture.", category: "indoor-premium", priceQar: 90, costPrice: 30, imageDataUrl: dataUrl, imageAltText: "Fern fixture", contentHash: hash(1) };
+const product = { name: "Fixture Fern", slug: "direct-pg-fixture-fern", sku: "DIRECT-PG-FERN", description: "A fern for the direct PostgreSQL fixture.", category: "indoor-premium", priceQar: 90, imageDataUrl: dataUrl, imageAltText: "Fern fixture", contentHash: hash(1) };
 const draft = { slug: "direct-pg-fixture-blog", title: "Fixture article", excerpt: "Fixture excerpt", author: "Fixture editor", topic: "Fixture", language: "en", content: [{ type: "paragraph", text: "Fixture **formatted** content" }], coverId: null, published: false };
 const review = { customerName: "Fixture Customer", body: "The fixture plant arrived in excellent condition.", rating: 5 };
 
@@ -24,7 +24,7 @@ describe("direct SQL runtime against PostgreSQL", () => {
     const admin = await loggedInAgent(), publicApi = request(createApp());
     const created = (await admin.post("/api/v1/admin/products").send(product).expect(201)).body;
     expect(created).toMatchObject({slug: product.slug, priceQar:90, assignedCategory:"indoor-premium", published:true});
-    expect((await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[created.id])).costPrice).toBe(30);
+    expect(await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[created.id])).not.toHaveProperty("costPrice");
     const detail = (await publicApi.get(`/api/v1/products/${product.slug}`).expect(200)).body;
     expect(detail).toMatchObject({id:created.id,priceQar:90,category:"indoor-premium"});
     expect(detail).not.toHaveProperty("costPrice");

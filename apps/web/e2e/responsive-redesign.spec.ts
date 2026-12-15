@@ -1,5 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test("phone homepage keeps two products per row", async ({ page }, info) => {
+  test.skip(info.project.name === "desktop", "Phone layout check");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const shelf = page.locator(".home-shelf-grid").first();
+  await expect(shelf).toBeVisible();
+  await expect.poll(() => shelf.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(/\s+/).filter(track => parseFloat(track) > 0).length)).toBe(2);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+});
+
 // These tests use the isolated e2e API from playwright.config.ts, never live Supabase.
 const TEST_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "taimuomar";
 async function noOverflow(page: Page) {
@@ -14,7 +24,7 @@ async function login(page: Page) {
 
 for (const lang of ["en", "ar"] as const) {
   test(`compact category menu stays inside its rounded sheet (${lang})`, async ({ page }, info) => {
-    test.skip(info.project.name !== "phone", "Desktop uses the unchanged inline navigation");
+    test.skip(info.project.name === "desktop", "Desktop uses the unchanged inline navigation");
     await page.setViewportSize({ width: 320, height: 700 });
     await language(page, lang);
     await page.goto("/");
@@ -53,7 +63,7 @@ for (const lang of ["en", "ar"] as const) {
   });
 
   test(`office enquiry layout and contact action (${lang})`, async ({ page }, info) => {
-    if (info.project.name === "phone") await page.setViewportSize({ width: 390, height: 844 });
+    if (info.project.name !== "desktop") await page.setViewportSize({ width: 390, height: 844 });
     await language(page, lang);
     await page.goto("/services");
     const photos = page.locator(".services-gallery .service-photo");
@@ -71,13 +81,13 @@ for (const lang of ["en", "ar"] as const) {
     await expect.poll(async () => {
       const [a, b, c] = await Promise.all([intro.boundingBox(), guide.boundingBox(), cta.boundingBox()]);
       if (!a || !b || !c) return false;
-      return c.y >= a.y + a.height + 12 && (info.project.name !== "phone" || c.y >= b.y + b.height + 12);
+      return c.y >= a.y + a.height + 12 && (info.project.name === "desktop" || c.y >= b.y + b.height + 12);
     }).toBe(true);
     await noOverflow(page);
   });
 
   test(`admin product, blog and sales responsive layouts (${lang})`, async ({ page }, info) => {
-    if (info.project.name === "phone") await page.setViewportSize({ width: 390, height: 844 });
+    if (info.project.name !== "desktop") await page.setViewportSize({ width: 390, height: 844 });
     await language(page, lang);
     await login(page);
     await page.goto("/admin/products");
@@ -94,7 +104,7 @@ for (const lang of ["en", "ar"] as const) {
     await expect(category.locator("select")).toHaveCount(0);
     await card.locator(".admin-product-card__expand").click();
     await expect(card.locator(".admin-product-card__field input")).toBeVisible();
-    await expect(card.locator(".admin-product-card__organisation")).not.toHaveAttribute("open", "");
+    await expect(card.getByText(/suitable spaces|المساحات المناسبة/i)).toHaveCount(0);
     const sections = card.locator(".admin-product-sections button");
     const general = card.locator(".admin-product-panel").nth(0);
     const media = card.locator(".admin-product-panel").nth(1);
@@ -105,12 +115,17 @@ for (const lang of ["en", "ar"] as const) {
       await page.setViewportSize({ width, height: 900 });
       await sections.nth(0).click();
       await expect(general).toBeVisible();
+      await expect(general.locator(".admin-product-language")).toBeVisible();
+      await expect.poll(() => sections.evaluateAll(buttons => buttons.every(button => button.getBoundingClientRect().height >= 44))).toBe(true);
       await noOverflow(page);
       await sections.nth(1).click();
       await expect(media).toBeVisible();
       await expect(media.locator(".admin-product-language")).toHaveCount(0);
+      await expect(media.locator(".admin-photos__navigation button")).toHaveCount(2);
+      await expect.poll(() => media.locator(".admin-photos__navigation button").evaluateAll(buttons => buttons.every(button => { const box = button.getBoundingClientRect(); return box.width >= 44 && box.height >= 44; }))).toBe(true);
       await noOverflow(page);
       await sections.nth(2).click();
+      await expect(care.locator(".admin-product-language")).toBeVisible();
       await expect(care.locator("input").first()).toBeVisible();
       await noOverflow(page);
     }
@@ -123,11 +138,11 @@ for (const lang of ["en", "ar"] as const) {
     await blog.locator(".admin-blog__header button").click();
     await expect(blog.locator("fieldset.blog-editor")).toBeVisible();
     await noOverflow(page);
-    await page.setViewportSize(info.project.name === "phone" ? { width: 390, height: 844 } : { width: 1280, height: 900 });
+    await page.setViewportSize(info.project.name !== "desktop" ? { width: 390, height: 844 } : { width: 1280, height: 900 });
     await page.goto("/admin/sales");
     const metrics = page.getByTestId("sales-metrics");
     await expect(metrics.locator(".metric-card")).toHaveCount(4);
-    await expect.poll(() => metrics.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(/\s+/).length)).toBe(info.project.name === "phone" ? 2 : 4);
+    await expect.poll(() => metrics.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(/\s+/).length)).toBe(info.project.name !== "desktop" ? 2 : 4);
     await noOverflow(page);
   });
 }
@@ -161,9 +176,9 @@ async function expectReadableSelect(page: Page, selector: string, scheme: "light
 
 for (const lang of ["en", "ar"] as const) {
   test(`native form palettes follow the page theme (${lang})`, async ({ page }, info) => {
-    if (info.project.name === "phone") await page.setViewportSize({ width: 390, height: 844 });
+    if (info.project.name !== "desktop") await page.setViewportSize({ width: 390, height: 844 });
     // OS preference must not invert the light storefront or the dark admin.
-    await page.emulateMedia({ colorScheme: info.project.name === "phone" ? "dark" : "light" });
+    await page.emulateMedia({ colorScheme: info.project.name !== "desktop" ? "dark" : "light" });
     await language(page, lang);
     await page.goto("/shop");
     await expect(page.locator(".catalog__sort-icon svg")).toBeVisible();

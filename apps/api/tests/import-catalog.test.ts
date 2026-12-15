@@ -1,6 +1,6 @@
 import { rows, first } from "../src/lib/db-query.js";
 import type { ProductRow } from "../src/lib/db-rows.js";
-import { insertFixtures, requireRow, attachOne, withSpaces, attachAll, withMedia, attachOptional, fixtureCount, insertProductFixture, fixtureWriteRow } from "./sql-fixtures.js";
+import { requireRow, attachOne, attachAll, withMedia, attachOptional, fixtureCount, insertProductFixture, fixtureWriteRow } from "./sql-fixtures.js";
 import { closePool } from "../src/lib/pg-pool.js";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -14,15 +14,15 @@ describe("client catalogue import", () => {
   beforeEach(resetDatabase);
   afterAll(() => closePool());
 
-  it("preserves admin edits and shared space relationships on repeat import", async () => {
+  it("preserves admin edits and product media on repeat import", async () => {
     const entry = readCatalog()[0];
     await importCatalog([entry]);
     const edited=await fixtureWriteRow<ProductRow>('UPDATE public."Product" SET name=$1,"priceQar"=37,published=false,"updatedAt"=$2 WHERE slug=$3 RETURNING *',["Owner-edited fixture",new Date(),entry.slug]);
-    await insertFixtures("ProductSpace",[{productId:edited.id,space:"desk"},{productId:edited.id,space:"shelf"}]);
+    const before = await withMedia(edited);
     await importCatalog([entry]);
-    const stored = await attachOne(requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",[entry.slug]),withSpaces);
+    const stored = await attachOne(requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"slug\" IS NOT DISTINCT FROM $1 LIMIT 1",[entry.slug]),withMedia);
     expect(stored).toMatchObject({ name: "Owner-edited fixture", priceQar: 37, published: false });
-    expect(stored.spaces.map(item => item.space).sort()).toEqual(["desk", "shelf"]);
+    expect(stored.media).toEqual(before.media);
   });
 
   it("ships a photo file for every catalogue image", () => {
@@ -57,7 +57,7 @@ describe("client catalogue import", () => {
     expect(drafts).toHaveLength(8);
     expect(await fixtureCount("SELECT count(*) FROM public.\"Product\" WHERE \"category\" IS NOT DISTINCT FROM $1",["Hybrid Bougainvillea"])).toBe(0);
     for (const draft of drafts) {
-      expect(draft).toMatchObject({ published: false, priceQar: 0, costPrice: 0, category: "Outdoor Plants", needsReview: true });
+      expect(draft).toMatchObject({ published: false, priceQar: 0, category: "Outdoor Plants", needsReview: true });
       expect(draft.name).toMatch(/^Bougainvillea /);
       expect(draft.sku).toMatch(/^HB-DRAFT-\d$/);
       expect(draft.media.map((media) => media.purpose)).toEqual(["catalog", "detail"]);
@@ -84,7 +84,7 @@ describe("client catalogue import", () => {
   });
 
   it("renames earlier untouched drafts instead of duplicating them, and leaves edited ones alone", async () => {
-    const old = (slug: string, name: string) => insertProductFixture({ slug, sku: slug.toUpperCase(), name, description: "Draft listing", category: "Hybrid Bougainvillea", priceQar: 0, costPrice: 0, published: false,
+    const old = (slug: string, name: string) => insertProductFixture({ slug, sku: slug.toUpperCase(), name, description: "Draft listing", category: "Hybrid Bougainvillea", priceQar: 0, published: false,
         media: { create: [{ url: `/media/plants/${slug}-640.webp`, altText: name, sortOrder: 0 }] } });
     await old("hybrid-bougainvillea-3", "Hybrid Bougainvillea 3");
     await old("hybrid-bougainvillea-5", "My purple one"); // renamed in admin by the shop
@@ -102,7 +102,7 @@ describe("client catalogue import", () => {
   it("swaps in the client's photo only while a listing still has its original photo", async () => {
     const updates = readCatalogUpdates();
     const original = updates.photoUpdates["aloe-vera"].expectedCurrent;
-    const make = (slug: string, urls: string[]) => insertProductFixture({ slug, sku: `T-${slug}`.toUpperCase(), name: slug, description: "Existing listing", category: "Outdoor Plants", priceQar: 25, costPrice: 0, published: true,
+    const make = (slug: string, urls: string[]) => insertProductFixture({ slug, sku: `T-${slug}`.toUpperCase(), name: slug, description: "Existing listing", category: "Outdoor Plants", priceQar: 25, published: true,
         media: { create: urls.map((url, sortOrder) => ({ url, altText: "Aloe", sortOrder })) } });
     await make("aloe-vera", original);
     await make("spider-plant", ["/media/uploads/shop-chosen-photo.webp"]);

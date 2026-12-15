@@ -34,7 +34,6 @@ function makeRow(overrides: Partial<EnrichmentRow> = {}): EnrichmentRow {
     careLevel: "easy",
     heightCm: "45",
     sizeNote: "45 cm with pot",
-    placement: "outdoor",
     contentReviewStatus: STATUS_DRAFT_COMPLETE,
     contentReviewNotes: "Editorial note",
     researchSources: "https://example.test",
@@ -79,7 +78,6 @@ describe("light field 160-character validation", () => {
       category: "Indoor Plants",
       light: light139,
       priceQar: 120,
-      costPrice: 60,
     });
     expect(createOk.success).toBe(true);
 
@@ -94,7 +92,6 @@ describe("light field 160-character validation", () => {
         category: "Indoor Plants",
         light: tooLong,
         priceQar: 120,
-        costPrice: 60,
       }).success,
     ).toBe(false);
   });
@@ -170,7 +167,6 @@ describe("enrichment dry-run and transactional apply (SQLite test DB)", () => {
       light: "Initial light",
       lightAr: "إضاءة عربية محفوظة",
       priceQar: 100,
-      costPrice: 50,
       published: true,
       featured: true,
       scientificName: "Initial scientificus",
@@ -181,7 +177,6 @@ describe("enrichment dry-run and transactional apply (SQLite test DB)", () => {
       careLevel: "moderate",
       heightCm: 95,
       sizeNote: "Keep existing size note",
-      placement: "indoor",
       needsReview: true,
       reviewNote: "Keep existing review note",
     };
@@ -255,7 +250,7 @@ describe("enrichment dry-run and transactional apply (SQLite test DB)", () => {
     expect(complete?.scientificName).toBe("Verified species");
     expect(complete?.heightCm).toBe(95);
     expect(complete?.sizeNote).toBe("Keep existing size note");
-    expect(complete?.placement).toBe("indoor");
+    expect(complete).not.toHaveProperty("placement");
     expect(complete?.descriptionAr).toBe("وصف عربي محفوظ");
     expect(complete?.needsReview).toBe(true);
 

@@ -23,7 +23,6 @@ export async function requiredSchemaState(): Promise<SchemaState> {
       rows('SELECT "id","productId","quantity" FROM public."OrderItem" LIMIT 0'),
       rows('SELECT "id","published" FROM public."BlogArticle" LIMIT 0'),
       rows('SELECT "id","source" FROM public."BlogImage" LIMIT 0'),
-      rows('SELECT "productId","space" FROM public."ProductSpace" LIMIT 0'),
       rows('SELECT "id","parentId" FROM public."Category" LIMIT 0'),
       rows('SELECT "productId","categoryId","ownerPriority","sortOrder" FROM public."ProductCategory" LIMIT 0'),
       rows('SELECT "id","catalogueCrop" FROM public."ProductMedia" LIMIT 0'),

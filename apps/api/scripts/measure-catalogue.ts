@@ -41,8 +41,8 @@ for (let index = 0; index < count; index += 1) {
       descriptionAr: "نبتة ورقية بأوراق لامعة تحب الضوء الساطع غير المباشر وريًا أسبوعيًا. ".repeat(5),
       category: categories[index % 4], categoryAr: "نباتات داخلية", light: "Bright indirect", lightAr: "إضاءة ساطعة غير مباشرة",
       watering: "When the top soil is dry", wateringAr: "عندما تجف الطبقة العليا من التربة", humidity: "Average", soil: "Free-draining mix",
-      temperature: "18 to 30 °C", careLevel: "easy", placement: "indoor", heightCm: 60, sizeNote: "Medium floor plant",
-      scientificName: "Plantus measuredus", searchAliases: "measure, test", priceQar: 50 + index, costPrice: 20, published: true, featured: index % 25 === 0,
+      temperature: "18 to 30 °C", careLevel: "easy", heightCm: 60, sizeNote: "Medium floor plant",
+      scientificName: "Plantus measuredus", searchAliases: "measure, test", priceQar: 50 + index, published: true, featured: index % 25 === 0,
   }, media, categoryIds.get(["indoor-premium","office-plants","trees","gift-plants"][index%4])!);
 }
 

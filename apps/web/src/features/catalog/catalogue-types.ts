@@ -17,7 +17,6 @@ export interface CatalogueProduct {
   categoryParent?: string | null;
   categoryPriority?: boolean;
   categorySortOrder?: number;
-  spaces?: string[];
   id: string;
   slug: string;
   name: string;
@@ -31,7 +30,6 @@ export interface CatalogueProduct {
   priceQar: number;
   /** ISO date; used to order "newest" the same way the API does. Absent in older snapshots. */
   createdAt?: string;
-  compareAtPriceQar?: number | null;
   featured?: boolean;
   scientificName?: string | null;
   searchAliases?: string | null;
@@ -47,10 +45,8 @@ export interface CatalogueProduct {
   heightCm?: number | null;
   sizeNote?: string | null;
   sizeNoteAr?: string | null;
-  potIncluded?: boolean | null;
   handlingNote?: string | null;
   handlingNoteAr?: string | null;
-  placement?: string | null;
   image: CatalogueMedia | null;
   media: CatalogueMedia[];
 }

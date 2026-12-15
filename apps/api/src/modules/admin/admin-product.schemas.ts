@@ -16,7 +16,6 @@ const englishText = (minimum: number, maximum: number) => z.string().trim().min(
 
 // Care details, merchandising and the admin-only review flag. null clears a value.
 const productDetails = {
-  compareAtPriceQar: z.number().int().positive().nullable().optional(),
   featured: z.boolean().optional(),
   scientificName: englishText(2, 120).nullable().optional(),
   watering: englishText(2, 250).nullable().optional(),
@@ -32,10 +31,8 @@ const productDetails = {
   heightCm: z.number().int().min(1).max(1000).nullable().optional(),
   sizeNote: englishText(2, 200).nullable().optional(),
   sizeNoteAr: z.string().trim().min(2).max(200).nullable().optional(),
-  potIncluded: z.boolean().nullable().optional(),
   handlingNote: englishText(2, 300).nullable().optional(),
   handlingNoteAr: z.string().trim().min(2).max(300).nullable().optional(),
-  placement: z.enum(["indoor", "outdoor", "indoor-outdoor"]).nullable().optional(),
   needsReview: z.boolean().optional(),
   reviewNote: z.string().trim().max(500).nullable().optional(),
   // Extra search words (other spellings, local or Arabic names), separated by commas or new lines.
@@ -45,7 +42,6 @@ const productDetails = {
 export const updateAdminProductSchema = z
   .object({
     priceQar: z.number().int().nonnegative().optional(),
-    costPrice: z.number().int().nonnegative().optional(),
     published: z.boolean().optional(),
     name: englishText(2, 120).transform(capitalizeProductName).optional(),
     description: englishText(10, 2000).optional(),
@@ -123,7 +119,6 @@ export const createAdminProductSchema = z.object({
   light: englishText(2, 160).optional(),
   lightAr: optionalArabicText(2, 160),
   priceQar: z.number().int().nonnegative(),
-  costPrice: z.number().int().nonnegative(),
   imageDataUrl: imageDataUrl.optional(),
   stagedImages: z.array(stagedProductImageSchema).length(2).optional(),
   imageAltText: z.string().trim().min(2).max(200).optional(),

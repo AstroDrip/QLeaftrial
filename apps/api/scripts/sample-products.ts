@@ -12,7 +12,6 @@ export const sampleProducts = [
     light: "Bright indirect",
     lightAr: "إضاءة ساطعة غير مباشرة",
     priceQar: 180,
-    costPrice: 90,
     media: { url: "/media/plants/schefflera-640.webp", altText: "House plant in a ceramic pot" },
   },
   {
@@ -27,7 +26,6 @@ export const sampleProducts = [
     light: "Bright indirect",
     lightAr: "إضاءة ساطعة غير مباشرة",
     priceQar: 260,
-    costPrice: 130,
     media: { url: "/media/plants/schefflera-640.webp", altText: "Fiddle leaf fig by a window" },
   },
   {
@@ -42,7 +40,6 @@ export const sampleProducts = [
     light: "Low to bright indirect",
     lightAr: "إضاءة منخفضة إلى ساطعة غير مباشرة",
     priceQar: 120,
-    costPrice: 55,
     media: { url: "/media/plants/sansevieria-snake-plant-big-size-640.webp", altText: "Snake plant in a woven basket" },
   },
   {
@@ -57,7 +54,6 @@ export const sampleProducts = [
     light: "Medium indirect",
     lightAr: "إضاءة متوسطة غير مباشرة",
     priceQar: 220,
-    costPrice: 105,
     media: { url: "/media/plants/monstera-deliciosa-big-size-120-cm-640.webp", altText: "Monstera deliciosa in a terracotta pot" },
   },
   {
@@ -72,7 +68,6 @@ export const sampleProducts = [
     light: "Direct sun",
     lightAr: "شمس مباشرة",
     priceQar: 75,
-    costPrice: 30,
     media: { url: "/media/plants/aloe-vera-640.webp", altText: "Aloe vera plant on a sunny shelf" },
   },
   {
@@ -87,7 +82,6 @@ export const sampleProducts = [
     light: "Low to medium indirect",
     lightAr: "إضاءة منخفضة إلى متوسطة غير مباشرة",
     priceQar: 145,
-    costPrice: 65,
     media: { url: "/media/plants/peace-lily-big-size-640.webp", altText: "Peace lily with white blooms" },
   },
 ] as const;

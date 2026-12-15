@@ -43,8 +43,6 @@ export interface ProductRow {
   light: string | null;
   lightAr: string | null;
   priceQar: number;
-  compareAtPriceQar: number | null;
-  costPrice: number;
   published: boolean;
   featured: boolean;
   scientificName: string | null;
@@ -57,11 +55,9 @@ export interface ProductRow {
   temperature: string | null;
   temperatureAr: string | null;
   careLevel: string | null;
-  placement: string | null;
   heightCm: number | null;
   sizeNote: string | null;
   sizeNoteAr: string | null;
-  potIncluded: boolean | null;
   handlingNote: string | null;
   handlingNoteAr: string | null;
   needsReview: boolean;
@@ -88,10 +84,6 @@ export interface ProductCategoryRow {
   sortOrder: number;
   reviewRequired: boolean;
   reviewNote: string | null;
-}
-export interface ProductSpaceRow {
-  productId: string;
-  space: string;
 }
 export interface BlogArticleRow {
   id: string;

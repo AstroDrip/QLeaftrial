@@ -1,30 +1,23 @@
-import { fixtureCount } from "./sql-fixtures.js";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { buildPublicCatalogue } from "../src/lib/catalogue";
 import { loggedInAgent, resetDatabase, seededProduct } from "./helpers";
 
-describe("shared space classifications", () => {
+describe("retired space classifications", () => {
   beforeEach(resetDatabase);
-  it("preserves a single product across multiple spaces and exports the same classifications", async () => {
+  it("does not expose spaces or filter by a legacy space parameter", async () => {
     const product = await seededProduct("house-plant");
-    const count = await fixtureCount("SELECT count(*) FROM public.\"Product\"",[]);
     const admin = await loggedInAgent();
     const path = `/api/v1/admin/product-spaces/${product.id}`;
-    await request(createApp()).put(path).send({ spaces: ["desk"] }).expect(401);
-    await admin.put(path).send({ spaces: ["unsupported"] }).expect(400);
-    await admin.put(path).send({ spaces: ["desk", "shelf", "desk"] }).expect(200);
-    expect((await admin.get(path)).body.spaces.sort()).toEqual(["desk", "shelf"]);
-    expect(await fixtureCount("SELECT count(*) FROM public.\"Product\"",[])).toBe(count);
-    for (const space of ["desk", "shelf"]) {
-      const result = await request(createApp()).get(`/api/v1/products?space=${space}`).expect(200);
-      expect(result.body.items.map((item: { id: string }) => item.id)).toContain(product.id);
-    }
-    expect((await request(createApp()).get("/api/v1/products?space=floor")).body.items).toEqual([]);
+    await admin.get(path).expect(404);
+    await admin.put(path).send({ spaces: ["desk"] }).expect(404);
+    const app = createApp();
+    const normal = await request(app).get("/api/v1/products").expect(200);
+    const legacy = await request(app).get("/api/v1/products?space=desk").expect(200);
+    expect(legacy.body.items.map((item: { id: string }) => item.id)).toEqual(normal.body.items.map((item: { id: string }) => item.id));
+    expect(legacy.body.items.find((item: { id: string }) => item.id === product.id)).not.toHaveProperty("spaces");
     const catalogue = await buildPublicCatalogue();
-    expect(catalogue.products.find(item => item.id === product.id)?.spaces?.sort()).toEqual(["desk", "shelf"]);
-    await admin.put(path).send({ spaces: [] }).expect(200);
-    expect(await fixtureCount("SELECT count(*) FROM public.\"ProductSpace\" WHERE \"productId\" IS NOT DISTINCT FROM $1",[product.id])).toBe(0);
+    expect(catalogue.products.find(item => item.id === product.id)).not.toHaveProperty("spaces");
   });
 });

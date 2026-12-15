@@ -131,16 +131,15 @@ export function HomePage() {
   const live: Candidate[] = products.data?.items.map((item) => ({ ...byId.get(item.id), ...item, light: byId.get(item.id)?.light ?? item.light, summary: item })) ?? entries;
   const candidates = shownProducts ? entries : live;
   const selection = useBootstrap && products.data ? live : candidates;
-  const picked = pickShelves(shelfPools(candidates, selection), seed, { offers: orderingEnabled });
+  const picked = pickShelves(shelfPools(candidates, selection), seed);
   const summaries = (items: Candidate[]) => items.map((item) => item.summary);
   const featuredShelf: Shelf = { id: "featured", title: isArabic ? "منتجات مميزة" : "Featured plants", link: "/shop?sort=featured", items: summaries(picked.featured) };
   const newShelf: Shelf = { id: "new", title: t.featuredTitle, link: "/shop", items: summaries(picked.new) };
-  const offersShelf: Shelf = { id: "offers", title: isArabic ? "عروض" : "Offers", link: "/shop", items: summaries(picked.offers) };
   const easyShelf: Shelf = { id: "easy", title: isArabic ? "نباتات سهلة العناية" : "Easy-care plants", link: "/shop", items: summaries(picked.easy) };
   const lowLightShelf: Shelf = { id: "low-light", title: isArabic ? "مناسبة للإضاءة المنخفضة" : "Happy in lower light", link: "/shop?light=" + encodeURIComponent(LOW_LIGHT), items: summaries(picked.lowLight) };
   // Discovery shelves only make sense with a few products in them.
   const discovery = [easyShelf, lowLightShelf].map((shelf) => (shelf.items.length >= 2 ? shelf : { ...shelf, items: [] }));
-  const start = startPhotos([featuredShelf, newShelf, offersShelf, ...discovery].flatMap((shelf) => shelf.items), seed);
+  const start = startPhotos([featuredShelf, newShelf, ...discovery].flatMap((shelf) => shelf.items), seed);
 
   return (
     <article className="home" data-testid="home-page">
@@ -189,7 +188,6 @@ export function HomePage() {
         <ProductShelf shelf={newShelf} orderingEnabled={orderingEnabled} viewAll={t.viewAll} start={start} />
       )}
 
-      <ProductShelf shelf={offersShelf} orderingEnabled={orderingEnabled} viewAll={t.viewAll} start={start} />
       {discovery.map((shelf) => <ProductShelf key={shelf.id} shelf={shelf} orderingEnabled={orderingEnabled} viewAll={t.viewAll} start={start} />)}
 
       <section className="home-promises container" aria-label={t.promisesLabel}>

@@ -8,6 +8,7 @@ import { describe, expect, inject, it } from "vitest";
 import { PG_TEST_PORT, PG_TEST_URL } from "./global-setup.js";
 import { appliedPrefix, applyDisposableMigrations, readMigrationHistory, readSqlMigrations, MIGRATION_ROOT } from "../../scripts/sql-migrations.js";
 import { readSchemaManifest, schemaDifferences } from "../../scripts/pg-schema-manifest.js";
+import { assertLocalUpgrade, exportBackup } from "../../scripts/backup.js";
 
 const dataDirectory = inject("pgTestDataDir");
 
@@ -33,6 +34,26 @@ async function temporaryDatabase<T>(operation: (client: pg.Client, url: string, 
 }
 
 describe("SQL migration engine on disposable PostgreSQL", () => {
+  it("preserves products and media while retiring only the requested fields and space table", async () => {
+    await temporaryDatabase(async (client, url, database) => {
+      const identity = { dataDirectory, port: PG_TEST_PORT, database };
+      await applyDisposableMigrations(client, identity, 21);
+      await client.query(`INSERT INTO "Product" (id,slug,sku,name,"nameAr",description,"descriptionAr",category,"priceQar","costPrice","compareAtPriceQar","potIncluded",placement,published,"updatedAt") VALUES ('plant','plant','SKU','Plant','نبات','Original','وصف','Indoor',0,27,75,true,'indoor',false,now())`);
+      await client.query(`INSERT INTO "ProductMedia" (id,"productId",url,"altText","sortOrder","updatedAt") VALUES ('photo','plant','/photo.webp','Plant',0,now())`);
+      await client.query(`INSERT INTO "ProductSpace" ("productId",space) VALUES ('plant','desk')`);
+      const before = await exportBackup(url);
+      await applyDisposableMigrations(client, identity);
+      const after = await exportBackup(url);
+      expect(() => assertLocalUpgrade(before, after)).not.toThrow();
+      expect(after.tables.Product.rows).toBe(1);
+      expect(after.tables.ProductMedia.rows).toBe(1);
+      expect(after.tables.Product.data[0]).toMatchObject({ id: 'plant', sku: 'SKU', priceQar: 0, published: false, nameAr: 'نبات', descriptionAr: 'وصف' });
+      expect(after.tables.Product.data[0]).not.toHaveProperty('costPrice');
+      expect(after.tables.ProductSpace).toBeUndefined();
+      expect(before.tables.ProductSpace.rows).toBe(1);
+      expect(before.tables.Product.data[0]).toMatchObject({ costPrice: 27, compareAtPriceQar: 75, potIncluded: true, placement: 'indoor' });
+    });
+  }, 180_000);
   it("matches independent raw historical SQL replay, including the ledger schema", async () => {
     await temporaryDatabase(async (legacy, url) => {
       // Execute original files verbatim, not the runner's transformed SQL. P01 separately verified ORM parity.
@@ -43,7 +64,7 @@ describe("SQL migration engine on disposable PostgreSQL", () => {
       try {
         expect(schemaDifferences(await readSchemaManifest(legacy), await readSchemaManifest(fresh))).toEqual([]);
         const history = await readMigrationHistory(fresh);
-        expect(appliedPrefix(readSqlMigrations(), history!)).toBe(21);
+        expect(appliedPrefix(readSqlMigrations(), history!)).toBe(22);
       } finally { await fresh.end(); }
     });
   }, 180_000);
@@ -52,9 +73,9 @@ describe("SQL migration engine on disposable PostgreSQL", () => {
     await temporaryDatabase(async (client, _url, database) => {
       const identity = { dataDirectory, port: PG_TEST_PORT, database };
       expect(await applyDisposableMigrations(client, identity, 18)).toEqual({ applied: 18, total: 18 });
-      expect(await applyDisposableMigrations(client, identity)).toEqual({ applied: 3, total: 21 });
+      expect(await applyDisposableMigrations(client, identity)).toEqual({ applied: 4, total: 22 });
       const history = await client.query('SELECT * FROM public."_prisma_migrations" ORDER BY migration_name');
-      expect(await applyDisposableMigrations(client, identity)).toEqual({ applied: 0, total: 21 });
+      expect(await applyDisposableMigrations(client, identity)).toEqual({ applied: 0, total: 22 });
       expect((await client.query('SELECT * FROM public."_prisma_migrations" ORDER BY migration_name')).rows).toEqual(history.rows);
       await expect(applyDisposableMigrations(client, { ...identity, database: "qleaves_wrong" })).rejects.toThrow(/Wrong disposable/);
     });

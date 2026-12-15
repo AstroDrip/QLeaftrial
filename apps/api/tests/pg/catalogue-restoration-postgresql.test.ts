@@ -15,6 +15,7 @@ const db = new pg.Client({ connectionString: historicalUrl });
 const removal = "9i_remove_reseller_inventory";
 const archive = "9j_archive_delivered_orders";
 const framing = "9k_catalogue_photo_framing";
+const cleanup = "9l_remove_obsolete_product_fields";
 // Prisma's timestamp-without-time-zone columns store UTC; pg otherwise interprets them
 // in the Windows process timezone and changes the instant during JSON comparison.
 pg.types.setTypeParser(1114, value => new Date(value.replace(' ', 'T') + 'Z'));
@@ -79,13 +80,13 @@ describe("catalogue recovery transaction", () => {
 
   it("restores a pre-removal backup exactly and then migrates without changing catalogue contents", async () => {
     const inspection = await inspectRelease(db, "pre-inventory");
-    expect(inspection.pending).toEqual([removal, archive, framing]);
+    expect(inspection.pending).toEqual([removal, archive, framing, cleanup]);
     expect(inspection.counts.Product).toBe(manifest.counts.Product);
     await expect(inspectRelease(db, "post")).rejects.toThrow(/Unexpected pending migration/);
     const backup = await exportBackup(historicalUrl);
     const prefix = backupMigrations(backup);
     expect(prefix).not.toContain(removal);
-    expect(localCopyMigrations(backup)).toEqual([removal, archive, framing]);
+    expect(localCopyMigrations(backup)).toEqual([removal, archive, framing, cleanup]);
     expect(backup.tables.Inventory.rows).toBe(manifest.counts.Inventory);
     const admin = new pg.Client({ connectionString: PG_TEST_URL });
     await admin.connect();
@@ -110,7 +111,7 @@ describe("catalogue recovery transaction", () => {
         const beforeArchive = await exportBackup(restoreUrl);
         const intermediate = new pg.Client({ connectionString: restoreUrl });
         await intermediate.connect();
-        try { expect((await inspectRelease(intermediate, "pre")).pending).toEqual([archive, framing]); }
+        try { expect((await inspectRelease(intermediate, "pre")).pending).toEqual([archive, framing, cleanup]); }
         finally { await intermediate.end(); }
         // Include an actual historical paid delivered order in the additive migration rehearsal.
         const oldDb = new pg.Client({ connectionString: restoreUrl });
@@ -122,13 +123,21 @@ describe("catalogue recovery transaction", () => {
         await migrateRestoreSchema(restoreUrl, repositoryMigrations().slice(0, repositoryMigrations().indexOf(framing)));
         const beforeFraming = await exportBackup(restoreUrl);
         assertLocalUpgrade(paidBefore, beforeFraming);
-        expect(localCopyMigrations(beforeFraming)).toEqual([framing]);
+        expect(localCopyMigrations(beforeFraming)).toEqual([framing, cleanup]);
         const framingDb = new pg.Client({ connectionString: restoreUrl });
         await framingDb.connect();
-        try { expect((await inspectRelease(framingDb, "pre-framing")).pending).toEqual([framing]); }
+        try { expect((await inspectRelease(framingDb, "pre-framing")).pending).toEqual([framing, cleanup]); }
         finally { await framingDb.end(); }
+        await migrateRestoreSchema(restoreUrl, repositoryMigrations().slice(0, repositoryMigrations().indexOf(cleanup)));
+        const beforeCleanup = await exportBackup(restoreUrl);
+        assertLocalUpgrade(beforeFraming, beforeCleanup);
+        const cleanupBoundary = new pg.Client({ connectionString: restoreUrl });
+        await cleanupBoundary.connect();
+        try { expect((await inspectRelease(cleanupBoundary, "pre-cleanup")).pending).toEqual([cleanup]); }
+        finally { await cleanupBoundary.end(); }
         await migrateRestoreSchema(restoreUrl, repositoryMigrations());
         const paidAfter = await exportBackup(restoreUrl);
+        assertLocalUpgrade(beforeCleanup, paidAfter);
         assertLocalUpgrade(paidBefore, paidAfter);
         assertLocalUpgrade(beforeFraming, paidAfter);
         expect(paidAfter.tables.Order.data).toContainEqual(expect.objectContaining({ id: "archive-fixture", archivedAt: null, paymentStatus: "PAID", status: "DELIVERED" }));
@@ -136,7 +145,7 @@ describe("catalogue recovery transaction", () => {
         const cleanupDb = new pg.Client({ connectionString: restoreUrl });
         await cleanupDb.connect();
         try { await cleanupDb.query(`delete from "Order" where id='archive-fixture'`); } finally { await cleanupDb.end(); }
-        expect(localCopyMigrations(beforeArchive)).toEqual([archive, framing]);
+        expect(localCopyMigrations(beforeArchive)).toEqual([archive, framing, cleanup]);
         const postDb = new pg.Client({ connectionString: restoreUrl });
         await postDb.connect();
         try {
@@ -159,7 +168,7 @@ describe("catalogue recovery transaction", () => {
           if (table === "ProductMedia") {
             // A new nullable column changes the full-row fingerprint, but no old value may change.
             expect(migrated.tables[table].data.every(row => (row as { catalogueCrop: unknown }).catalogueCrop === null)).toBe(true);
-          } else expect(migrated.tables[table].fingerprint, table).toBe(backup.tables[table].fingerprint);
+          } else if (table !== "Product") expect(migrated.tables[table].fingerprint, table).toBe(backup.tables[table].fingerprint);
         }
       } finally {
         await admin.query("drop database qleaves_recovery_restore_test");

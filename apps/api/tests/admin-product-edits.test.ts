@@ -13,7 +13,7 @@ describe("admin product editing", () => {
   beforeEach(resetDatabase);
   afterAll(() => closePool());
 
-  it("edits English details and cost without touching Arabic copy", async () => {
+  it("edits English details without touching Arabic copy", async () => {
     const product = await seededProduct("house-plant");
     const agent = await loggedInAgent();
 
@@ -22,13 +22,21 @@ describe("admin product editing", () => {
       description: "A glossy, easy-care plant for bright rooms.",
       category: "Table tops",
       light: "Bright indirect",
-      costPrice: 70,
     });
 
     expect(response.status).toBe(200);
-    expect(response.body).toMatchObject({ name: "Rubber Plant", category: "Table tops", light: "Bright indirect", costPrice: 70 });
+    expect(response.body).toMatchObject({ name: "Rubber Plant", category: "Table tops", light: "Bright indirect" });
     const stored = await first<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[product.id]);
     expect(stored).toMatchObject({ name: "Rubber Plant", nameAr: product.nameAr, slug: "house-plant" });
+  });
+
+  it("rejects retired product fields without changing the product", async () => {
+    const product = await seededProduct("house-plant");
+    const agent = await loggedInAgent();
+    for (const patch of [{ costPrice: 50 }, { compareAtPriceQar: 200 }, { potIncluded: true }, { placement: "indoor" }]) {
+      expect((await agent.patch(`/api/v1/admin/products/${product.id}`).send(patch)).status).toBe(400);
+    }
+    expect(await first<ProductRow>('SELECT * FROM public."Product" WHERE id=$1', [product.id])).toEqual(product);
   });
 
   it("clears light needs for non-plant products", async () => {

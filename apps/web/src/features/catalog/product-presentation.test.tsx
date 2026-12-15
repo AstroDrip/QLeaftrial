@@ -5,14 +5,10 @@ import { ProductGallery, ProductPrice, photosOf } from "./product-presentation";
 describe("product presentation", () => {
   afterEach(cleanup);
 
-  it("shows an earlier price and the saving only for a genuine reduction", () => {
-    const { container, rerender } = render(<ProductPrice priceQar={80} compareAtPriceQar={100} isArabic={false} />);
-    expect(container).toHaveTextContent("80 QAR100 QAR-20%");
-    expect(screen.getByLabelText("Was 100 QAR")).toBeInTheDocument();
-
-    rerender(<ProductPrice priceQar={80} compareAtPriceQar={80} isArabic={false} />);
+  it("shows the selling price in both languages", () => {
+    const { container, rerender } = render(<ProductPrice priceQar={80} isArabic={false} />);
     expect(container).toHaveTextContent(/^80 QAR$/);
-    rerender(<ProductPrice priceQar={80} compareAtPriceQar={null} isArabic />);
+    rerender(<ProductPrice priceQar={80} isArabic />);
     expect(container).toHaveTextContent(/^80 QAR$/);
   });
 

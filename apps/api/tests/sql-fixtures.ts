@@ -14,7 +14,6 @@ type FixtureRows = {
   Product: Model.ProductRow;
   Category: Model.CategoryRow;
   ProductCategory: Model.ProductCategoryRow;
-  ProductSpace: Model.ProductSpaceRow;
   BlogArticle: Model.BlogArticleRow;
   BlogImage: Model.BlogImageRow;
   ProductMedia: Model.ProductMediaRow;
@@ -31,10 +30,9 @@ type InsertData = {
   AdminUser: Pick<Model.AdminUserRow,"email" | "name" | "passwordHash"> & Partial<Pick<Model.AdminUserRow,"id" | "createdAt" | "updatedAt">>;
   StoreSettings: Pick<Model.StoreSettingsRow,"id"> & Partial<Pick<Model.StoreSettingsRow,"orderingEnabled" | "commercialRegistration" | "ecommerceLicense" | "businessAddress" | "supportEmail" | "supportPhone" | "deliveryFeeQar" | "createdAt" | "updatedAt">>;
   Session: Pick<Model.SessionRow,"tokenHash" | "adminUserId" | "expiresAt"> & Partial<Pick<Model.SessionRow,"id" | "createdAt" | "updatedAt">>;
-  Product: Pick<Model.ProductRow,"slug" | "sku" | "name" | "description" | "category" | "priceQar" | "costPrice"> & Partial<Pick<Model.ProductRow,"id" | "nameAr" | "descriptionAr" | "categoryAr" | "light" | "lightAr" | "compareAtPriceQar" | "published" | "featured" | "scientificName" | "watering" | "wateringAr" | "humidity" | "humidityAr" | "soil" | "soilAr" | "temperature" | "temperatureAr" | "careLevel" | "placement" | "heightCm" | "sizeNote" | "sizeNoteAr" | "potIncluded" | "handlingNote" | "handlingNoteAr" | "needsReview" | "reviewNote" | "searchAliases" | "createdAt" | "updatedAt">>;
+  Product: Pick<Model.ProductRow,"slug" | "sku" | "name" | "description" | "category" | "priceQar"> & Partial<Pick<Model.ProductRow,"id" | "nameAr" | "descriptionAr" | "categoryAr" | "light" | "lightAr" | "published" | "featured" | "scientificName" | "watering" | "wateringAr" | "humidity" | "humidityAr" | "soil" | "soilAr" | "temperature" | "temperatureAr" | "careLevel" | "heightCm" | "sizeNote" | "sizeNoteAr" | "handlingNote" | "handlingNoteAr" | "needsReview" | "reviewNote" | "searchAliases" | "createdAt" | "updatedAt">>;
   Category: Pick<Model.CategoryRow,"slug" | "name"> & Partial<Pick<Model.CategoryRow,"id" | "nameAr" | "parentId" | "sortOrder" | "isActive" | "createdAt" | "updatedAt">>;
   ProductCategory: Pick<Model.ProductCategoryRow,"productId" | "categoryId"> & Partial<Pick<Model.ProductCategoryRow,"ownerPriority" | "sortOrder" | "reviewRequired" | "reviewNote">>;
-  ProductSpace: Pick<Model.ProductSpaceRow,"productId" | "space"> & Partial<Pick<Model.ProductSpaceRow,never>>;
   BlogArticle: Pick<Model.BlogArticleRow,"slug" | "title" | "excerpt" | "author" | "topic" | "content"> & Partial<Pick<Model.BlogArticleRow,"id" | "language" | "coverId" | "published" | "publishedAt" | "createdAt" | "updatedAt">>;
   BlogImage: Pick<Model.BlogImageRow,"articleId" | "source" | "mimeType" | "alt"> & Partial<Pick<Model.BlogImageRow,"id">>;
   ProductMedia: Pick<Model.ProductMediaRow,"productId" | "url" | "altText" | "sortOrder"> & Partial<Pick<Model.ProductMediaRow,"id" | "width" | "height" | "purpose" | "photoKey" | "contentHash" | "catalogueCrop" | "createdAt" | "updatedAt">>;
@@ -50,10 +48,9 @@ const fixtureColumns: Record<FixtureTable,readonly string[]> = {
   AdminUser: ["id", "email", "name", "passwordHash", "createdAt", "updatedAt"],
   StoreSettings: ["id", "orderingEnabled", "commercialRegistration", "ecommerceLicense", "businessAddress", "supportEmail", "supportPhone", "deliveryFeeQar", "createdAt", "updatedAt"],
   Session: ["id", "tokenHash", "adminUserId", "expiresAt", "createdAt", "updatedAt"],
-  Product: ["id", "slug", "sku", "name", "nameAr", "description", "descriptionAr", "category", "categoryAr", "light", "lightAr", "priceQar", "compareAtPriceQar", "costPrice", "published", "featured", "scientificName", "watering", "wateringAr", "humidity", "humidityAr", "soil", "soilAr", "temperature", "temperatureAr", "careLevel", "placement", "heightCm", "sizeNote", "sizeNoteAr", "potIncluded", "handlingNote", "handlingNoteAr", "needsReview", "reviewNote", "searchAliases", "createdAt", "updatedAt"],
+  Product: ["id", "slug", "sku", "name", "nameAr", "description", "descriptionAr", "category", "categoryAr", "light", "lightAr", "priceQar", "published", "featured", "scientificName", "watering", "wateringAr", "humidity", "humidityAr", "soil", "soilAr", "temperature", "temperatureAr", "careLevel", "heightCm", "sizeNote", "sizeNoteAr", "handlingNote", "handlingNoteAr", "needsReview", "reviewNote", "searchAliases", "createdAt", "updatedAt"],
   Category: ["id", "slug", "name", "nameAr", "parentId", "sortOrder", "isActive", "createdAt", "updatedAt"],
   ProductCategory: ["productId", "categoryId", "ownerPriority", "sortOrder", "reviewRequired", "reviewNote"],
-  ProductSpace: ["productId", "space"],
   BlogArticle: ["id", "slug", "title", "excerpt", "author", "topic", "language", "content", "coverId", "published", "publishedAt", "createdAt", "updatedAt"],
   BlogImage: ["id", "articleId", "source", "mimeType", "alt"],
   ProductMedia: ["id", "productId", "url", "altText", "sortOrder", "width", "height", "purpose", "photoKey", "contentHash", "catalogueCrop", "createdAt", "updatedAt"],
@@ -95,7 +92,6 @@ export async function fixtureWriteRow<T extends QueryResultRow>(sql:string,value
 export async function fixtureStoreSettings(){return fixtureWrite('INSERT INTO public."StoreSettings" (id,"deliveryFeeQar","updatedAt") VALUES ($1,0,$2) ON CONFLICT (id) DO NOTHING',['storefront',new Date()]);}
 export async function fixtureTreesCategory(){return transaction(async tx=>{await assertFixtureTarget(tx);const id=(await ensureCategories(tx)).get('trees');const row=await first<Model.CategoryRow>('SELECT * FROM public."Category" WHERE id=$1',[id??null],tx);if(!row)throw new Error('Category fixture missing');return row;});}
 export async function withMedia(p:Model.ProductRow){return {...p,media:await rows<Model.ProductMediaRow>('SELECT * FROM public."ProductMedia" WHERE "productId"=$1 ORDER BY "sortOrder"',[p.id])};}
-export async function withSpaces(p:Model.ProductRow){return {...p,spaces:await rows<Model.ProductSpaceRow>('SELECT * FROM public."ProductSpace" WHERE "productId"=$1 ORDER BY space',[p.id])};}
 export async function withCategories(p:Model.ProductRow){return {...p,categories:await rows<{category:{slug:string};sortOrder:number;ownerPriority:boolean;reviewRequired:boolean;reviewNote:string|null}>(`SELECT json_build_object('slug',c.slug) AS category,pc."sortOrder",pc."ownerPriority",pc."reviewRequired",pc."reviewNote" FROM public."ProductCategory" pc JOIN public."Category" c ON c.id=pc."categoryId" WHERE pc."productId"=$1`,[p.id])};}
 export async function withItems(p:Model.OrderRow){return {...p,items:await rows<Model.OrderItemRow>('SELECT * FROM public."OrderItem" WHERE "orderId"=$1 ORDER BY "createdAt",id',[p.id])};}
 export async function withCategory(p:Model.ProductCategoryRow){return {...p,category:await requireRow<Model.CategoryRow>('SELECT * FROM public."Category" WHERE id=$1',[p.categoryId])};}

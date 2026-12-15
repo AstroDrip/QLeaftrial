@@ -42,10 +42,10 @@ describe("prepared catalogue content", () => {
     writeFileSync(master, input.master); writeFileSync(ready, input.ready);
     for (const index of [0, 1]) {
       const row = prepared.ready[index];
-      await insertProductFixture({ id: row.id, slug: row.slug, sku: row.sku, name: "Fixture", category: "fixture", priceQar: 20, costPrice: 0, updatedAt: row.updatedAt, ...row.old, ...(index === 1 ? { light: "new client value" } : {}) });
+      await insertProductFixture({ id: row.id, slug: row.slug, sku: row.sku, name: "Fixture", category: "fixture", priceQar: 20, updatedAt: row.updatedAt, ...row.old, ...(index === 1 ? { light: "new client value" } : {}) });
     }
     const held = input.rows[0];
-    await insertProductFixture({ id: held.id, slug: held.slug, sku: held.sku, name: "Held fixture", category: "fixture", priceQar: 20, costPrice: 0, description: "Original" });
+    await insertProductFixture({ id: held.id, slug: held.slug, sku: held.sku, name: "Held fixture", category: "fixture", priceQar: 20, description: "Original" });
     const run = (...args: string[]) => JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "scripts/prepared-content-update.ts", "--postgresql", "--approved-production-content-write", "--approved-final-content-write", ...args], { encoding: "utf8", env: { ...process.env } }));
     const args = [`--master=${master}`, `--ready=${ready}`];
     const preview = run(...args);

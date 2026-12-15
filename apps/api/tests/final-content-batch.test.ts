@@ -13,7 +13,7 @@ import { CONTENT_FIELDS } from "../src/lib/prepared-content";
 describe("final content transaction", () => {
   it("applies only unchanged records, keeps media and ordering safe, and can roll back", async () => {
     const category = {id:(await ensureCategories(getPool())).get("indoor-premium")!};
-    const create = (id: string, slug: string, name: string, sortOrder: number) => insertProductFixture({ id, slug, sku: id, name, description: "Original description", category: "Indoor", priceQar: 100, costPrice: 10, categories: { create: { categoryId: category.id, sortOrder, ownerPriority: true } } });
+    const create = (id: string, slug: string, name: string, sortOrder: number) => insertProductFixture({ id, slug, sku: id, name, description: "Original description", category: "Indoor", priceQar: 100, categories: { create: { categoryId: category.id, sortOrder, ownerPriority: true } } });
     await create("standard", "dieffenbachia", "Dieffenbachia", 3);
     await create("maroba", "diffenbachia-maroba", "Diffenbachia Maroba", 100);
     await create("congo", "philodendron-green-congo", "Philodendron Green Congo", 10);

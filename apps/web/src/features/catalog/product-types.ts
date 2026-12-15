@@ -21,7 +21,6 @@ export interface ProductSummary {
   categoryParent?: string | null;
   categoryPriority?: boolean;
   categorySortOrder?: number;
-  spaces?: string[];
   id: string;
   slug: string;
   name: string;
@@ -31,18 +30,14 @@ export interface ProductSummary {
   light: string | null;
   lightAr?: string | null;
   priceQar: number;
-  /** A genuine earlier price; only present when it is higher than priceQar. */
-  compareAtPriceQar?: number | null;
   featured?: boolean;
   scientificName?: string | null;
   careLevel?: "easy" | "moderate" | "demanding" | string | null;
   heightCm?: number | null;
   sizeNote?: string | null;
   sizeNoteAr?: string | null;
-  potIncluded?: boolean | null;
   handlingNote?: string | null;
   handlingNoteAr?: string | null;
-  placement?: "indoor" | "outdoor" | "indoor-outdoor" | string | null;
   createdAt?: string;
   image: ProductMedia | null;
   media?: ProductMedia[];
@@ -72,11 +67,9 @@ export interface ProductListResponse {
 
 export interface ProductListParams {
   scope?: "home";
-  space?: string;
   q?: string;
   category?: string;
   light?: string;
-  placement?: "indoor" | "outdoor";
   size?: "small" | "medium" | "large";
   minPrice?: number;
   maxPrice?: number;

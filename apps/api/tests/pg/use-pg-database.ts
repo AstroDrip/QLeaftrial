@@ -28,7 +28,7 @@ for (const name of [
 // Reset once per test file, in addition to the test's own hooks. Never reset an unverified cluster.
 beforeAll(async()=>{
  const {fixtureWrite}=await import('../sql-fixtures.js');
- await fixtureWrite('TRUNCATE public."AdminUser",public."StoreSettings",public."Session",public."Product",public."Category",public."ProductCategory",public."ProductSpace",public."BlogArticle",public."BlogImage",public."ProductMedia",public."Order",public."AdminAuditLog",public."NotificationOutbox",public."OrderDeliveryLocation",public."OrderItem",public."Review",public."RateLimitBucket" CASCADE');
+ await fixtureWrite('TRUNCATE public."AdminUser",public."StoreSettings",public."Session",public."Product",public."Category",public."ProductCategory",public."BlogArticle",public."BlogImage",public."ProductMedia",public."Order",public."AdminAuditLog",public."NotificationOutbox",public."OrderDeliveryLocation",public."OrderItem",public."Review",public."RateLimitBucket" CASCADE');
  const {closePool}=await import('../../src/lib/pg-pool.js');await closePool();
 });
 afterEach(async()=>{const {restoreSqlFaults}=await import('../sql-faults.js');restoreSqlFaults();});

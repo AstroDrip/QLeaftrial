@@ -18,7 +18,6 @@ async function product(slug: string, published: boolean, updatedAt: Date) {
       category: "Indoor",
       light: "Indirect",
       priceQar: 100,
-      costPrice: 40,
       published,
       updatedAt,
     });
