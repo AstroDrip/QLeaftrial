@@ -4,6 +4,8 @@ import { applyCacheHeaders, cacheProductDetail, cacheProductList } from "../../m
 import { productQuerySchema } from "./product.schemas.js";
 import { findProductBySlug, listProductFilters, listProducts } from "./product.service.js";
 import { buildPublicCatalogue } from "../../lib/catalogue.js";
+import { canonicalCategory } from "../../lib/shop-categories.js";
+import { categorySeoState } from "../seo/category-state.js";
 
 export const productRouter = Router();
 
@@ -34,6 +36,13 @@ productRouter.get("/products/filters", async (_request, response) => {
   applyCacheHeaders(response);
   const language = requestLanguage(_request.query.lang);
   response.json(await listProductFilters(language));
+});
+
+productRouter.get("/category-seo/:slug", async (request, response) => {
+  response.setHeader("Cache-Control", "no-store");
+  const slug = canonicalCategory(String(request.params.slug));
+  const state = await categorySeoState(slug);
+  response.status(state.kind === "unavailable" ? 503 : 200).json({ state });
 });
 
 productRouter.get("/products/:slug", cacheProductDetail, async (request, response) => {

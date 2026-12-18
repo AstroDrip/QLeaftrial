@@ -3,6 +3,7 @@ import { useSiteLanguage } from "../../app/providers";
 import { Seo } from "../../components/Seo";
 import { WHATSAPP_URL } from "../../content/contact";
 import "./BrandPages.css";
+import { publicPageSeo } from "../../../../api/src/lib/public-page-seo";
 
 // Extend only with owner-confirmed services. These are enquiries, not preset packages.
 const services = [
@@ -15,9 +16,10 @@ const services = [
 export function ServicesPage() {
   const { isArabic } = useSiteLanguage();
   const title = isArabic ? "العناية بنباتات المكاتب" : "Office plant maintenance";
-  const description = isArabic ? "العناية بنباتات مكتبك في قطر، من الري والتقليم إلى تنظيف الأوراق والتسميد." : "Care for your office plants in Qatar, from watering and pruning to leaf cleaning and fertilizing.";
+  const pageSeo = publicPageSeo("/services", isArabic ? "ar" : "en")!;
+  const description = pageSeo.description;
   return <section className="page-shell brand-page services-page">
-    <Seo title={isArabic ? `${title} في قطر` : `${title} in Qatar`} description={description} path="/services" structuredData={{ "@context": "https://schema.org", "@type": "Service", name: title, description, provider: { "@type": "Organization", name: "QLeaves", url: "https://qleaves.qa" }, areaServed: { "@type": "Country", name: "Qatar" }, url: "https://qleaves.qa/services" }} />
+    <Seo title={pageSeo.title} description={description} path="/services" structuredData={{ "@context": "https://schema.org", "@type": "Service", "@id": "https://qleaves.qa/services#service", name: pageSeo.title, description, provider: { "@id": "https://qleaves.qa/#organization" }, areaServed: { "@type": "Country", name: "Qatar" }, url: "https://qleaves.qa/services" }} />
     <header className="brand-hero services-hero">
       <div>
         <p className="eyebrow">{isArabic ? "خدمات QLeaves" : "QLeaves services"}</p>

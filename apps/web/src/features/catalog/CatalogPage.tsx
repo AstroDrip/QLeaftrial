@@ -14,6 +14,7 @@ import { localizeProduct } from "./localize-product";
 import { ProductCard } from "./ProductCard";
 import { Seo } from "../../components/Seo";
 import { categoryIntro } from "./category-intros";
+import { categorySeoDecision } from "../../../../api/src/lib/category-seo";
 import "./catalog.css";
 import { friendlyError } from "../../lib/friendly-error";
 import { canonicalCategory, categoryName, orderedCategoryCounts, findShopCategory } from "./shop-categories";
@@ -110,6 +111,14 @@ export function CatalogPage() {
     [catalogue.data, paramsKey],
   );
 
+  const categorySeo = useQuery({
+    queryKey: ["category-seo", category],
+    queryFn: ({ signal }) => productApi.categorySeo(category!, signal),
+    enabled: Boolean(category),
+    staleTime: 60_000,
+    retry: false,
+  });
+
   const { data: filters, isPending: filtersPending } = useQuery({
     queryKey: ["catalog-filters"],
     queryFn: () => productApi.filters(),
@@ -139,7 +148,7 @@ export function CatalogPage() {
   // Every category in the shop's order (lib/shop-categories.ts), including ones with no products yet.
   // (An older API without counts only sends names; those are listed too.)
   const listed = Object.keys(counts).length ? counts : Object.fromEntries((filters?.categories ?? []).map((name) => [name, 0]));
-  const categories = orderedCategoryCounts(listed, filters?.categoryOrder ?? catalogue.data?.categoryOrder).map((entry) => entry.category);
+  const categories = orderedCategoryCounts(listed, filters?.categoryOrder ?? catalogue.data?.categoryOrder, filters?.activeCategories).map((entry) => entry.category);
   const categoryLabels = filters?.categoryLabels ?? savedLabels;
   // Where and size choices: only those that would find something (from the live filters, else the saved catalogue).
   const savedLights = lightOptions(catalogue.data?.products ?? []);
@@ -204,22 +213,20 @@ export function CatalogPage() {
 
   const heading = category ? label(category, categoryLabels) : t.title;
   const intro = categoryIntro(category, language);
-  const canonical = new URLSearchParams();
-  if (intro && category) canonical.set("category", category);
-  if (page > 1 && Number.isInteger(page)) canonical.set("page", String(page));
-  const canonicalPath = canonical.size ? `/shop?${canonical}` : "/shop";
   const filtered = ["q", "space", "light", "placement", "size", "price", "sort"].some(key => Boolean(searchParams.get(key)));
   const rawPage = searchParams.get("page");
   const invalidPage = rawPage !== null && (!/^\d+$/.test(rawPage) || !Number.isSafeInteger(Number(rawPage)) || Number(rawPage) < 1);
-  const confirmedEmpty = !isPlaceholderData && !isError && !!result && result.items.length === 0 && (Boolean(category) || page > 1);
+  const decision = categorySeoDecision({ category, state: categorySeo.data ?? { kind: "unavailable" }, page,
+    totalItems: !isPlaceholderData && !isError ? result?.totalItems : undefined, invalidPage, filtered });
 
   return (
     <section className="catalog container" data-testid="catalog-page">
       <Seo
         title={`${intro ? `${heading} ${isArabic ? "في قطر" : "in Qatar"}` : category ? heading : isArabic ? "تسوق النباتات في قطر" : "Shop Plants in Qatar"}${page > 1 && Number.isInteger(page) ? ` · ${isArabic ? "صفحة" : "Page"} ${page}` : ""}`}
         description={intro ?? (isArabic ? "تسوق نباتات QLeaves الداخلية والخارجية ومستلزماتها مع التوصيل داخل قطر." : "Shop QLeaves indoor and outdoor plants and plant care essentials, delivered across Qatar.")}
-        path={canonicalPath}
-        noIndex={filtered || Boolean(category && !intro) || invalidPage || confirmedEmpty}
+        path={decision.path}
+        noIndex={decision.noIndex}
+        preserveInitial={Boolean(category && !categorySeo.data) || (page > 1 && !result)}
       />
 
       <aside className={`catalog__sidebar${categoriesOpen ? " is-open" : ""}`} aria-label={t.filterCategory}>

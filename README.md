@@ -61,3 +61,7 @@ The Vercel build checks that every PostgreSQL migration in `apps/api/prisma/post
 applied to the production database and stops if one is missing. For destructive
 migrations, rehearse on a disposable database, verify backups and plan a
 coordinated application/database cutover before applying the migration.
+
+## SEO implementation
+
+Initial route metadata is rendered by `apps/api/src/modules/seo/page-metadata.ts` before the storefront JavaScript loads. Keep its shared page copy in `apps/api/src/lib/public-page-seo.ts` synchronized through imports in the web pages. Product schemas use public product data and published reviews only; offers require ordering to be enabled and a positive saved price. Never infer stock, ratings or prices. Category indexing requires an active category tree, published products and collection copy. The `test-test` article remains directly reachable but is noindexed and excluded from public listings and the sitemap. See [SEO decisions](docs/seo/SEO_DECISIONS.md).

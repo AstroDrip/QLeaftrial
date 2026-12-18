@@ -5,6 +5,7 @@ import type {
   ProductSummary,
 } from "./product-types.js";
 import { ApiClientError, errorFromResponse } from "../../lib/api-error";
+import type { CategorySeoState } from "../../../../api/src/lib/category-seo";
 
 const BASE_URL = "/api/v1";
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -49,6 +50,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 
 export const productApi = {
+  categorySeo: async (slug: string, signal?: AbortSignal): Promise<CategorySeoState> => {
+    const result = await request<{ state: CategorySeoState }>("/category-seo/" + encodeURIComponent(slug), { signal });
+    const state = result?.state;
+    if (!state || !["populated", "empty", "inactive", "invalid", "unavailable"].includes(state.kind) ||
+        (state.kind === "populated" && (!Number.isSafeInteger(state.count) || state.count < 1))) {
+      throw new ApiClientError("Invalid category response", "INVALID_API_RESPONSE");
+    }
+    return state;
+  },
   list: (params: ProductListParams, signal?: AbortSignal): Promise<ProductListResponse> => {
     const search = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
@@ -72,6 +82,7 @@ export const productApi = {
     lightLabels?: Record<string, string>;
     categoryCounts?: Record<string, number>;
     categoryOrder?: string[];
+    activeCategories?: string[];
     sizes?: Array<"small" | "medium" | "large">;
   }> => request("/products/filters"),
 };

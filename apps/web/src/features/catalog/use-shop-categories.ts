@@ -16,7 +16,7 @@ export function useShopCategories(): ShopCategory[] {
     ?? Object.fromEntries(saved.map((entry) => [entry.category, entry.count]));
   // Nothing to list until real counts arrive; then every category in the shop's order, empty ones included.
   if (!filters.data?.categoryCounts && !catalogue.data) return [];
-  return orderedCategoryCounts(counts).map(({ category, count }) => ({
+  return orderedCategoryCounts(counts, filters.data?.categoryOrder, filters.data?.activeCategories).map(({ category, count }) => ({
     category,
     parent: findShopCategory(category)?.parent,
     count,

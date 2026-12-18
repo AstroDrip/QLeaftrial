@@ -23,6 +23,7 @@ vi.mock("./product-api", () => ({
     list: vi.fn(),
     detail: vi.fn(),
     filters: vi.fn(),
+    categorySeo: vi.fn(),
   },
 }));
 
@@ -59,6 +60,7 @@ describe("CatalogPage", () => {
       image: null,
       media: [],
     });
+    vi.mocked(productApi.categorySeo).mockResolvedValue({ kind: "populated", count: 1 });
     mockFilters.mockResolvedValue({
       categories: ["Indoor", "Succulent"],
       lights: ["Bright indirect", "Direct sun"],
@@ -288,12 +290,16 @@ describe("CatalogPage", () => {
 
   it("marks a confirmed empty category noindex but leaves an awaiting response indexable", async () => {
     let resolveList!: (response: ProductListResponse) => void;
+    let resolveCategory!: (state: { kind: "empty" }) => void;
+    vi.mocked(productApi.categorySeo).mockImplementation(() => new Promise(resolve => { resolveCategory = resolve; }));
     mockList.mockImplementation(() => new Promise(resolve => { resolveList = resolve; }));
     render(<QueryClientProvider client={createTestClient()}><MemoryRouter initialEntries={["/shop?category=rare-exotic-plants"]}><CatalogPage /></MemoryRouter></QueryClientProvider>);
     await waitFor(() => expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute("content", "index, follow"));
     expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/shop?category=rare-exotic-plants");
     await waitFor(() => expect(resolveList).toBeTypeOf("function"));
     resolveList({ items: [], page: 1, pageSize: 24, totalItems: 0, totalPages: 0 });
+    await waitFor(() => expect(resolveCategory).toBeTypeOf("function"));
+    resolveCategory({ kind: "empty" });
     await screen.findByTestId("catalog-empty");
     await waitFor(() => expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow"));
   });

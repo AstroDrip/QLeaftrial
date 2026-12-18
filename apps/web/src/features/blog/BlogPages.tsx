@@ -9,6 +9,7 @@ import { ApiClientError } from "../../lib/api-error";
 import { WHATSAPP_URL } from "../../content/contact";
 import { blogImageUrl, blogRequest, type BlogArticle } from "./blog-api";
 import "./blog.css";
+import { publicPageSeo } from "../../../../api/src/lib/public-page-seo";
 
 /** A deliberately small formatting grammar. User text is always rendered as React text, never HTML. */
 export function InlineText({ text }: { text: string }) {
@@ -35,9 +36,10 @@ function Advice() {
 }
 export function BlogPage() {
   const { isArabic, language } = useSiteLanguage();
+  const pageSeo = publicPageSeo("/blog", language)!;
   const query = useQuery({ queryKey: ["blog", language], queryFn: () => blogRequest<{ items: BlogArticle[] }>(`/blog?language=${language}`), staleTime: 0, gcTime: 0 });
-  const title = isArabic ? "المدونة" : "The journal";
-  return <section className="page-shell blog-page"><Seo title={title} description={isArabic ? "مقالات QLeaves عن النباتات." : "Plant stories and growing notes from QLeaves."} path="/blog" />
+  const title = pageSeo.title;
+  return <section className="page-shell blog-page"><Seo title={title} description={pageSeo.description} path="/blog" />
     <header className="blog-heading"><p className="eyebrow">QLEAVES JOURNAL</p><h1>{title}</h1></header>
     {query.isPending ? <p role="status">{isArabic ? "جارٍ التحميل…" : "Loading articles…"}</p> : query.isError ? <div role="alert"><p>{isArabic ? "تعذر تحميل المقالات." : "Articles could not be loaded."}</p><button type="button" onClick={() => void query.refetch()}>{isArabic ? "حاول مرة أخرى" : "Try again"}</button></div> : <>
       {!query.data.items.length ? <p>{isArabic ? "ستظهر المقالات هنا عند نشرها." : "Articles will appear here when they’re published."}</p> : null}
@@ -54,10 +56,10 @@ export function BlogArticlePage() {
   const { slug } = useParams();
   const { isArabic } = useSiteLanguage();
   const query = useQuery({ queryKey: ["blog-article", slug], queryFn: () => blogRequest<BlogArticle>(`/blog/${encodeURIComponent(slug ?? "")}`), staleTime: 0, gcTime: 0, retry: false });
-  return <section className="page-shell blog-page"><nav aria-label={isArabic ? "التنقل في المدونة" : "Journal navigation"}><Link to="/blog">{isArabic ? "العودة للمدونة" : "Back to the journal"}</Link></nav>{query.isPending ? <p role="status">{isArabic ? "جارٍ التحميل…" : "Loading article…"}</p> : query.isError ? <><Seo title={isArabic ? "المقال غير متاح" : "Article unavailable"} description={isArabic ? "المقال غير متاح الآن." : "This article is currently unavailable."} path={`/blog/${encodeURIComponent(slug ?? "")}`} noIndex={query.error instanceof ApiClientError && query.error.status === 404} /><h1>{isArabic ? "المقال غير متاح" : "Article unavailable"}</h1><p>{isArabic ? "قد يكون المقال غير منشور، أو تعذر تحميله. يمكنك المحاولة مرة أخرى." : "This article may be unpublished, or it could not be loaded. You can try again."}</p><button type="button" onClick={() => void query.refetch()}>{isArabic ? "حاول مرة أخرى" : "Try again"}</button></> : <><Seo title={query.data.title} description={query.data.excerpt} path={`/blog/${query.data.slug}`} pageLanguage={query.data.language}
+  return <section className="page-shell blog-page"><nav aria-label={isArabic ? "التنقل في المدونة" : "Journal navigation"}><Link to="/blog">{isArabic ? "العودة للمدونة" : "Back to the journal"}</Link></nav>{query.isPending ? <p role="status">{isArabic ? "جارٍ التحميل…" : "Loading article…"}</p> : query.isError ? <><Seo title={isArabic ? "المقال غير متاح" : "Article unavailable"} description={isArabic ? "المقال غير متاح الآن." : "This article is currently unavailable."} path={`/blog/${encodeURIComponent(slug ?? "")}`} noIndex={query.error instanceof ApiClientError && query.error.status === 404} /><h1>{isArabic ? "المقال غير متاح" : "Article unavailable"}</h1><p>{isArabic ? "قد يكون المقال غير منشور، أو تعذر تحميله. يمكنك المحاولة مرة أخرى." : "This article may be unpublished, or it could not be loaded. You can try again."}</p><button type="button" onClick={() => void query.refetch()}>{isArabic ? "حاول مرة أخرى" : "Try again"}</button></> : <><Seo title={query.data.title} description={query.data.excerpt} path={`/blog/${query.data.slug}`} pageLanguage={query.data.language} noIndex={query.data.slug === "test-test"}
       image={query.data.coverId ? blogImageUrl(query.data.coverId) : undefined}
-      structuredData={{ "@context": "https://schema.org", "@type": "BlogPosting", headline: query.data.title, description: query.data.excerpt,
-        inLanguage: query.data.language, author: { name: query.data.author }, publisher: { "@type": "Organization", name: "QLeaves", url: "https://qleaves.qa" },
+      structuredData={query.data.slug === "test-test" ? undefined : { "@context": "https://schema.org", "@type": "BlogPosting", "@id": `https://qleaves.qa/blog/${query.data.slug}#article`, headline: query.data.title, description: query.data.excerpt,
+        inLanguage: query.data.language, author: { name: query.data.author }, publisher: { "@id": "https://qleaves.qa/#organization" },
         mainEntityOfPage: `https://qleaves.qa/blog/${query.data.slug}`,
         ...(query.data.publishedAt ? { datePublished: query.data.publishedAt } : {}),
         ...(query.data.coverId ? { image: `https://qleaves.qa${blogImageUrl(query.data.coverId)}` } : {}) }} /><ArticleBody article={query.data} /><Advice /></>}</section>;

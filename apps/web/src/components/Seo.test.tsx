@@ -37,9 +37,11 @@ describe("Seo", () => {
     expect(document.head.querySelectorAll('script[type="application/ld+json"]')).toHaveLength(1);
     expect(document.head.querySelector('meta[property="og:type"]')).toHaveAttribute("content", "product");
     expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/plants/plant");
-    expect(document.head.querySelector('script[type="application/ld+json"]')?.textContent).not.toContain("Organization");
+    const productGraph = JSON.parse(document.head.querySelector('script[type="application/ld+json"]')!.textContent!);
+    expect(productGraph.map((item: { "@type": string }) => item["@type"])).toEqual(expect.arrayContaining(["Organization", "WebSite", "Product", "BreadcrumbList"]));
     rerender(<Seo title="Cart" description="Cart" path="/cart" noIndex />);
-    expect(document.head.querySelector('script[type="application/ld+json"]')).toBeNull();
+    const noIndexGraph = JSON.parse(document.head.querySelector('script[type="application/ld+json"]')!.textContent!);
+    expect(noIndexGraph.map((item: { "@type": string }) => item["@type"])).toEqual(["Organization", "WebSite"]);
   });
 
   it("marks error pages noindex", async () => {

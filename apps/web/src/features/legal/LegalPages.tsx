@@ -7,6 +7,7 @@ import { FALLBACK_PHONE, WHATSAPP_URL } from "../../content/contact";
 import { LEGAL_UPDATED, legalContent, type LegalDocument } from "./legal-content";
 import "./LegalPages.css";
 import { AboutIntro } from "./AboutIntro";
+import { publicPageSeo } from "../../../../api/src/lib/public-page-seo";
 
 function LegalShell({ eyebrow, title, description, path, updated = true, children }: {
   eyebrow: string;
@@ -17,9 +18,10 @@ function LegalShell({ eyebrow, title, description, path, updated = true, childre
   children: ReactNode;
 }) {
   const { language } = useSiteLanguage();
+  const pageSeo = publicPageSeo(path, language);
   return (
     <section className="page-shell legal-page">
-      <Seo title={title} description={description} path={path} />
+      <Seo title={pageSeo?.title ?? title} description={pageSeo?.description ?? description} path={path} />
       <header className="page-shell__header">
         <p className="eyebrow">{eyebrow}</p>
         <h1>{title}</h1>
@@ -75,7 +77,9 @@ export function ShippingReturnsPage() {
 }
 
 export function AboutPage() {
+  const { language } = useSiteLanguage();
   const { about } = useSiteContent().legal;
+  const pageSeo = publicPageSeo("/about", language)!;
   const settings = useStoreSettings();
   const business = settings.data;
   // Only details the shop has entered in admin are shown.
@@ -88,7 +92,7 @@ export function AboutPage() {
 
   return (
     <section className="page-shell brand-page">
-      <Seo title={about.title} description={about.description} path="/about" />
+      <Seo title={pageSeo.title} description={pageSeo.description} path="/about" />
       <AboutIntro />
       <div className="legal-page__content">
       {settings.isPending ? <p role="status">{about.loading}</p> : null}

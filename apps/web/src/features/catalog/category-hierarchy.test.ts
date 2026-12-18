@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { catalogueListResponse } from "./catalogue-view";
 import { categoryCounts } from "./catalogue-client";
+import { orderedCategoryCounts } from "./shop-categories";
 import type { CatalogueProduct } from "./catalogue-types";
 
 const product = (id: string, extra: Partial<CatalogueProduct> = {}): CatalogueProduct => ({ id, slug: id, name: id, nameAr: null, description: "", descriptionAr: null, category: "office-plants", categoryAr: "نباتات المكاتب", categoryParent: "indoor", categoryPriority: false, categorySortOrder: 10000, light: null, lightAr: null, priceQar: 0, image: null, media: [], ...extra });
 describe("relation-backed saved catalogue", () => {
+  it("limits live category navigation to active category branches", () => {
+    expect(orderedCategoryCounts({ indoor: 3, "indoor-premium": 2, trees: 0 }, undefined, ["indoor", "indoor-premium"]).map(item => item.category))
+      .toEqual(["indoor", "indoor-premium"]);
+  });
   it("counts parent and leaf membership once and keeps every tail product", () => {
     const products = [product("tail"), product("first", { categoryPriority: true, categorySortOrder: 1 }), product("second", { categoryPriority: true, categorySortOrder: 2 })];
     expect(categoryCounts(products)).toEqual(expect.arrayContaining([expect.objectContaining({ category: "indoor", count: 3 }), expect.objectContaining({ category: "office-plants", count: 3 })]));

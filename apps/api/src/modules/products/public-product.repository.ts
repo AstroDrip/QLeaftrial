@@ -3,7 +3,11 @@ import type { ProductRow } from "../../lib/db-rows.js";
 import { safeDbInteger } from "../../lib/pg-values.js";
 import type { CategoryRelation } from "../../lib/category-hierarchy.js";
 
-const categoryRelation = `COALESCE((SELECT jsonb_agg(jsonb_build_object('ownerPriority',pc."ownerPriority",'sortOrder',pc."sortOrder",'category',jsonb_build_object('slug',c."slug",'nameAr',c."nameAr",'parent',CASE WHEN parent."id" IS NULL THEN NULL ELSE jsonb_build_object('slug',parent."slug") END))) FROM public."ProductCategory" pc JOIN public."Category" c ON c."id"=pc."categoryId" LEFT JOIN public."Category" parent ON parent."id"=c."parentId" WHERE pc."productId"=p."id"),'[]'::jsonb) AS "categories"`;
+const activeAncestors = (alias: string) => `"${alias}"."id" IN (WITH RECURSIVE active_category("id","parentId") AS (
+  SELECT "id","parentId" FROM public."Category" WHERE "parentId" IS NULL AND "isActive"=true
+  UNION ALL SELECT child."id",child."parentId" FROM public."Category" child JOIN active_category parent ON child."parentId"=parent."id" WHERE child."isActive"=true
+) SELECT "id" FROM active_category)`;
+const categoryRelation = `COALESCE((SELECT jsonb_agg(jsonb_build_object('ownerPriority',pc."ownerPriority",'sortOrder',pc."sortOrder",'category',jsonb_build_object('slug',c."slug",'nameAr',c."nameAr",'parent',CASE WHEN parent."id" IS NULL THEN NULL ELSE jsonb_build_object('slug',parent."slug") END))) FROM public."ProductCategory" pc JOIN public."Category" c ON c."id"=pc."categoryId" LEFT JOIN public."Category" parent ON parent."id"=c."parentId" WHERE pc."productId"=p."id" AND ${activeAncestors("c")}), '[]'::jsonb) AS "categories"`;
 const mediaRelation = `COALESCE((SELECT jsonb_agg(jsonb_build_object('url',m."url",'altText',m."altText",'width',m."width",'height',m."height",'purpose',m."purpose",'photoKey',m."photoKey",'catalogueCrop',m."catalogueCrop",'sortOrder',m."sortOrder") ORDER BY m."sortOrder") FROM public."ProductMedia" m WHERE m."productId"=p."id"),'[]'::jsonb) AS "media"`;
 const publicFields = ["id","slug","name","nameAr","description","descriptionAr","category","categoryAr","light","lightAr","priceQar","featured","scientificName","searchAliases","watering","wateringAr","humidity","humidityAr","soil","soilAr","temperature","temperatureAr","careLevel","heightCm","sizeNote","sizeNoteAr","handlingNote","handlingNoteAr","createdAt","updatedAt"] as const satisfies readonly (keyof ProductRow)[];
 const projection = publicFields.map(key => `p."${key}"`).join(",") + "," + [categoryRelation,mediaRelation].join(",");
@@ -14,7 +18,7 @@ export type PublicOrder = keyof typeof orders;
 function conditions(f: ProductFilters) {
   const clauses = ['p."published"=true']; const values: DbValue[] = [];
   const bind = (value: DbValue) => { values.push(value); return `$${values.length}`; };
-  if (f.categorySlugs !== undefined) clauses.push(`EXISTS (SELECT 1 FROM public."ProductCategory" pc JOIN public."Category" c ON c."id"=pc."categoryId" WHERE pc."productId"=p."id" AND c."slug"=ANY(${bind(f.categorySlugs)}::text[]))`);
+  if (f.categorySlugs !== undefined) clauses.push(`EXISTS (SELECT 1 FROM public."ProductCategory" pc JOIN public."Category" c ON c."id"=pc."categoryId" WHERE pc."productId"=p."id" AND c."slug"=ANY(${bind(f.categorySlugs)}::text[]) AND ${activeAncestors("c")})`);
   if (f.lights !== undefined) clauses.push(`p."light"=ANY(${bind(f.lights)}::text[])`);
   if (f.minHeight !== undefined) clauses.push(`p."heightCm">=${bind(f.minHeight)}`);
   if (f.maxHeightExclusive !== undefined) clauses.push(`p."heightCm"<${bind(f.maxHeightExclusive)}`);
@@ -43,7 +47,8 @@ export async function publicIds(filters: ProductFilters) {
   const f = conditions(filters);
   return rows<{id:string}>(`SELECT p."id" FROM public."Product" p WHERE ${f.sql}`, f.values);
 }
-export function categoryOrderRows() { return rows<{slug:string;sortOrder:number}>('SELECT "slug","sortOrder" FROM public."Category"'); }
+export function categoryOrderRows() { return rows<{slug:string;sortOrder:number}>('SELECT c."slug",c."sortOrder" FROM public."Category" c WHERE ' + activeAncestors("c")); }
+export function publicActiveCategoryRows() { return rows<{slug:string}>('SELECT c."slug" FROM public."Category" c WHERE ' + activeAncestors("c")); }
 export function publicLightRows() { return rows<{light:string|null}>('SELECT DISTINCT "light" FROM public."Product" WHERE "published"=true'); }
 export function publicFilterRows() { return rows<Pick<ProductRow,"light"|"lightAr"|"heightCm"> & {categories:CategoryRelation[]}>(`SELECT p."light",p."lightAr",p."heightCm",${categoryRelation} FROM public."Product" p WHERE p."published"=true`); }
 export function publicSearchRows() { return rows<Pick<ProductRow,"id"|"name"|"nameAr"|"scientificName"|"searchAliases"|"category"|"categoryAr"|"description"|"descriptionAr"|"slug"> & {categories:CategoryRelation[]}>(`SELECT p."id",p."name",p."nameAr",p."scientificName",p."searchAliases",p."category",p."categoryAr",p."description",p."descriptionAr",p."slug",${categoryRelation} FROM public."Product" p WHERE p."published"=true`); }

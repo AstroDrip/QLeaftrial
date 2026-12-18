@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { useSiteLanguage } from "../app/providers";
 
 import { SITE_URL, isLocalizedPath, localizedPath } from "../../../api/src/lib/public-language";
+import { qleavesStructuredData, serializeSchemaGraph } from "../../../api/src/lib/seo-structured-data";
 
 type StructuredData = Record<string, unknown> | Record<string, unknown>[];
 
@@ -15,7 +16,32 @@ function upsertMeta(selector: string, attributes: Record<string, string>) {
   Object.entries(attributes).forEach(([key, value]) => element!.setAttribute(key, value));
 }
 
-export function Seo({ title, description, path, image = "/brand/qleaves-share.png", noIndex = false, structuredData, pageLanguage, translated = true }: {
+let activeOwner: symbol | undefined;
+
+function resetRouteHead() {
+  const path = window.location.pathname;
+  const params = new URLSearchParams(window.location.search);
+  const url = new URL(path, SITE_URL);
+  if (path === "/shop" && params.has("category")) url.searchParams.set("category", params.get("category")!);
+  if (isLocalizedPath(path) && params.get("lang") === "ar") url.searchParams.set("lang", "ar");
+  const description = "QLeaves is an online plant store in Qatar.";
+  document.title = "QLeaves";
+  upsertMeta('meta[name="description"]', { name: "description", content: description });
+  upsertMeta('meta[name="robots"]', { name: "robots", content: "index, follow" });
+  for (const [property, content] of Object.entries({
+    "og:title": "QLeaves", "og:description": description, "og:type": "website", "og:url": url.href,
+    "og:image": SITE_URL + "/brand/qleaves-share.png", "og:image:width": "1200", "og:image:height": "630",
+    "og:locale": params.get("lang") === "ar" ? "ar_QA" : "en_QA",
+  })) upsertMeta('meta[property="' + property + '"]', { property, content });
+  document.head.querySelectorAll('link[data-qleaves-seo][rel="alternate"][hreflang]').forEach(node => node.remove());
+  let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (!canonical) { canonical = document.createElement("link"); canonical.rel = "canonical"; canonical.dataset.qleavesSeo = "true"; document.head.appendChild(canonical); }
+  canonical.href = url.href;
+  const script = document.head.querySelector<HTMLScriptElement>('script[data-qleaves-seo][type="application/ld+json"]');
+  if (script) { document.head.querySelector('meta[name="qleaves-server-route"]')?.remove(); script.textContent = serializeSchemaGraph([]); }
+}
+
+export function Seo({ title, description, path, image = "/brand/qleaves-share.png", noIndex = false, structuredData, pageLanguage, translated = true, preserveInitial = false }: {
   title: string;
   description: string;
   path: string;
@@ -24,12 +50,23 @@ export function Seo({ title, description, path, image = "/brand/qleaves-share.pn
   structuredData?: StructuredData;
   pageLanguage?: "en" | "ar";
   translated?: boolean;
+  preserveInitial?: boolean;
 }) {
   const { language } = useSiteLanguage();
   const schema = structuredData ? (Array.isArray(structuredData) ? structuredData : [structuredData]) : [];
   const ogType = schema.some(item => item["@type"] === "Product") ? "product" : schema.some(item => item["@type"] === "BlogPosting") ? "article" : "website";
-  const jsonLd = structuredData ? JSON.stringify(structuredData) : undefined;
-  useEffect(() => {
+  const jsonLd = serializeSchemaGraph(structuredData ? (Array.isArray(structuredData) ? structuredData : [structuredData]) : []);
+  useLayoutEffect(() => {
+    const owner = Symbol("seo");
+    activeOwner = owner;
+    const cleanup = () => {
+      queueMicrotask(() => {
+        if (activeOwner !== owner) return;
+        activeOwner = undefined;
+        resetRouteHead();
+      });
+    };
+    if (preserveInitial && document.head.querySelector('meta[name="qleaves-server-route"]')?.getAttribute("content") === window.location.pathname + window.location.search) return cleanup;
     const localizable = isLocalizedPath(new URL(path, SITE_URL).pathname);
     const canonicalUrl = new URL(localizable ? localizedPath(path, translated ? language : "en") : path, SITE_URL).toString();
     document.head.querySelectorAll('link[data-qleaves-seo][rel="alternate"][hreflang]').forEach(node => node.remove());
@@ -65,20 +102,15 @@ export function Seo({ title, description, path, image = "/brand/qleaves-share.pn
     }
     canonical.href = canonicalUrl;
 
-    document.head.querySelectorAll('script[data-qleaves-seo][type="application/ld+json"]').forEach((node) => node.remove());
-    if (jsonLd) {
-      const script = document.createElement("script");
-      script.type = "application/ld+json";
-      script.dataset.qleavesSeo = "true";
-      script.textContent = jsonLd;
-      document.head.appendChild(script);
-    }
-  }, [description, image, language, noIndex, path, jsonLd, ogType, title, pageLanguage, translated]);
+    let script = document.head.querySelector<HTMLScriptElement>('script[data-qleaves-seo][type="application/ld+json"]');
+    if (!script) { script = document.createElement("script"); script.type = "application/ld+json"; script.dataset.qleavesSeo = "true"; document.head.appendChild(script); }
+    document.head.querySelectorAll('script[data-qleaves-seo][type="application/ld+json"]').forEach((node) => { if (node !== script) node.remove(); });
+    document.head.querySelector('meta[name="qleaves-server-route"]')?.remove();
+    script.textContent = jsonLd;
+    return cleanup;
+  }, [description, image, language, noIndex, path, jsonLd, ogType, title, pageLanguage, translated, preserveInitial]);
   return null;
 }
 
-// Keep this identity consistent with the initial HTML. A physical shop address is not assumed.
-export const qleavesStructuredData = [
-  { "@context": "https://schema.org", "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: "QLeaves", url: SITE_URL, logo: `${SITE_URL}/brand/qleaves-logo.png`, foundingDate: "2018", sameAs: ["https://www.instagram.com/qleaves.qa"], telephone: "+97477551056", areaServed: { "@type": "Country", name: "Qatar" } },
-  { "@context": "https://schema.org", "@type": "WebSite", "@id": `${SITE_URL}/#website`, name: "QLeaves", url: SITE_URL, publisher: { "@id": `${SITE_URL}/#organization` } },
-];
+// Shared with the server renderer so identity stays present before and after hydration.
+export { qleavesStructuredData };

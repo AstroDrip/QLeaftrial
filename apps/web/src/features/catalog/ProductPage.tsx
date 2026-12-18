@@ -24,6 +24,17 @@ import { ProductGallery, ProductPrice, careLabels, forSale } from "./product-pre
 
 import { hasArabicProductCopy, localizedPath } from "../../../../api/src/lib/public-language";
 
+function ProductStateSeo({ slug, isArabic, state }: { slug: string; isArabic: boolean; state: "loading" | "error" | "missing" }) {
+  const title = state === "missing" ? (isArabic ? "الصفحة غير موجودة" : "Page not found")
+    : state === "loading" ? (isArabic ? "تفاصيل النبات" : "Plant details")
+    : (isArabic ? "تفاصيل النبات غير متاحة مؤقتًا" : "Plant details temporarily unavailable");
+  const description = state === "missing" ? (isArabic ? "هذه الصفحة غير موجودة." : "This page does not exist.")
+    : state === "loading" ? (isArabic ? "جارٍ تحميل تفاصيل النبات." : "Plant details are loading.")
+    : (isArabic ? "يرجى المحاولة مرة أخرى." : "Please try again shortly.");
+  return <Seo title={title} description={description} path={"/plants/" + encodeURIComponent(slug)}
+    noIndex={state === "missing"} preserveInitial={state === "loading"} />;
+}
+
 export function ProductPage() {
   const { content, language, isArabic } = useSiteLanguage();
   const settings = useStoreSettings();
@@ -33,7 +44,7 @@ export function ProductPage() {
   const fallbackSlug = slug ?? "unknown";
 
   const {
-    data: liveProduct,
+    data: requestedProduct,
     isPending,
     isError,
     error,
@@ -47,6 +58,8 @@ export function ProductPage() {
       ? false : query.state.status === "error" ? 15_000 : 60_000,
     retryDelay: (attempt) => 500 * 2 ** attempt + Math.random() * 250,
   });
+  const liveProduct = requestedProduct?.slug === fallbackSlug ? requestedProduct : undefined;
+  const identityMismatch = Boolean(requestedProduct && !liveProduct);
   const notFound = error instanceof ApiClientError && error.status === 404;
   const catalogue = useCatalogue(!notFound && !liveProduct);
   const savedProduct = catalogue.data?.products.find((item) => item.slug === fallbackSlug && Array.isArray(item.media));
@@ -68,14 +81,16 @@ export function ProductPage() {
 
   if (!product && !notFound && (isPending || catalogue.isFetching)) {
     return (
+      <><ProductStateSeo slug={fallbackSlug} isArabic={isArabic} state="loading" />
       <p data-testid="product-loading" className="product-detail">
         {isArabic ? "جارٍ تحميل النبات…" : "Loading plant…"}
-      </p>
+      </p></>
     );
   }
 
-  if (!product && isError && !notFound) {
+  if (!product && (isError || identityMismatch) && !notFound) {
     return (
+      <><ProductStateSeo slug={fallbackSlug} isArabic={isArabic} state="error" />
       <section className="product-detail" data-testid="product-error">
         <p role="alert">
           {friendlyError(error, language)}
@@ -88,14 +103,14 @@ export function ProductPage() {
             {content.common.back}
           </button>
         </div>
-      </section>
+      </section></>
     );
   }
 
   if (!product) {
     return (
       <section className="product-detail" data-testid="product-not-found">
-        <Seo title={content.errors.retryFailed} description={content.errors.retryFailed} path={`/plants/${encodeURIComponent(fallbackSlug)}`} noIndex />
+        <ProductStateSeo slug={fallbackSlug} isArabic={isArabic} state="missing" />
         <h1>{content.errors.retryFailed}</h1>
         <Link to="/shop">{content.catalog.noResults}</Link>
       </section>
@@ -124,7 +139,7 @@ export function ProductPage() {
   ].map((item, index) => ({ "@type": "ListItem", position: index + 1, ...item }));
   return (
     <article className="product-detail container" data-testid="product-page">
-      <Seo
+      {showingSaved ? <ProductStateSeo slug={fallbackSlug} isArabic={isArabic} state={isPending ? "loading" : "error"} /> : <Seo
         title={`${localized.name} ${isArabic ? "في قطر" : "in Qatar"}`}
         description={localized.description}
         path={productPath}
@@ -153,7 +168,7 @@ export function ProductPage() {
             },
           } : {}),
         }, { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: breadcrumbItems }]}
-      />
+      />}
       <nav className="product-detail__crumbs" aria-label={isArabic ? "مسار التنقل" : "Breadcrumb"}>
         <Link to="/shop">{content.nav.shop}</Link>
         {product.categoryParent ? <><span aria-hidden="true">/</span><Link to={`/shop?category=${encodeURIComponent(product.categoryParent)}`}>{categoryName(product.categoryParent, isArabic ? "ar" : "en")}</Link></> : null}

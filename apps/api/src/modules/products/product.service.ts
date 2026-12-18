@@ -1,6 +1,6 @@
 import { SIZE_FILTERS, inSize, sizeRange } from "../../lib/product-size.js";
 import { lightOptions, matchesLight } from "../../lib/light-filter.js";
-import { readPublicProducts, countPublicProducts, publicPlacements, publicIds, categoryOrderRows, publicLightRows, publicFilterRows, type PublicProductRecord, type ProductFilters, type PublicOrder } from "./public-product.repository.js";
+import { readPublicProducts, countPublicProducts, publicPlacements, publicIds, categoryOrderRows, publicActiveCategoryRows, publicLightRows, publicFilterRows, type PublicProductRecord, type ProductFilters, type PublicOrder } from "./public-product.repository.js";
 import { productExcerpt } from "../../lib/product-excerpt.js";
 import type { ProductDetail, ProductQuery, ProductSummary } from "./product.schemas.js";
 import { searchPublishedProducts } from "./product-search-index.js";
@@ -144,16 +144,19 @@ export async function listProductFilters(language: ProductQuery["lang"] = "en"):
   lightLabels: Record<string, string>;
   categoryCounts: Record<string, number>;
   categoryOrder: string[];
+  activeCategories: string[];
   sizes: string[];
 }> {
-  const records = await publicFilterRows();
+  const [records, activeRows] = await Promise.all([publicFilterRows(), publicActiveCategoryRows()]);
+  const activeCategories = new Set(activeRows.map(row => row.slug));
   const products = records.map(row => ({ ...row, ...publicCategoryFields(row.categories) }));
   const categoryCounts: Record<string, number> = {};
   for (const product of products) for (const key of [product.category, product.categoryParent].filter(Boolean) as string[]) categoryCounts[key] = (categoryCounts[key] ?? 0) + 1;
 
   return {
     // In the shop's own order (lib/shop-categories.ts), named as customers see them.
-    categories: SHOP_CATEGORIES.map(category => language === "ar" ? category.ar : category.en),
+    categories: SHOP_CATEGORIES.filter(category => activeCategories.has(category.key)).map(category => language === "ar" ? category.ar : category.en),
+    activeCategories: [...activeCategories],
     totalProducts: products.length,
     ...lightOptions(products),
     // Arabic names, keyed by stored category (the storefront maps English names itself).

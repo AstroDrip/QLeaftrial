@@ -20,6 +20,7 @@ import { readHomeBootstrap } from "./home-bootstrap";
 import { pickShelves, shelfPools, LOW_LIGHT, type ShelfProduct } from "./home-shelves";
 import { sessionSeed } from "./home-seed";
 import { startPhotos } from "./start-photos";
+import { publicPageSeo } from "../../../../api/src/lib/public-page-seo";
 
 // Each category's photograph is set in lib/shop-categories.ts; unlisted categories fall back to a leaf drawing.
 function categoryImage(category: string): { image: string; srcSet?: string } {
@@ -89,6 +90,7 @@ function useStageBlur() {
 
 export function HomePage() {
   const { content, language, isArabic } = useSiteLanguage();
+  const pageSeo = publicPageSeo("/", language)!;
   const stageBlur = useStageBlur();
   const settings = useStoreSettings();
   const orderingEnabled = settings.data?.orderingEnabled ?? true;
@@ -119,7 +121,7 @@ export function HomePage() {
   // Every category in the shop's order (lib/shop-categories.ts), empty ones included, once real counts are known.
   const counts: Record<string, number> | null = filters.data?.categoryCounts
     ?? (savedCategories.length ? Object.fromEntries(savedCategories.map((entry) => [entry.category, entry.count])) : null);
-  const categories: Array<[string, number]> = orderedCategoryCounts(counts ?? {}, filters.data?.categoryOrder ?? (useBootstrap ? bootstrap?.categoryOrder : catalogue.data?.categoryOrder)).filter(entry => Boolean(findShopCategory(entry.category)?.parent) || entry.category === "garden-materials").map((entry) => [entry.category, entry.count]);
+  const categories: Array<[string, number]> = orderedCategoryCounts(counts ?? {}, filters.data?.categoryOrder ?? (useBootstrap ? bootstrap?.categoryOrder : catalogue.data?.categoryOrder), filters.data?.activeCategories).filter(entry => Boolean(findShopCategory(entry.category)?.parent) || entry.category === "garden-materials").map((entry) => [entry.category, entry.count]);
   const categoryLabel = (category: string) =>
     categoryName(category, isArabic ? "ar" : "en", filters.data?.categoryLabels?.[category] || savedCategories.find((entry) => entry.category === category)?.categoryAr);
 
@@ -143,7 +145,7 @@ export function HomePage() {
 
   return (
     <article className="home" data-testid="home-page">
-      <Seo title={isArabic ? "نباتات داخلية وخارجية في قطر" : "Indoor & Outdoor Plants in Qatar"} description={isArabic ? "QLeaves متجر إلكتروني للنباتات في قطر: نباتات داخلية وخارجية مختارة بعناية مع التوصيل داخل قطر." : "QLeaves is an online plant store in Qatar: hand-picked indoor and outdoor plants, delivered across Qatar."} path="/" structuredData={qleavesStructuredData} />
+      <Seo title={pageSeo.title} description={pageSeo.description} path="/" structuredData={qleavesStructuredData} />
 
       {/* The hero holds still while Shop by Category slides up over it (the sheet's soft blurred edge passes over
           the photo); once the categories have passed, the hero is released and the shelves follow as normal. */}

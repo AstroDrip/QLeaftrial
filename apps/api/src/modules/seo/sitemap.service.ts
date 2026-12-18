@@ -16,12 +16,21 @@ function entries(path: string, updatedAt?: Date, translated = false): string[] {
 }
 
 export async function buildSitemap(): Promise<string> {
-  const [products, articles] = await Promise.all([
+  const [products, articles, categoryRows] = await Promise.all([
     rows<{slug:string;nameAr:string|null;descriptionAr:string|null;updatedAt:Date;categorySlugs:string[]}>(`SELECT p."slug",p."nameAr",p."descriptionAr",p."updatedAt",ARRAY(SELECT c."slug" FROM public."ProductCategory" pc JOIN public."Category" c ON c."id"=pc."categoryId" WHERE pc."productId"=p."id") AS "categorySlugs" FROM public."Product" p WHERE p."published" ORDER BY p."slug"`),
-    rows<{slug:string;updatedAt:Date}>('SELECT "slug","updatedAt" FROM public."BlogArticle" WHERE "published" ORDER BY "slug"'),
+    rows<{slug:string;updatedAt:Date}>('SELECT "slug","updatedAt" FROM public."BlogArticle" WHERE "published" AND "slug"<>$1 ORDER BY "slug"', ["test-test"]),
+    rows<{slug:string;parentSlug:string|null}>('SELECT c."slug",parent."slug" AS "parentSlug" FROM public."Category" c LEFT JOIN public."Category" parent ON parent."id"=c."parentId" WHERE c."isActive"=true'),
   ]);
-  const populated = new Set(products.flatMap(product => product.categorySlugs));
-  const collections = CATEGORY_TREE.filter(category => categoryDescendantSlugs(category.slug).some(slug => populated.has(slug)));
+  const activeCategories = new Set(categoryRows.map(category => category.slug));
+  let removedInactiveDescendant = true;
+  while (removedInactiveDescendant) {
+    removedInactiveDescendant = false;
+    for (const category of categoryRows) if (activeCategories.has(category.slug) && category.parentSlug && !activeCategories.has(category.parentSlug)) {
+      activeCategories.delete(category.slug); removedInactiveDescendant = true;
+    }
+  }
+  const populated = new Set(products.flatMap(product => product.categorySlugs.filter(slug => activeCategories.has(slug))));
+  const collections = CATEGORY_TREE.filter(category => activeCategories.has(category.slug) && categoryDescendantSlugs(category.slug).some(slug => populated.has(slug)));
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',

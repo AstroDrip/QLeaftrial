@@ -67,15 +67,16 @@ export function categoryName(value: string, language: "en" | "ar", storedArabic?
  * Every listed category in order (with a count of 0 when it has no products yet), followed by any other category
  * passed in. Counts are keyed by stored category.
  */
-export function orderedCategoryCounts(counts: Record<string, number>, ownerOrder?: readonly string[]): Array<{ category: string; count: number }> {
+export function orderedCategoryCounts(counts: Record<string, number>, ownerOrder?: readonly string[], activeCategories?: readonly string[]): Array<{ category: string; count: number }> {
+  const active = activeCategories ? new Set(activeCategories) : undefined;
   const merged = new Map<string, number>();
   for (const [category, count] of Object.entries(counts)) {
     const known = findShopCategory(category);
-    if (!known) continue;
+    if (!known || (active && !active.has(known.key))) continue;
     const key = known.key;
     merged.set(key, (merged.get(key) ?? 0) + count);
   }
-  for (const category of SHOP_CATEGORIES) if (!merged.has(category.key)) merged.set(category.key, 0);
+  for (const category of SHOP_CATEGORIES) if ((!active || active.has(category.key)) && !merged.has(category.key)) merged.set(category.key, 0);
   const order = Array.isArray(ownerOrder) ? ownerOrder : [];
   const rank = (key: string) => { const index = order.indexOf(key); return index < 0 ? order.length : index; };
   return [...merged.entries()]

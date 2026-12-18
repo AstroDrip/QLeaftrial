@@ -47,7 +47,7 @@ async function readArticle(id:string,tx:QueryExecutor){
 }
 blogRouter.get("/blog", async (request,response)=>{
   const language=request.query.language==="ar"?"ar":"en";
-  const items=await rows(`SELECT ${articleFields},${images} FROM public."BlogArticle" a WHERE a."published" AND a."language"=$1 ORDER BY a."publishedAt" DESC LIMIT 100`,[language]);
+  const items=await rows(`SELECT ${articleFields},${images} FROM public."BlogArticle" a WHERE a."published" AND a."slug"<>$2 AND a."language"=$1 ORDER BY a."publishedAt" DESC LIMIT 100`,[language,"test-test"]);
   response.json({items});
 });
 blogRouter.get("/blog/:slug",async(request,response)=>{
