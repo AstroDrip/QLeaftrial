@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, inject, it } from "vitest";
 import pg from "pg";
 import argon2 from "argon2";
 import { startDisposablePostgres } from "../../scripts/disposable-postgres.js";
@@ -7,9 +7,11 @@ import { addReleasePreviewFixtures } from "../../scripts/release1-preview-data.j
 import { schemaCheckConnection } from "../../scripts/check-production-schema.js";
 import { migrationStatus } from "../../scripts/db-status.js";
 import { readSchemaManifest,schemaDifferences } from "../../scripts/pg-schema-manifest.js";
-import { PG_TEST_URL } from "./global-setup.js";
+import "./global-setup.js";
 import { sampleProducts } from "../../scripts/sample-products.js";
 import { e2eProducts } from "../../scripts/e2e-data.js";
+
+const pgTestUrl = inject("pgTestUrl");
 
 describe("direct PostgreSQL operational tooling",()=>{
   it("creates isolated browser fixtures, validates hierarchy, preserves UTC dates, and rejects reseeding",async()=>{
@@ -20,7 +22,7 @@ describe("direct PostgreSQL operational tooling",()=>{
         await db.connect();
         await expect(seedBrowserFixtures(db,{...cluster.identity,database:"qleaves_wrong"},"test-fixture-password")).rejects.toThrow();
         expect(await seedBrowserFixtures(db,cluster.identity,"test-fixture-password")).toEqual({products:sampleProducts.length+e2eProducts().length,orders:30});
-        expect(await migrationStatus(db)).toEqual({applied:22,total:22,pending:[]});
+        expect(await migrationStatus(db)).toEqual({applied:24,total:24,pending:[]});
         const admins=(await db.query<{passwordHash:string}>('SELECT "passwordHash" FROM public."AdminUser"')).rows;
         expect(admins).toHaveLength(1);
         expect(await argon2.verify(admins[0].passwordHash,"test-fixture-password")).toBe(true);
@@ -45,12 +47,12 @@ describe("direct PostgreSQL operational tooling",()=>{
     expect(()=>schemaCheckConnection("postgresql://fake:fake@aws-0-ap-south-1.pooler.supabase.com:6543/postgres")).toThrow();
     const reference=await startDisposablePostgres("qleaves_schema_reference",54359);
     try {
-      const want=reference.client(),actual=new pg.Client(schemaCheckConnection(PG_TEST_URL));
+      const want=reference.client(),actual=new pg.Client(schemaCheckConnection(pgTestUrl));
       try {
         await want.connect();await actual.connect();
         const original=await readSchemaManifest(actual);
         expect(schemaDifferences(await readSchemaManifest(want),original)).toEqual([]);
-        expect(await migrationStatus(actual)).toEqual({applied:22,total:22,pending:[]});
+        expect(await migrationStatus(actual)).toEqual({applied:24,total:24,pending:[]});
         expect(await readSchemaManifest(actual)).toEqual(original);
         await want.query('CREATE TABLE public."SchemaDriftFixture" (id integer)');
         expect(schemaDifferences(await readSchemaManifest(want),original).some(x=>x.includes("SchemaDriftFixture"))).toBe(true);

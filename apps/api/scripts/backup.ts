@@ -228,7 +228,17 @@ const inventoryRemoval = "9i_remove_reseller_inventory";
 export const archiveMigration = "9j_archive_delivered_orders";
 export const framingMigration = "9k_catalogue_photo_framing";
 export const productCleanupMigration = "9l_remove_obsolete_product_fields";
-const reviewedUpgrades = new Set([inventoryRemoval, archiveMigration, framingMigration, productCleanupMigration]);
+const reviewInvitationMigration = "9m_review_invitations";
+const reviewInvitationSecurityMigration = "9n_review_invitation_security";
+
+const reviewedUpgrades = new Set([
+  inventoryRemoval,
+  archiveMigration,
+  framingMigration,
+  productCleanupMigration,
+  reviewInvitationMigration,
+  reviewInvitationSecurityMigration
+]);
 
 /** No other schema changes are authorized by this local-copy operation. */
 export function localCopyMigrations(backup: Backup): string[] {
@@ -256,12 +266,30 @@ export function assertLocalUpgrade(before: Backup, after: Backup): void {
   const removed = new Set(applied.includes(inventoryRemoval) ? ["Inventory", "InventoryMovement"] : []);
   if (applied.includes(productCleanupMigration)) removed.add("ProductSpace");
   for (const table of removed) if (Object.hasOwn(after.tables, table)) throw new Error(`${table}: obsolete table still exists`);
-  const expectedTables = Object.keys(before.tables).filter(table => !removed.has(table)).sort();
+  const created = new Set(
+  applied.includes(reviewInvitationMigration) ? ["ReviewInvitation"] : []
+);
+const expectedTables = [
+  ...Object.keys(before.tables).filter(table => !removed.has(table)),
+  ...created
+].sort();
   if (canonical(expectedTables) !== canonical(Object.keys(after.tables).sort())) throw new Error("Unexpected table set after local migration");
   for (const table of expectedTables) {
     const old = before.tables[table];
     const current = after.tables[table];
+    if (created.has(table)) {
+  if (current.rows !== 0 || current.data.length !== 0) {
+    throw new Error(`${table}: expected an empty newly created table`);
+  }
+  continue;
+}
     let expected = old.data;
+    if (table === "Review" && applied.includes(reviewInvitationMigration)) {
+  expected = old.data.map(value => ({
+    ...(value as Record<string, unknown>),
+    orderItemId: null
+  }));
+}
     if (table === "Product" && applied.includes(productCleanupMigration)) {
       expected = old.data.map(value => {
         const row = { ...(value as Record<string, unknown>) };
@@ -292,6 +320,53 @@ export function assertLocalUpgrade(before: Backup, after: Backup): void {
       actual = current.data.filter(value => existing.has((value as { id: string }).id));
     }
     if (expected.length !== actual.length || canonical(sortedRows(expected)) !== canonical(sortedRows(actual))) throw new Error(`${table}: unexpected changes during local migration`);
+  }
+}
+
+export async function assertReviewInvitationSecurity(
+  client: pg.Client
+): Promise<void> {
+  const { rows } = await client.query<{
+    role_name: string;
+    rls: boolean;
+    forced: boolean;
+    table_access: boolean;
+    column_access: boolean;
+  }>(`
+    SELECT
+      r.rolname AS role_name,
+      c.relrowsecurity AS rls,
+      c.relforcerowsecurity AS forced,
+      has_table_privilege(
+        r.oid, c.oid,
+        'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'
+      ) AS table_access,
+      has_any_column_privilege(
+        r.oid, c.oid,
+        'SELECT,INSERT,UPDATE,REFERENCES'
+      ) AS column_access
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN pg_roles r
+    WHERE n.nspname = 'public'
+      AND c.relname = 'ReviewInvitation'
+      AND c.relkind IN ('r', 'p')
+      AND r.rolname IN ('anon', 'authenticated')
+    ORDER BY r.rolname
+  `);
+
+  if (
+    rows.length !== 2 ||
+    ["anon", "authenticated"].some(role => {
+      const row = rows.find(item => item.role_name === role);
+      return !row ||
+        !row.rls ||
+        row.forced ||
+        row.table_access ||
+        row.column_access;
+    })
+  ) {
+    throw new Error("ReviewInvitation security verification failed");
   }
 }
 
@@ -337,6 +412,21 @@ async function localCopy(file: string): Promise<void> {
     if (pending.length) {
       await migrateRestoreSchema(url, repositoryMigrations(), dataDir);
       assertLocalUpgrade(before, await exportBackup(url));
+
+      if (pending.includes(reviewInvitationSecurityMigration)) {
+        const securityClient = new pg.Client({
+          connectionString: url,
+          ssl: false,
+          connectionTimeoutMillis: 5000
+        });
+        try {
+          await securityClient.connect();
+          await verifyRestoreCluster(securityClient, dataDir);
+          await assertReviewInvitationSecurity(securityClient);
+        } finally {
+          await securityClient.end();
+        }
+      }
     }
     await server.stop();
     writeFileSync(join(directory, "local-copy.json"), JSON.stringify({ format: "qleaves-local-copy-1", password, port: localPort }, null, 2), { mode: 0o600, flag: "wx" });

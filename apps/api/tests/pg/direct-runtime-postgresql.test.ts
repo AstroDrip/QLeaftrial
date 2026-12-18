@@ -1,12 +1,12 @@
 import { rows } from "../../src/lib/db-query.js";
 import type { ProductRow, ProductMediaRow } from "../../src/lib/db-rows.js";
-import { fixtureWrite, requireRow, fixtureCount } from "../sql-fixtures.js";
+import { fixtureWrite, requireRow, fixtureCount, insertFixture } from "../sql-fixtures.js";
 import { closePool } from "../../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../src/app";
 import { settleBackgroundWork } from "../../src/lib/after-response";
-import { loggedInAgent, resetDatabase } from "../helpers";
+import { loggedInAgent, resetDatabase, seededProduct } from "../helpers";
 
 // The legacy fixture client is an independent observer, not the application's database implementation.
 // The entire suite uses the disposable PostgreSQL cluster and local storage mode.
@@ -69,8 +69,18 @@ describe("direct SQL runtime against PostgreSQL", () => {
 
   it("preserves published-only review and blog access, including private draft image bytes", async () => {
     const admin=await loggedInAgent(),publicApi=request(createApp());
-    const visible=(await admin.post("/api/v1/admin/reviews").send({...review,published:true}).expect(201)).body;
-    await admin.post("/api/v1/admin/reviews").send({...review,customerName:"Private Fixture"}).expect(201);
+    const product = await seededProduct("house-plant");
+    const visible = await insertFixture("Review", {
+      ...review,
+      productId: product.id,
+      published: true,
+    });
+    await insertFixture("Review", {
+      ...review,
+      customerName: "Private Fixture",
+      productId: product.id,
+      published: false,
+    });
     expect((await publicApi.get("/api/v1/reviews").expect(200)).body.items.map((r:{id:string})=>r.id)).toEqual([visible.id]);
     const article=(await admin.post("/api/v1/admin/blog").send(draft).expect(201)).body;
     const endpoint=`/api/v1/admin/blog/${article.id}`;

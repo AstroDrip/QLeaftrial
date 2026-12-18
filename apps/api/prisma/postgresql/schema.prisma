@@ -353,6 +353,7 @@ model OrderItem {
 
   @@index([orderId])
   @@index([productId])
+  @@unique([id, productId])
 }
 
 // A customer's story shown in the homepage carousel. Only published rows are public; the shop manages
@@ -364,6 +365,8 @@ model Review {
   rating       Int
   imageUrl     String?
   productId    String?
+  // Scalar link; the SQL migration uses a composite FK and clears only orderItemId.
+  orderItemId  String?
   product      Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
   reviewedAt   DateTime?
   location     String?
@@ -375,6 +378,21 @@ model Review {
 
   @@index([published, sortOrder])
   @@index([productId])
+}
+
+model ReviewInvitation {
+  id          String   @id
+  orderItemId String   @unique
+  tokenHash   String   @unique @db.VarChar(64)
+  tokenCipher String
+  expiresAt   DateTime @db.Timestamp(3)
+  sentAt      DateTime? @db.Timestamp(3)
+  submittedAt DateTime? @db.Timestamp(3)
+  revokedAt   DateTime? @db.Timestamp(3)
+  createdAt   DateTime @default(now()) @db.Timestamp(3)
+  updatedAt   DateTime @db.Timestamp(3)
+
+  @@index([expiresAt])
 }
 
 model RateLimitBucket {

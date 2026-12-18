@@ -36,6 +36,7 @@ const historical: Readonly<Record<string, string>> = {
   "9k_catalogue_photo_framing": "33cdf003b46d747f40f1ae9fc85a8a65741a8ecec63e8e234bbb0f77278f62e9",
   "9l_remove_obsolete_product_fields": "f0754bc33ae9afe57bdd68980bfcd9091579bfd49a948ce79d13540511e9ac9e",
   "9m_review_invitations": "b2dfd2b39979ab9191d4c7225f9f0273f5965a5939400d64d883b74213860681",
+  "9n_review_invitation_security": "b43f54bc5a1edf2f10961fa04d1133f4cfac4714a041c2e63be5834812e0e254",
 };
 
 export function readSqlMigrations(): SqlMigration[] {
@@ -114,6 +115,16 @@ export async function applyDisposableMigrations(client: pg.Client, identity: Dis
   const lock = await client.query<{ acquired: boolean }>("SELECT pg_try_advisory_lock(20812, 81210) AS acquired");
   if (!lock.rows[0]?.acquired) throw new Error("Another SQL migration runner is active");
   try {
+    for (const role of ["anon", "authenticated"] as const) {
+  const result = await client.query(
+    "SELECT 1 FROM pg_roles WHERE rolname = $1",
+    [role]
+  );
+
+  if (result.rows.length === 0) {
+    await client.query(`CREATE ROLE ${role} NOLOGIN`);
+  }
+}
     let history = await readMigrationHistory(client);
     if (history === null) {
       await assertEmptyPublic(client);

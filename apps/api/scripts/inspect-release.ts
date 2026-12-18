@@ -3,25 +3,36 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import pg from "pg";
 import { databaseConnection } from "../src/lib/database-connection.js";
-import { backupMigrations, repositoryMigrations, readBackup, assertLocalUpgrade, archiveMigration, framingMigration, productCleanupMigration, type Backup } from "./backup.js";
+import { backupMigrations, repositoryMigrations, readBackup, assertLocalUpgrade, assertReviewInvitationSecurity, archiveMigration, framingMigration, productCleanupMigration, type Backup } from "./backup.js";
 
 type Phase = "pre" | "post" | "pre-inventory" | "pre-framing" | "pre-cleanup";
 const removal = "9i_remove_reseller_inventory";
 
-export function validateReleaseBoundary(history: unknown[], tables: string[], orderItemColumns: string[], statuses: string[], phase: Phase, orderColumns: string[], mediaColumns: string[], productColumns: string[]) {
+export function validateReleaseBoundary(history: unknown[], tables: string[], orderItemColumns: string[], statuses: string[], phase: Phase, orderColumns: string[], mediaColumns: string[], productColumns: string[], reviewColumns: string[]) {
   // Reuse the same checksum/prefix validation that already passed the actual backup drill.
   const backup: Backup = { format: "qleaves-backup-1", createdAt: "", source: "", tables: {
     _prisma_migrations: { rows: history.length, fingerprint: "", data: history },
   } };
   const applied = backupMigrations(backup);
   const pending = repositoryMigrations().slice(applied.length);
-  const expected = phase === "pre-inventory" ? [removal, archiveMigration, framingMigration, productCleanupMigration] : phase === "pre" ? [archiveMigration, framingMigration, productCleanupMigration] : phase === "pre-framing" ? [framingMigration, productCleanupMigration] : phase === "pre-cleanup" ? [productCleanupMigration] : [];
+  const legacyPending =
+    phase === "pre-inventory" ? [removal, archiveMigration, framingMigration, productCleanupMigration] :
+    phase === "pre" ? [archiveMigration, framingMigration, productCleanupMigration] :
+    phase === "pre-framing" ? [framingMigration, productCleanupMigration] :
+    phase === "pre-cleanup" ? [productCleanupMigration] : [];
+
+  const expected = phase === "post"
+    ? []
+    : [...legacyPending, "9m_review_invitations", "9n_review_invitation_security"];
   if (JSON.stringify(pending) !== JSON.stringify(expected)) throw new Error("Unexpected pending migration set for the requested phase");
   if (orderColumns.includes("archivedAt") !== (["post", "pre-framing", "pre-cleanup"].includes(phase))) throw new Error("Unexpected Order archive column state");
   if (mediaColumns.includes("catalogueCrop") !== (["post", "pre-cleanup"].includes(phase))) throw new Error("Unexpected ProductMedia crop column state");
   for (const name of ["AdminAuditLog", "AdminUser", "BlogArticle", "BlogImage", "Category", "NotificationOutbox", "Order", "OrderDeliveryLocation", "OrderItem", "Product", "ProductCategory", "ProductMedia", "RateLimitBucket", "Review", "Session", "StoreSettings", "_prisma_migrations"]) {
     if (!tables.includes(name)) throw new Error(`Unexpected missing application table: ${name}`);
   }
+  const invitationExpected = phase === "post";
+  if (tables.includes("ReviewInvitation") !== invitationExpected) throw new Error("Unexpected ReviewInvitation table state");
+  if (reviewColumns.includes("orderItemId") !== invitationExpected) throw new Error("Unexpected Review.orderItemId column state");
   if (tables.includes("ProductSpace") !== (phase !== "post")) throw new Error("Unexpected ProductSpace table state");
   for (const name of ["costPrice", "compareAtPriceQar", "potIncluded", "placement"]) {
     if (productColumns.includes(name) !== (phase !== "post")) throw new Error(`Unexpected Product column state: ${name}`);
@@ -44,7 +55,7 @@ export async function inspectRelease(db: pg.Client, phase: Phase) {
     const tables = (await db.query("select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by table_name")).rows.map(r => String(r.table_name));
     const columns = (await db.query("select table_name, column_name, data_type, udt_name, is_nullable from information_schema.columns where table_schema='public' order by table_name, ordinal_position")).rows;
     const statuses = (await db.query("select e.enumlabel from pg_enum e join pg_type t on t.oid=e.enumtypid join pg_namespace n on n.oid=t.typnamespace where n.nspname='public' and t.typname='OrderStatus' order by e.enumsortorder")).rows.map(r => String(r.enumlabel));
-    const boundary = validateReleaseBoundary(history, tables, columns.filter(r => r.table_name === "OrderItem").map(r => String(r.column_name)), statuses, phase, columns.filter(r => r.table_name === "Order").map(r => String(r.column_name)), columns.filter(r => r.table_name === "ProductMedia").map(r => String(r.column_name)), columns.filter(r => r.table_name === "Product").map(r => String(r.column_name)));
+    const boundary = validateReleaseBoundary(history, tables, columns.filter(r => r.table_name === "OrderItem").map(r => String(r.column_name)), statuses, phase, columns.filter(r => r.table_name === "Order").map(r => String(r.column_name)), columns.filter(r => r.table_name === "ProductMedia").map(r => String(r.column_name)), columns.filter(r => r.table_name === "Product").map(r => String(r.column_name)), columns.filter(r => r.table_name === "Review").map(r => String(r.column_name)));
     const archiveColumn = columns.find(r => r.table_name === "Order" && r.column_name === "archivedAt");
     if (["post", "pre-framing", "pre-cleanup"].includes(phase) && (archiveColumn?.data_type !== "timestamp without time zone" || archiveColumn?.is_nullable !== "YES")) throw new Error("Unexpected Order archive column type");
     const cropColumn = columns.find(r => r.table_name === "ProductMedia" && r.column_name === "catalogueCrop");
@@ -55,6 +66,7 @@ export async function inspectRelease(db: pg.Client, phase: Phase) {
     }
     const orderStatuses = (await db.query('select status::text as status, count(*)::int as count from public."Order" group by status order by status')).rows;
     const security = (await db.query("select c.relname as table_name, c.relrowsecurity as rls, c.relforcerowsecurity as forced from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in ('r','p') order by c.relname")).rows;
+    if (phase === "post") await assertReviewInvitationSecurity(db);
     const policies = (await db.query("select schemaname, tablename, count(*)::int as count from pg_policies where schemaname in ('public','storage') group by schemaname, tablename order by schemaname, tablename")).rows;
     const unvalidated = (await db.query("select count(*)::int as count from pg_constraint c join pg_namespace n on n.oid=c.connamespace where n.nspname='public' and not c.convalidated")).rows[0].count;
     await db.query("commit");

@@ -5,17 +5,18 @@ import { realpathSync } from "node:fs";
 import { relative } from "node:path";
 import pg from "pg";
 import { describe, expect, inject, it } from "vitest";
-import { PG_TEST_PORT, PG_TEST_URL } from "./global-setup.js";
+import { PG_TEST_PORT } from "./global-setup.js";
 import { appliedPrefix, applyDisposableMigrations, readMigrationHistory, readSqlMigrations, MIGRATION_ROOT } from "../../scripts/sql-migrations.js";
 import { readSchemaManifest, schemaDifferences } from "../../scripts/pg-schema-manifest.js";
-import { assertLocalUpgrade, exportBackup } from "../../scripts/backup.js";
+import { assertLocalUpgrade, assertReviewInvitationSecurity, exportBackup } from "../../scripts/backup.js";
 
 const dataDirectory = inject("pgTestDataDir");
+const pgTestUrl = inject("pgTestUrl");
 
 
 async function temporaryDatabase<T>(operation: (client: pg.Client, url: string, database: string) => Promise<T>): Promise<T> {
   const database = `qleaves_parity_${randomUUID().replaceAll("-", "")}`;
-  const admin = new pg.Client({ connectionString: PG_TEST_URL, ssl: false, connectionTimeoutMillis: 5000 });
+  const admin = new pg.Client({ connectionString: pgTestUrl, ssl: false, connectionTimeoutMillis: 5000 });
   await admin.connect();
   let created = false;
   try {
@@ -23,7 +24,7 @@ async function temporaryDatabase<T>(operation: (client: pg.Client, url: string, 
     if (!actual.rows[0] || relative(realpathSync(actual.rows[0].data_dir), realpathSync(dataDirectory)) !== "") throw new Error("Unexpected disposable test cluster");
     await admin.query(`CREATE DATABASE "${database}"`);
     created = true;
-    const url = PG_TEST_URL.replace(/\/[^/]+$/, `/${database}`);
+    const url = pgTestUrl.replace(/\/[^/]+$/, `/${database}`);
     const client = new pg.Client({ connectionString: url, ssl: false, connectionTimeoutMillis: 5000 });
     try { await client.connect(); return await operation(client, url, database); }
     finally { await client.end(); }
@@ -45,6 +46,8 @@ describe("SQL migration engine on disposable PostgreSQL", () => {
       await applyDisposableMigrations(client, identity);
       const after = await exportBackup(url);
       expect(() => assertLocalUpgrade(before, after)).not.toThrow();
+      expect(after.tables.ReviewInvitation.rows).toBe(0);
+      await expect(assertReviewInvitationSecurity(client)).resolves.toBeUndefined();
       expect(after.tables.Product.rows).toBe(1);
       expect(after.tables.ProductMedia.rows).toBe(1);
       expect(after.tables.Product.data[0]).toMatchObject({ id: 'plant', sku: 'SKU', priceQar: 0, published: false, nameAr: 'نبات', descriptionAr: 'وصف' });
@@ -59,12 +62,12 @@ describe("SQL migration engine on disposable PostgreSQL", () => {
       // Execute original files verbatim, not the runner's transformed SQL. P01 separately verified ORM parity.
       for(const migration of readSqlMigrations()) await legacy.query(readFileSync(join(MIGRATION_ROOT,migration.name,'migration.sql'),'utf8'));
       await legacy.query(`CREATE TABLE public."_prisma_migrations" (id varchar(36) PRIMARY KEY NOT NULL,checksum varchar(64) NOT NULL,finished_at timestamptz,migration_name varchar(255) NOT NULL,logs text,rolled_back_at timestamptz,started_at timestamptz NOT NULL DEFAULT now(),applied_steps_count integer NOT NULL DEFAULT 0)`);
-      const fresh = new pg.Client({ connectionString: PG_TEST_URL, ssl: false, connectionTimeoutMillis: 5000 });
+      const fresh = new pg.Client({ connectionString: pgTestUrl, ssl: false, connectionTimeoutMillis: 5000 });
       await fresh.connect();
       try {
         expect(schemaDifferences(await readSchemaManifest(legacy), await readSchemaManifest(fresh))).toEqual([]);
         const history = await readMigrationHistory(fresh);
-        expect(appliedPrefix(readSqlMigrations(), history!)).toBe(22);
+        expect(appliedPrefix(readSqlMigrations(), history!)).toBe(24);
       } finally { await fresh.end(); }
     });
   }, 180_000);
@@ -73,9 +76,9 @@ describe("SQL migration engine on disposable PostgreSQL", () => {
     await temporaryDatabase(async (client, _url, database) => {
       const identity = { dataDirectory, port: PG_TEST_PORT, database };
       expect(await applyDisposableMigrations(client, identity, 18)).toEqual({ applied: 18, total: 18 });
-      expect(await applyDisposableMigrations(client, identity)).toEqual({ applied: 4, total: 22 });
+      expect(await applyDisposableMigrations(client, identity)).toEqual({ applied: 6, total: 24 });
       const history = await client.query('SELECT * FROM public."_prisma_migrations" ORDER BY migration_name');
-      expect(await applyDisposableMigrations(client, identity)).toEqual({ applied: 0, total: 22 });
+      expect(await applyDisposableMigrations(client, identity)).toEqual({ applied: 0, total: 24 });
       expect((await client.query('SELECT * FROM public."_prisma_migrations" ORDER BY migration_name')).rows).toEqual(history.rows);
       await expect(applyDisposableMigrations(client, { ...identity, database: "qleaves_wrong" })).rejects.toThrow(/Wrong disposable/);
     });
