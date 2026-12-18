@@ -22,7 +22,6 @@ type Draft = {
   photoChanged: boolean;
 };
 
-const emptyDraft: Draft = { customerName: "", body: "", rating: 5, productId: "", reviewedAt: "", location: "", label: "", published: false, photo: null, photoChanged: false };
 
 function draftFrom(review: AdminReview): Draft {
   return {
@@ -43,29 +42,29 @@ function useReviewText() {
   const { isArabic } = useSiteLanguage();
   return isArabic
     ? {
-        add: "إضافة قصة", edit: "تعديل القصة", name: "اسم العميل", text: "نص التقييم", rating: "التقييم", product: "المنتج (اختياري)", none: "بدون منتج", date: "تاريخ التقييم (اختياري)",
+        add: "إضافة قصة", edit: "تعديل التقييم", name: "اسم العميل", text: "نص التقييم", rating: "التقييم", product: "المنتج (اختياري)", none: "بدون منتج", date: "تاريخ التقييم (اختياري)", verified: "شراء موثّق", historical: "تقييم سابق", fixedProduct: "المنتج المشترى (ثابت)",
         location: "الموقع (اختياري)", label: "وصف قصير (اختياري)", photo: "صورة العميل (اختيارية)", removePhoto: "إزالة الصورة", publish: "نشر على الصفحة الرئيسية",
         save: "حفظ", saving: "جارٍ الحفظ…", cancel: "إلغاء", preview: "معاينة قبل النشر", previewHint: "هكذا ستظهر القصة على الصفحة الرئيسية.", published: "منشور", draft: "مسودة",
-        unpublish: "إلغاء النشر", publishNow: "نشر", up: "نقل لأعلى", down: "نقل لأسفل", remove: "حذف", confirm: "تأكيد الحذف", keep: "إبقاء", empty: "لا توجد قصص بعد. أضف أول قصة من عميل.",
+        unpublish: "إلغاء النشر", publishNow: "نشر", up: "نقل لأعلى", down: "نقل لأسفل", remove: "حذف", confirm: "تأكيد الحذف", keep: "إبقاء", empty: "لا توجد تقييمات منتجات بعد.",
         loading: "جارٍ تحميل القصص…", loadError: "تعذر تحميل القصص.", photoProblem: "اختر صورة JPEG أو PNG أو WebP أصغر من 20 ميجابايت.", failed: "تعذر الحفظ", draftHint: "لن تظهر المسودات للزوار.",
         counter: (used: number) => `${used}/600`, rated: (rating: number) => `${rating} من 5`, newStory: "قصة جديدة", close: "إغلاق النموذج", moveFailed: "تعذر نقل القصة", deleteFailed: "تعذر الحذف",
       }
     : {
-        add: "Add a story", edit: "Edit story", name: "Customer name", text: "Review text", rating: "Rating", product: "Product (optional)", none: "No product", date: "Review date (optional)",
+        add: "Add a story", edit: "Edit review", name: "Customer name", text: "Review text", rating: "Rating", product: "Product (optional)", none: "No product", date: "Review date (optional)", verified: "Verified purchase", historical: "Historical review", fixedProduct: "Purchased product (locked)",
         location: "Location (optional)", label: "Short label (optional)", photo: "Customer photo (optional)", removePhoto: "Remove photo", publish: "Show on the homepage",
         save: "Save", saving: "Saving…", cancel: "Cancel", preview: "Preview before publishing", previewHint: "This is how the story will look on the homepage.", published: "Published", draft: "Draft",
-        unpublish: "Unpublish", publishNow: "Publish", up: "Move up", down: "Move down", remove: "Delete", confirm: "Confirm delete", keep: "Keep", empty: "No stories yet. Add the first customer story.",
+        unpublish: "Unpublish", publishNow: "Publish", up: "Move up", down: "Move down", remove: "Delete", confirm: "Confirm delete", keep: "Keep", empty: "No product reviews yet.",
         loading: "Loading stories…", loadError: "Could not load stories.", photoProblem: "Choose a JPEG, PNG, or WebP image smaller than 20 MB.", failed: "Could not save", draftHint: "Drafts are never shown to visitors.",
         counter: (used: number) => `${used}/600`, rated: (rating: number) => `${rating} of 5`, newStory: "New story", close: "Close form", moveFailed: "Could not move the story", deleteFailed: "Could not delete the story",
       };
 }
 
-function ReviewEditor({ review, onDone }: { review: AdminReview | null; onDone: (saved?: boolean) => void }) {
+function ReviewEditor({ review, onDone }: { review: AdminReview; onDone: (saved?: boolean) => void }) {
   const { language } = useSiteLanguage();
   const t = useReviewText();
   const queryClient = useQueryClient();
-  const products = useQuery({ queryKey: ["admin", "products"], queryFn: adminApi.products });
-  const [draft, setDraft] = useState<Draft>(() => (review ? draftFrom(review) : emptyDraft));
+  const products = useQuery({ queryKey: ["admin", "products"], queryFn: adminApi.products, enabled: !review.verifiedPurchase });
+  const [draft, setDraft] = useState<Draft>(() => draftFrom(review));
   const [problem, setProblem] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }));
@@ -87,7 +86,8 @@ function ReviewEditor({ review, onDone }: { review: AdminReview | null; onDone: 
         if (draft.photo) base.imageDataUrl = draft.photo;
         else base.removeImage = true;
       }
-      return review ? adminApi.updateReview(review.id, base) : adminApi.createReview(base);
+      if (review.verifiedPurchase) base.productId = review.productId;
+      return adminApi.updateReview(review.id, base);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "reviews"] });
@@ -140,12 +140,12 @@ function ReviewEditor({ review, onDone }: { review: AdminReview | null; onDone: 
               ))}
             </div>
           </fieldset>
-          <label>{t.product}
+          {review.verifiedPurchase ? <p className="admin-product-form__full" aria-label={t.fixedProduct}>{t.fixedProduct}: {review.productName ?? draft.productId}</p> : <label>{t.product}
             <select value={draft.productId} onChange={(event) => set("productId", event.target.value)}>
               <option value="">{t.none}</option>
               {(products.data ?? []).map((product) => <option key={product.id} value={product.id}>{product.name}{product.published === false ? ` (${t.draft})` : ""}</option>)}
             </select>
-          </label>
+          </label>}
           <label>{t.date}<input type="date" value={draft.reviewedAt} max={new Date().toISOString().slice(0, 10)} onChange={(event) => set("reviewedAt", event.target.value)} /></label>
           <label>{t.location}<input maxLength={60} value={draft.location} onChange={(event) => set("location", event.target.value)} /></label>
           <div className="admin-review-editor__photo admin-product-form__full">
@@ -191,7 +191,7 @@ function ReviewEditor({ review, onDone }: { review: AdminReview | null; onDone: 
   );
 }
 
-function ReviewRow({ review, index, total, onEdit }: { review: AdminReview; index: number; total: number; onEdit: () => void }) {
+function ReviewRow({ review, onEdit }: { review: AdminReview; onEdit: () => void }) {
   const { language } = useSiteLanguage();
   const t = useReviewText();
   const queryClient = useQueryClient();
@@ -206,17 +206,12 @@ function ReviewRow({ review, index, total, onEdit }: { review: AdminReview; inde
     onSuccess: refresh,
     onError: (error) => setProblem(friendlyError(error, language)),
   });
-  const move = useMutation({
-    mutationFn: (direction: "up" | "down") => adminApi.moveReview(review.id, direction),
-    onSuccess: refresh,
-    onError: () => setProblem(t.moveFailed),
-  });
   const remove = useMutation({
     mutationFn: () => adminApi.deleteReview(review.id),
     onSuccess: refresh,
     onError: () => { setConfirming(false); setProblem(t.deleteFailed); },
   });
-  const busy = toggle.isPending || move.isPending || remove.isPending;
+  const busy = toggle.isPending || remove.isPending;
   const { isArabic } = useSiteLanguage();
 
   return (
@@ -227,13 +222,14 @@ function ReviewRow({ review, index, total, onEdit }: { review: AdminReview; inde
       <div className="admin-review-card__main">
         <div className="admin-review-card__head">
           <strong>{review.customerName}</strong>
+          <span>{review.verifiedPurchase ? t.verified : t.historical}</span>
           <span className="admin-review-card__rating" aria-label={t.rated(review.rating)}>{t.rated(review.rating)}</span>
         </div>
         <p className="admin-review-card__meta">
           {[review.label, review.location, review.productName, review.reviewedAt].filter(Boolean).join(" · ")}
         </p>
         <p className="admin-review-card__text">{review.body}</p>
-        {problem ? <p role="alert" className="admin-review-editor__error">{problem}</p> : busy ? <p role="status">{isArabic ? "جارٍ الحفظ…" : "Saving…"}</p> : toggle.isSuccess || move.isSuccess ? <p role="status" className="admin-product-save-status">{isArabic ? "تم حفظ تغييرات التقييم" : "Review changes saved"}</p> : null}
+        {problem ? <p role="alert" className="admin-review-editor__error">{problem}</p> : busy ? <p role="status">{isArabic ? "جارٍ الحفظ…" : "Saving…"}</p> : toggle.isSuccess ? <p role="status" className="admin-product-save-status">{isArabic ? "تم حفظ تغييرات التقييم" : "Review changes saved"}</p> : null}
       </div>
       <div className="admin-review-card__actions">
         <button
@@ -246,10 +242,6 @@ function ReviewRow({ review, index, total, onEdit }: { review: AdminReview; inde
         >
           {review.published ? t.published : t.draft}
         </button>
-        <div className="admin-review-card__order">
-          <button type="button" className="admin-icon-button" aria-label={`${t.up}: ${review.customerName}`} disabled={busy || index === 0} onClick={() => { setProblem(""); move.mutate("up"); }}>↑</button>
-          <button type="button" className="admin-icon-button" aria-label={`${t.down}: ${review.customerName}`} disabled={busy || index === total - 1} onClick={() => { setProblem(""); move.mutate("down"); }}>↓</button>
-        </div>
         <button type="button" className="admin-review-link" disabled={busy} onClick={onEdit}>{t.edit}</button>
         {confirming ? (
           <span className="admin-review-card__confirm">
@@ -269,9 +261,8 @@ export function AdminReviewsPage() {
   const t = useReviewText();
   const [notice, setNotice] = useState("");
   const reviews = useQuery({ queryKey: ["admin", "reviews"], queryFn: adminApi.reviews });
-  // null: closed, "new": the empty form, otherwise the id being edited.
-  const [editing, setEditing] = useState<string | "new" | null>(null);
-  const editingReview = editing && editing !== "new" ? reviews.data?.find((review) => review.id === editing) ?? null : null;
+  const [editing, setEditing] = useState<string | null>(null);
+  const editingReview = editing ? reviews.data?.find((review) => review.id === editing) ?? null : null;
   const items = reviews.data ?? [];
 
   return (
@@ -281,11 +272,8 @@ export function AdminReviewsPage() {
         <h1>{content.admin.reviews}</h1>
       </div>
 
-      {editing === null ? (
-        <button type="button" className="primary-button admin-review-new" onClick={() => { setNotice(""); setEditing("new"); }}>+ {t.newStory}</button>
-      ) : (
-        <ReviewEditor key={editing} review={editingReview} onDone={saved => { setEditing(null); if (saved) setNotice(isArabic ? "تم حفظ التقييم" : "Review saved"); }} />
-      )}
+      <p>{isArabic ? "تُنشأ قصص العملاء تلقائيًا من التقييمات المؤهلة المنشورة." : "Customer Stories are generated automatically from eligible published product reviews."}</p>
+      {editing !== null && editingReview ? <ReviewEditor key={editing} review={editingReview} onDone={saved => { setEditing(null); if (saved) setNotice(isArabic ? "تم حفظ التقييم" : "Review saved"); }} /> : null}
 
       {notice ? <p role="status" className="admin-product-save-status">{notice}</p> : null}
       <div className="table-card admin-products-panel">
@@ -294,7 +282,7 @@ export function AdminReviewsPage() {
         {reviews.isSuccess && items.length === 0 ? <p className="admin-empty">{t.empty}</p> : null}
         <ul className="admin-review-list">
           {items.map((review, index) => (
-            <ReviewRow key={review.id} review={review} index={index} total={items.length} onEdit={() => { setNotice(""); setEditing(review.id); }} />
+            <ReviewRow key={review.id} review={review} onEdit={() => { setNotice(""); setEditing(review.id); }} />
           ))}
         </ul>
       </div>

@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCartStore } from "../cart/cart-store";
 import { productApi } from "./product-api";
+import { reviewApi } from "../reviews/review-api";
 import { ProductPage } from "./ProductPage";
 
 vi.mock("./product-api", () => ({
@@ -14,10 +15,12 @@ vi.mock("./product-api", () => ({
     filters: vi.fn(),
   },
 }));
+vi.mock("../reviews/review-api", () => ({ reviewApi: { list: vi.fn(), product: vi.fn(), inspectInvitation: vi.fn(), submitInvitation: vi.fn() } }));
 
 describe("ProductPage cart action", () => {
   afterEach(cleanup);
   beforeEach(() => {
+    vi.mocked(reviewApi.product).mockResolvedValue({ summary: { averageRating: 0, reviewCount: 0, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } }, items: [] });
     document.head.querySelectorAll("[data-qleaves-seo]").forEach((node) => node.remove());
     useCartStore.setState({ items: [] });
     vi.mocked(productApi.list).mockResolvedValue({
@@ -130,5 +133,27 @@ describe("ProductPage cart action", () => {
     expect(placeholder).toHaveTextContent("الصورة قريبًا");
     expect(placeholder).not.toHaveAttribute("src");
     expect(screen.queryByRole("img", { name: "House Plant" })).not.toBeInTheDocument();
+  });
+
+  it("shows real product rating data in the page and Product JSON-LD", async () => {
+    vi.mocked(reviewApi.product).mockResolvedValue({
+      summary: { averageRating: 4.67, reviewCount: 3, distribution: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 2 } },
+      items: [
+        { id: "r1", customerName: "Customer One", body: "Arrived healthy and looks beautiful.", rating: 5, imageUrl: null, reviewedAt: "2026-11-01", verifiedPurchase: true },
+        { id: "r2", customerName: "Customer Two", body: "Good plant and careful delivery.", rating: 4, imageUrl: null, reviewedAt: "2026-11-02", verifiedPurchase: false },
+        { id: "r3", customerName: "Customer Three", body: "Very happy with this lovely plant.", rating: 5, imageUrl: null, reviewedAt: "2026-11-03", verifiedPurchase: true },
+      ],
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/plants/house-plant"]}><Routes><Route path="/plants/:slug" element={<ProductPage />} /></Routes></MemoryRouter></QueryClientProvider>);
+    expect(await screen.findByRole("heading", { name: /what customers say about this plant/i })).toBeInTheDocument();
+    expect(await screen.findByText("4.7")).toBeInTheDocument();
+    expect(await screen.findByText("3 reviews")).toBeInTheDocument();
+    const json = JSON.parse(document.head.querySelector('script[data-qleaves-seo][type="application/ld+json"]')!.textContent!);
+    const product = json["@graph"]?.find((item: { [key: string]: unknown }) => item["@type"] === "Product") ?? (Array.isArray(json) ? json.find((item: { [key: string]: unknown }) => item["@type"] === "Product") : json);
+    expect(product.aggregateRating).toMatchObject({ "@type": "AggregateRating", ratingValue: 4.7, reviewCount: 3 });
+    expect(product.review).toEqual(expect.arrayContaining([expect.objectContaining({ reviewBody: "Arrived healthy and looks beautiful.", reviewRating: expect.objectContaining({ ratingValue: 5 }) })]));
+    const breadcrumb = Array.isArray(json) ? json.find((item: { [key: string]: unknown }) => item["@type"] === "BreadcrumbList") : json["@graph"]?.find((item: { [key: string]: unknown }) => item["@type"] === "BreadcrumbList");
+    expect(breadcrumb?.aggregateRating).toBeUndefined();
   });
 });

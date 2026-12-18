@@ -245,6 +245,8 @@ export interface AdminReview {
   rating: number;
   imageUrl: string | null;
   productId: string | null;
+  orderItemId: string | null;
+  verifiedPurchase: boolean;
   productName: string | null;
   reviewedAt: string | null;
   location: string | null;
@@ -488,14 +490,10 @@ export const adminApi = {
     }),
   reviews: async (): Promise<AdminReview[]> =>
     (await request<{ items: AdminReview[] }>("/admin/reviews")).items,
-  createReview: (input: ReviewInput): Promise<AdminReview> =>
-    request<AdminReview>("/admin/reviews", { method: "POST", body: JSON.stringify(input) }),
   updateReview: (id: string, input: Partial<ReviewInput>): Promise<AdminReview> =>
     request<AdminReview>(`/admin/reviews/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   deleteReview: (id: string): Promise<void> =>
     request<void>(`/admin/reviews/${id}`, { method: "DELETE" }),
-  moveReview: async (id: string, direction: "up" | "down"): Promise<AdminReview[]> =>
-    (await request<{ items: AdminReview[] }>(`/admin/reviews/${id}/move`, { method: "POST", body: JSON.stringify({ direction }) })).items,
   dashboard: (): Promise<AdminDashboard> =>
     request<AdminDashboard>("/admin/dashboard"),
   sheetsStatus: (): Promise<{ configured: boolean; tab?: string; sheetUrl?: string }> =>

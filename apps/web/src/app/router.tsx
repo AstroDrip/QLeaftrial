@@ -21,6 +21,7 @@ const CheckoutPage = lazy(() => loadCheckout().then((module) => ({ default: modu
 const OrderConfirmationPage = lazy(() => loadConfirmation().then((module) => ({ default: module.OrderConfirmationPage })));
 const CatalogPage = lazy(() => loadCatalog().then((module) => ({ default: module.CatalogPage })));
 const ProductPage = lazy(() => loadProduct().then((module) => ({ default: module.ProductPage })));
+const ReviewSubmissionPage = lazy(() => import("../features/reviews/ReviewSubmissionPage").then((module) => ({ default: module.ReviewSubmissionPage })));
 const PrivacyPage = lazy(() => loadLegal().then((module) => ({ default: module.PrivacyPage })));
 const TermsPage = lazy(() => loadLegal().then((module) => ({ default: module.TermsPage })));
 const ShippingReturnsPage = lazy(() => loadLegal().then((module) => ({ default: module.ShippingReturnsPage })));
@@ -53,6 +54,7 @@ export const router = createBrowserRouter([
     element: <Layout />,
     errorElement: <RouteErrorPage />,
     children: [
+      { path: "review", element: deferred(<ReviewSubmissionPage />) },
       { index: true, element: <HomePage /> },
       { path: "shop", element: deferred(<CatalogPage />) },
       { path: "plants/:slug", element: deferred(<ProductPage />) },

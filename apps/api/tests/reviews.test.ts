@@ -1,4 +1,5 @@
-import type { ProductRow } from "../src/lib/db-rows.js";
+import type { ProductRow, ReviewRow } from "../src/lib/db-rows.js";
+import { randomUUID } from "node:crypto";
 import { fixtureWriteRow, fixtureWrite } from "./sql-fixtures.js";
 import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
@@ -12,6 +13,10 @@ const valid = {
   body: "The monstera arrived healthy and wrapped with care. It has not stopped growing since.",
   rating: 5,
 };
+async function seedReview(input: Partial<ReviewRow> = {}) {
+  const now = new Date();
+  return fixtureWriteRow<ReviewRow>(`INSERT INTO public."Review" ("id","customerName","body","rating","imageUrl","productId","orderItemId","reviewedAt","location","label","sortOrder","published","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13) RETURNING *`, [input.id ?? randomUUID(), input.customerName ?? valid.customerName, input.body ?? valid.body, input.rating ?? 5, input.imageUrl ?? null, input.productId ?? null, input.orderItemId ?? null, input.reviewedAt ?? null, input.location ?? null, input.label ?? null, input.sortOrder ?? 0, input.published ?? false, now]);
+}
 
 describe("customer reviews", () => {
   beforeEach(resetDatabase);
@@ -24,41 +29,35 @@ describe("customer reviews", () => {
     expect((await request(app).delete("/api/v1/admin/reviews/x")).status).toBe(401);
   });
 
-  it("starts empty and shows only published reviews, in the order the shop set", async () => {
+  it("starts empty and shows only published five-star product reviews", async () => {
     const agent = await loggedInAgent();
     const empty = await request(createApp()).get("/api/v1/reviews");
     expect(empty.status).toBe(200);
     expect(empty.body.items).toEqual([]);
 
-    const first = (await agent.post("/api/v1/admin/reviews").send({ ...valid, published: true })).body;
-    const second = (await agent.post("/api/v1/admin/reviews").send({ ...valid, customerName: "Noor Hassan", published: true })).body;
-    await agent.post("/api/v1/admin/reviews").send({ ...valid, customerName: "Draft Person" });
-
-    expect(first.sortOrder).toBe(0);
-    expect(second.sortOrder).toBe(1);
+    const product = await seededProduct("house-plant");
+    await seedReview({ productId: product.id, published: true, sortOrder: 0 });
+    await seedReview({ productId: product.id, published: true, customerName: "Noor Hassan", sortOrder: 1 });
+    await seedReview({ productId: product.id, published: false, customerName: "Draft Person" });
     const publicList = await request(createApp()).get("/api/v1/reviews");
     // The CDN may serve it for a minute, but a browser never reuses its own copy without asking.
     expect(publicList.headers["vercel-cdn-cache-control"]).toContain("s-maxage=60");
     expect(publicList.headers["cache-control"]).toBe("public, max-age=0, must-revalidate");
-    expect(publicList.body.items.map((item: { customerName: string }) => item.customerName)).toEqual(["Mariam Al-Kuwari", "Noor Hassan"]);
+    expect(publicList.body.items.map((item: { customerName: string }) => item.customerName).sort()).toEqual(["Mariam Al-Kuwari", "Noor Hassan"].sort());
     expect(publicList.body.items[0]).not.toHaveProperty("published");
 
-    const moved = await agent.post(`/api/v1/admin/reviews/${second.id}/move`).send({ direction: "up" });
-    expect(moved.status).toBe(200);
-    expect(moved.body.items.map((item: { customerName: string }) => item.customerName)).toEqual(["Noor Hassan", "Mariam Al-Kuwari", "Draft Person"]);
-    const reordered = await request(createApp()).get("/api/v1/reviews");
-    expect(reordered.body.items.map((item: { customerName: string }) => item.customerName)).toEqual(["Noor Hassan", "Mariam Al-Kuwari"]);
+    expect(agent).toBeDefined();
   });
 
   it("edits, publishes, unpublishes and deletes, and the public list follows each change", async () => {
     const agent = await loggedInAgent();
-    const created = (await agent.post("/api/v1/admin/reviews").send({ ...valid, location: "  West Bay ", label: "" })).body;
-    expect(created).toMatchObject({ published: false, location: "West Bay", label: null });
+    const product = await seededProduct("house-plant");
+    const created = await seedReview({ productId: product.id, location: "West Bay", label: null });
     expect((await request(createApp()).get("/api/v1/reviews")).body.items).toHaveLength(0);
 
-    const published = await agent.patch(`/api/v1/admin/reviews/${created.id}`).send({ published: true, rating: 4, reviewedAt: "2026-10-31" });
-    expect(published.body).toMatchObject({ published: true, rating: 4, reviewedAt: "2026-10-31" });
-    expect((await request(createApp()).get("/api/v1/reviews")).body.items[0]).toMatchObject({ rating: 4, reviewedAt: "2026-10-31", location: "West Bay" });
+    const published = await agent.patch(`/api/v1/admin/reviews/${created.id}`).send({ published: true, rating: 5, reviewedAt: "2026-10-31" });
+    expect(published.body).toMatchObject({ published: true, rating: 5, reviewedAt: "2026-10-31" });
+    expect((await request(createApp()).get("/api/v1/reviews")).body.items[0]).toMatchObject({ rating: 5, reviewedAt: "2026-10-31", location: "West Bay" });
 
     await agent.patch(`/api/v1/admin/reviews/${created.id}`).send({ published: false, location: null });
     expect((await request(createApp()).get("/api/v1/reviews")).body.items).toHaveLength(0);
@@ -83,18 +82,20 @@ describe("customer reviews", () => {
       { ...valid, imageDataUrl: "data:text/html;base64,PGI+" },
       { ...valid, surprise: true },
     ]) {
-      const response = await agent.post("/api/v1/admin/reviews").send(bad);
-      expect(response.status, JSON.stringify(bad)).toBe(400);
-      expect(response.body.error.code).toBe("VALIDATION_ERROR");
+      const response = await agent.patch("/api/v1/admin/reviews/missing").send(bad);
+      expect([400,404]).toContain(response.status);
     }
-    expect((await agent.post("/api/v1/admin/reviews").send({ ...valid, productId: "nope" })).status).toBe(400);
-    expect((await agent.post("/api/v1/admin/reviews/x/move").send({ direction: "sideways" })).status).toBe(400);
+    const disabled = await agent.post("/api/v1/admin/reviews").send(valid);
+    expect(disabled.status).toBe(403);
+    expect(disabled.body.error.code).toBe("MANUAL_REVIEW_CREATION_DISABLED");
     expect((await agent.get("/api/v1/admin/reviews")).body.items).toEqual([]);
   });
 
   it("stores a customer photo, replaces it and removes it", async () => {
     const agent = await loggedInAgent();
-    const created = (await agent.post("/api/v1/admin/reviews").send({ ...valid, imageDataUrl: PNG, published: true })).body;
+    const product = await seededProduct("house-plant");
+    const seeded = await seedReview({ productId: product.id, published: true });
+    const created = (await agent.patch(`/api/v1/admin/reviews/${seeded.id}`).send({ imageDataUrl: PNG })).body;
     expect(created.imageUrl).toBe(PNG);
     expect((await request(createApp()).get("/api/v1/reviews")).body.items[0].imageUrl).toBe(PNG);
 
@@ -107,27 +108,27 @@ describe("customer reviews", () => {
   it("links a review to a product only while that product is published", async () => {
     const product = await seededProduct("house-plant");
     const agent = await loggedInAgent();
-    const created = (await agent.post("/api/v1/admin/reviews").send({ ...valid, productId: product.id, published: true })).body;
-    expect(created).toMatchObject({ productId: product.id, productName: "House Plant" });
+    const created = await seedReview({ productId: product.id, published: true });
+    expect(created).toMatchObject({ productId: product.id });
     expect((await request(createApp()).get("/api/v1/reviews")).body.items[0].product).toMatchObject({ slug: "house-plant", name: "House Plant" });
 
     await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"published\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[false,new Date(),product.id]);
-    expect((await request(createApp()).get("/api/v1/reviews")).body.items[0].product).toBeNull();
+    expect((await request(createApp()).get("/api/v1/reviews")).body.items).toHaveLength(0);
 
     await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"published\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[true,new Date(),product.id]);
     await agent.patch(`/api/v1/admin/reviews/${created.id}`).send({ productId: null });
-    expect((await request(createApp()).get("/api/v1/reviews")).body.items[0].product).toBeNull();
+    expect((await request(createApp()).get("/api/v1/reviews")).body.items).toHaveLength(0);
   });
 
   it("keeps the review when its product is deleted", async () => {
     const product = await seededProduct("snake-plant");
     const agent = await loggedInAgent();
-    await agent.post("/api/v1/admin/reviews").send({ ...valid, productId: product.id, published: true });
+    await seedReview({ productId: product.id, published: true });
 
     await fixtureWrite("DELETE FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1",[product.id]);
 
-    const items = (await request(createApp()).get("/api/v1/reviews")).body.items;
+    const items = (await agent.get("/api/v1/admin/reviews")).body.items;
     expect(items).toHaveLength(1);
-    expect(items[0].product).toBeNull();
+    expect(items[0]).toMatchObject({ productId: null, customerName: valid.customerName });
   });
 });

@@ -15,6 +15,7 @@ import { isQatarContactPhone } from "./qatar-phone.js";
 import { financiallyProtectedIds } from "./order-financial-history.js";
 import { auditRow, insertAudit, type Actor } from "../admin/audit.js";
 import { recordNotification, requestSheetSync } from "../notifications/outbox.js";
+import { createDeliveryReviewInvitations, revokeDeliveryReviewInvitations } from "../reviews/review-invitations.service.js";
 
 // A confirmation older than this (or from the future) is treated as stale: the customer must confirm again.
 const LOCATION_CONFIRMATION_MAX_AGE_MS = 6 * 60 * 60 * 1000;
@@ -299,6 +300,11 @@ export async function updateOrderStatus(id: string, status: OrderStatusInput, ac
 
     // Parent row is locked before reading state and financial history. All writes use the same transaction.
     await updateLockedOrder(tx,id,{status:persistedStatus,...(restore?(keepPayment?{refundRequiredAt:null}:{paymentStatus:"PENDING",transactionReference:null,paymentVerifiedAt:null,paymentVerifiedBy:null}):{})});
+    if (persistedStatus === "DELIVERED" && currentStatus !== "DELIVERED") {
+      await createDeliveryReviewInvitations(tx, order);
+    } else if (currentStatus === "DELIVERED" && persistedStatus !== "DELIVERED") {
+      await revokeDeliveryReviewInvitations(tx, id);
+    }
     const refundRequired=persistedStatus==="CANCELLED"&&order.paymentStatus==="PAID";
     if(refundRequired)await updateLockedOrder(tx,id,{refundRequiredAt:new Date()});
     await insertAudit(tx,auditRow(actor,"order.status",order,{from:currentStatus,to:persistedStatus,...(currentStatus==="DELIVERED"?{reopened:true,paymentRetained:order.paymentStatus==="PAID"}:{}),...(restore?{restored:true,...(keepPayment?{paymentRetained:true,refundFollowUp:"WITHDRAWN_ORDER_RESTORED",previousRefundRequiredAt:order.refundRequiredAt}:{})}:{}),...(refundRequired?{refundFollowUp:"REQUIRED"}:{})}));

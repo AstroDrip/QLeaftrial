@@ -23,7 +23,6 @@ const reviewFields = {
   published: z.boolean().optional(),
 };
 
-export const createReviewSchema = z.object({ ...reviewFields, imageDataUrl: imageDataUrl.optional() }).strict();
 
 export const updateReviewSchema = z
   .object({
@@ -42,11 +41,18 @@ export const updateReviewSchema = z
   .refine((value) => Object.values(value).some((field) => field !== undefined), "At least one review field is required")
   .refine((value) => !(value.imageDataUrl && value.removeImage), "Choose either a new image or removing the image");
 
-export const moveReviewSchema = z.object({ direction: z.enum(["up", "down"]) }).strict();
-
-export type CreateReviewInput = z.infer<typeof createReviewSchema>;
 export type UpdateReviewInput = z.infer<typeof updateReviewSchema>;
-export type MoveReviewInput = z.infer<typeof moveReviewSchema>;
+
+// Guest submissions are authorized by an unguessable purchase token, never by a caller-supplied product/order ID.
+const invitationToken = z.string().min(40).max(80).regex(/^[A-Za-z0-9_-]+$/);
+export const inspectReviewInvitationSchema = z.object({ token: invitationToken }).strict();
+export const submitGuestReviewSchema = z.object({
+  token: invitationToken,
+  rating: z.number().int().min(1).max(5),
+  body: z.string().trim().min(10).max(600),
+  imageDataUrl: imageDataUrl.optional(),
+}).strict();
+export type SubmitGuestReviewInput = z.infer<typeof submitGuestReviewSchema>;
 
 export type PublicReview = {
   id: string;
@@ -67,6 +73,8 @@ export type AdminReview = {
   rating: number;
   imageUrl: string | null;
   productId: string | null;
+  orderItemId: string | null;
+  verifiedPurchase: boolean;
   productName: string | null;
   reviewedAt: string | null;
   location: string | null;

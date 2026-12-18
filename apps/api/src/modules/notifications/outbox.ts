@@ -8,6 +8,7 @@ import { emailSettings, sendEmail } from "./email-provider.js";
 import { renderOrderEmail, type NotificationEvent } from "./email-templates.js";
 import { SheetsError } from "../sheets/google-auth.js";
 import { requiresSheetReconciliation, recordSheetSync, sheetsConfig, syncOrder } from "../sheets/order-sheet.js";
+import { sendReviewInvitationEmail } from "../reviews/review-invitations.service.js";
 
 // The outbox: work that must happen after an order or an order change is saved, kept in the database until it is done.
 //   ORDER_CREATED (and the payment events): the shop's email about the order, sent once.
@@ -30,6 +31,7 @@ const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 25 * 60_000, 2 * 3_600_000, 10 * 3_
 export const LEASE_MS = 2 * 60_000;
 const SHEET_TIMEOUT_MS = 15_000;
 const SHEET_EVENT = "SHEET_SYNC";
+const REVIEW_INVITE_EVENT = "REVIEW_INVITE";
 
 type WorkRow = NotificationOutboxRow & { order: OrderWithLines };
 
@@ -107,7 +109,9 @@ export async function deliverNotification(id: string, now = new Date()): Promise
   }
 
   const row:WorkRow={...job,order};
-  const result = row.eventType === SHEET_EVENT ? await syncOrderRow(row) : await sendOrderEmail(row);
+  const result = row.eventType === SHEET_EVENT ? await syncOrderRow(row)
+    : row.eventType === REVIEW_INVITE_EVENT ? await sendReviewInvitationEmail({ orderId: row.order.id, recipient: row.recipient, dedupeKey: row.dedupeKey })
+    : await sendOrderEmail(row);
   if (result === "disabled") {
     await finish(id, lease, { status: "DISABLED" });
     return "skipped";
@@ -115,7 +119,7 @@ export async function deliverNotification(id: string, now = new Date()): Promise
   if (result.ok === true) {
     const recorded = await finish(id, lease, {
       status: "SENT", sentAt: new Date(), lastErrorCode: null,
-      ...(row.eventType === SHEET_EVENT ? {} : { recipient: emailSettings()?.recipient ?? row.recipient, providerMessageId: result.providerMessageId ?? null }),
+      ...(row.eventType === SHEET_EVENT ? {} : { recipient: row.eventType === REVIEW_INVITE_EVENT ? row.recipient : emailSettings()?.recipient ?? row.recipient, providerMessageId: result.providerMessageId ?? null }),
     });
     return recorded ? "sent" : "skipped";
   }

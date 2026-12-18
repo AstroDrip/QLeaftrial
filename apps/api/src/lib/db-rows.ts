@@ -218,11 +218,24 @@ export interface ReviewRow {
   rating: number;
   imageUrl: string | null;
   productId: string | null;
+  orderItemId: string | null;
   reviewedAt: Date | null;
   location: string | null;
   label: string | null;
   sortOrder: number;
   published: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface ReviewInvitationRow {
+  id: string;
+  orderItemId: string;
+  tokenHash: string;
+  tokenCipher: string;
+  expiresAt: Date;
+  sentAt: Date | null;
+  submittedAt: Date | null;
+  revokedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

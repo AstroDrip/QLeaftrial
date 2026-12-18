@@ -1,22 +1,50 @@
 import { Router } from "express";
 import { applyEdgeOnlyCacheHeaders } from "../../middleware/cache-headers.js";
 import { ApiError } from "../../middleware/error-handler.js";
+import { consumeRateLimit } from "../../lib/rate-limit.js";
 import { requireAdmin } from "../auth/auth.middleware.js";
-import { createReviewSchema, moveReviewSchema, updateReviewSchema } from "./review.schemas.js";
+import { updateReviewSchema, inspectReviewInvitationSchema, submitGuestReviewSchema } from "./review.schemas.js";
+import { inspectReviewInvitation, listProductReviews, submitGuestReview } from "./review-invitations.service.js";
 import {
-  createReview,
   deleteReview,
   listAdminReviews,
   listPublishedReviews,
-  moveReview,
   updateReview,
 } from "./review.service.js";
 
 export const reviewRouter = Router();
 
+async function enforceReviewRateLimit(request: { ip?: string; socket: { remoteAddress?: string } }, response: { setHeader(name: string, value: string): void }, limiter: string, limit: number) {
+  const clientKey = request.ip || request.socket.remoteAddress || "unknown";
+  const decision = await consumeRateLimit({ limiter, clientKey, limit, windowMs: 15 * 60_000 });
+  if (decision.limited) {
+    response.setHeader("Retry-After", String(decision.retryAfterSeconds));
+    throw new ApiError(429, "RATE_LIMITED", "Too many review attempts. Please try again later.");
+  }
+}
+
 reviewRouter.get("/reviews", async (_request, response) => {
   applyEdgeOnlyCacheHeaders(response);
   response.json({ items: await listPublishedReviews() });
+});
+
+reviewRouter.get("/products/:productId/reviews", async (request, response) => {
+  applyEdgeOnlyCacheHeaders(response);
+  response.json(await listProductReviews(request.params.productId));
+});
+reviewRouter.post("/review-invitations/inspect", async (request, response) => {
+  const parsed = inspectReviewInvitationSchema.safeParse(request.body);
+  if (!parsed.success) throw new ApiError(400, "VALIDATION_ERROR", "Invalid review invitation");
+  await enforceReviewRateLimit(request, response, "review-invitation-inspect", 30);
+  response.setHeader("Cache-Control", "no-store");
+  response.json(await inspectReviewInvitation(parsed.data.token));
+});
+reviewRouter.post("/review-invitations/submit", async (request, response) => {
+  const parsed = submitGuestReviewSchema.safeParse(request.body);
+  if (!parsed.success) throw new ApiError(400, "VALIDATION_ERROR", "Invalid review submission");
+  await enforceReviewRateLimit(request, response, "review-invitation-submit", 5);
+  response.setHeader("Cache-Control", "no-store");
+  response.status(201).json(await submitGuestReview(parsed.data));
 });
 
 reviewRouter.use("/admin/reviews", requireAdmin);
@@ -31,9 +59,9 @@ reviewRouter.get("/admin/reviews", async (_request, response) => {
 });
 
 reviewRouter.post("/admin/reviews", async (request, response) => {
-  const parsed = createReviewSchema.safeParse(request.body);
-  if (!parsed.success) throw invalid(parsed.error.issues[0]?.message, "Invalid review");
-  response.status(201).json(await createReview(parsed.data));
+  void request;
+  void response;
+  throw new ApiError(403, "MANUAL_REVIEW_CREATION_DISABLED", "Customer Stories are generated from eligible published product reviews.");
 });
 
 reviewRouter.patch("/admin/reviews/:id", async (request, response) => {
@@ -41,13 +69,6 @@ reviewRouter.patch("/admin/reviews/:id", async (request, response) => {
   if (!parsed.success) throw invalid(parsed.error.issues[0]?.message, "Invalid review changes");
   response.setHeader("Cache-Control", "no-store");
   response.json(await updateReview(request.params.id, parsed.data));
-});
-
-reviewRouter.post("/admin/reviews/:id/move", async (request, response) => {
-  const parsed = moveReviewSchema.safeParse(request.body);
-  if (!parsed.success) throw invalid(parsed.error.issues[0]?.message, "Invalid move");
-  response.setHeader("Cache-Control", "no-store");
-  response.json({ items: await moveReview(request.params.id, parsed.data) });
 });
 
 reviewRouter.delete("/admin/reviews/:id", async (request, response) => {

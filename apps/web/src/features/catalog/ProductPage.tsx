@@ -9,6 +9,8 @@ import { AddToCartButton } from "../cart/AddToCartButton";
 import { ProductCard } from "./ProductCard";
 import { whatsappLink } from "../../content/contact";
 import { PlantCare, careRows } from "./PlantCare";
+import { ProductReviewsSection } from "../reviews/ProductReviewsSection";
+import { reviewApi } from "../reviews/review-api";
 import { sizeFacts } from "./size-facts";
 import { WhatsAppIcon } from "../../components/icons";
 import { Seo } from "../../components/Seo";
@@ -55,6 +57,13 @@ export function ProductPage() {
     queryFn: () => productApi.list({ category: product!.category, page: 1, lang: language }),
     enabled: Boolean(liveProduct?.category) && !notFound && !showingSaved,
     staleTime: 300_000,
+  });
+  const productReviews = useQuery({
+    queryKey: ["product-reviews", liveProduct?.id],
+    queryFn: ({ signal }) => reviewApi.product(liveProduct!.id, signal),
+    enabled: Boolean(liveProduct?.id) && !showingSaved,
+    staleTime: 60_000,
+    retry: 1,
   });
 
   if (!product && !notFound && (isPending || catalogue.isFetching)) {
@@ -130,6 +139,10 @@ export function ProductPage() {
           description: localized.description,
           ...(images.length ? { image: images } : {}),
           ...(findShopCategory(product.category) ? { category: localized.category } : {}),
+          ...(!showingSaved && productReviews.data?.summary.reviewCount ? {
+            aggregateRating: { "@type": "AggregateRating", ratingValue: Number(productReviews.data.summary.averageRating.toFixed(1)), reviewCount: productReviews.data.summary.reviewCount, bestRating: 5, worstRating: 1 },
+            review: productReviews.data.items.slice(0, 3).map(review => ({ "@type": "Review", author: { "@type": "Person", name: review.customerName }, reviewBody: review.body, ...(review.reviewedAt ? { datePublished: review.reviewedAt } : {}), reviewRating: { "@type": "Rating", ratingValue: review.rating, bestRating: 5, worstRating: 1 } })),
+          } : {}),
           ...(!showingSaved && structuredFacts.length ? { additionalProperty: structuredFacts } : {}),
           ...(settings.data?.orderingEnabled === true && !showingSaved && forSale(product) ? {
             offers: {
@@ -209,6 +222,7 @@ export function ProductPage() {
       </div>
 
       <PlantCare product={product} isArabic={isArabic} />
+      {!showingSaved ? <ProductReviewsSection data={productReviews.data} isLoading={productReviews.isLoading} isError={productReviews.isError} onRetry={() => void productReviews.refetch()} isArabic={isArabic} /> : null}
 
       {related.data && related.data.items.some((item) => item.id !== product.id) ? (
         <section className="product-detail__related" aria-labelledby="related-heading">

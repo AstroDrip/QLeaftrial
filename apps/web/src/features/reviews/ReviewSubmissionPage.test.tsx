@@ -1,0 +1,61 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ReviewSubmissionPage } from "./ReviewSubmissionPage";
+import { reviewApi } from "./review-api";
+
+vi.mock("./review-api", () => ({
+  reviewApi: { list: vi.fn(), product: vi.fn(), inspectInvitation: vi.fn(), submitInvitation: vi.fn() },
+}));
+
+const TOKEN = "a".repeat(43);
+const invitation = {
+  product: { slug: "house-plant", name: "House Plant", nameAr: null, imageUrl: "/plant.webp" },
+  customerName: "Aisha Al-Mansoori",
+  expiresAt: "2027-06-01T00:00:00.000Z",
+};
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}><MemoryRouter><ReviewSubmissionPage /></MemoryRouter></QueryClientProvider>);
+}
+
+describe("guest review submission page", () => {
+  beforeEach(() => {
+    document.head.querySelectorAll("[data-qleaves-seo]").forEach(node => node.remove());
+    window.history.replaceState({}, "", "/review");
+    vi.mocked(reviewApi.inspectInvitation).mockReset();
+    vi.mocked(reviewApi.submitInvitation).mockReset();
+    vi.mocked(reviewApi.inspectInvitation).mockResolvedValue(invitation);
+    vi.mocked(reviewApi.submitInvitation).mockResolvedValue({ id: "review-1", productSlug: "house-plant", productName: "House Plant", submitted: true });
+  });
+  afterEach(() => {
+    cleanup();
+    window.history.replaceState({}, "", "/");
+  });
+
+  it("requires the private purchase invitation and does not expose a public arbitrary-product form", async () => {
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Your private review link is required" })).toBeInTheDocument();
+    expect(reviewApi.inspectInvitation).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("reads a fragment token, removes it from browser history, and submits without a customer account", async () => {
+    window.history.replaceState({}, "", `/review#token=${TOKEN}`);
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText("House Plant")).toBeInTheDocument();
+    expect(reviewApi.inspectInvitation).toHaveBeenCalledWith(TOKEN);
+    expect(window.location.hash).toBe("");
+    await user.click(screen.getByRole("radio", { name: "5 stars" }));
+    await user.type(screen.getByRole("textbox", { name: "Your review" }), "The plant arrived healthy and is growing new leaves.");
+    await user.click(screen.getByRole("button", { name: "Submit review" }));
+
+    expect(await screen.findByRole("heading", { name: "Thank you for your review" })).toBeInTheDocument();
+    expect(reviewApi.submitInvitation).toHaveBeenCalledWith({ token: TOKEN, rating: 5, body: "The plant arrived healthy and is growing new leaves." });
+  });
+});
