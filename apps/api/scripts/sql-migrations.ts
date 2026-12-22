@@ -5,7 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import type pg from "pg";
 
-export const MIGRATION_ROOT = fileURLToPath(new URL("../prisma/postgresql/migrations/", import.meta.url));
+export const MIGRATION_ROOT = fileURLToPath(new URL("../database/postgresql/migrations/", import.meta.url));
 export type SqlMigration = { name: string; checksum: string; accepted: readonly string[]; sql: string };
 export type HistoryRow = { migration_name: string; checksum: string; finished_at: Date | string | null; rolled_back_at: Date | string | null };
 export type DisposableIdentity = { database: string; dataDirectory: string; port: number };
@@ -68,7 +68,7 @@ export function appliedPrefix(migrations: readonly SqlMigration[], history: read
   return completed.length;
 }
 
-const ledger = `CREATE TABLE public."_prisma_migrations" (
+const ledger = `CREATE TABLE public."qleaves_schema_migrations" (
   id varchar(36) PRIMARY KEY NOT NULL,
   checksum varchar(64) NOT NULL,
   finished_at timestamptz,
@@ -80,9 +80,9 @@ const ledger = `CREATE TABLE public."_prisma_migrations" (
 )`;
 
 export async function readMigrationHistory(client: pg.Client): Promise<HistoryRow[] | null> {
-  const exists = await client.query<{ ledger: string | null }>(`SELECT to_regclass('public."_prisma_migrations"')::text AS ledger`);
+  const exists = await client.query<{ ledger: string | null }>(`SELECT to_regclass('public."qleaves_schema_migrations"')::text AS ledger`);
   if (!exists.rows[0]?.ledger) return null;
-  return (await client.query<HistoryRow>(`SELECT migration_name, checksum, finished_at, rolled_back_at FROM public."_prisma_migrations" ORDER BY started_at, migration_name, id`)).rows;
+  return (await client.query<HistoryRow>(`SELECT migration_name, checksum, finished_at, rolled_back_at FROM public."qleaves_schema_migrations" ORDER BY started_at, migration_name, id`)).rows;
 }
 
 export async function assertDisposable(client: Pick<pg.Client,"query">, expected: DisposableIdentity) {
@@ -102,7 +102,7 @@ export async function assertDisposable(client: Pick<pg.Client,"query">, expected
 }
 
 async function assertEmptyPublic(client: pg.Client) {
-  const { rows } = await client.query<{ occupied: boolean }>(`SELECT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname <> '_prisma_migrations' AND c.relkind IN ('r','p','v','m','S','f')) OR EXISTS (SELECT 1 FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public' AND t.typtype IN ('e','d')) AS occupied`);
+  const { rows } = await client.query<{ occupied: boolean }>(`SELECT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname <> 'qleaves_schema_migrations' AND c.relkind IN ('r','p','v','m','S','f')) OR EXISTS (SELECT 1 FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public' AND t.typtype IN ('e','d')) AS occupied`);
   if (rows[0]?.occupied !== false) throw new Error("Cannot initialize migration history on nonempty public schema");
 }
 
@@ -140,7 +140,7 @@ export async function applyDisposableMigrations(client: pg.Client, identity: Dis
         await client.query("SET LOCAL search_path TO public, pg_catalog");
         await client.query("SET LOCAL TIME ZONE 'UTC'");
         await client.query(migration.sql);
-        await client.query(`INSERT INTO public."_prisma_migrations" (id, checksum, migration_name, started_at, finished_at, applied_steps_count) VALUES ($1,$2,$3,transaction_timestamp(),clock_timestamp(),1)`, [randomUUID(), migration.checksum, migration.name]);
+        await client.query(`INSERT INTO public."qleaves_schema_migrations" (id, checksum, migration_name, started_at, finished_at, applied_steps_count) VALUES ($1,$2,$3,transaction_timestamp(),clock_timestamp(),1)`, [randomUUID(), migration.checksum, migration.name]);
         await client.query("COMMIT");
       } catch (error) {
         await client.query("ROLLBACK").catch(() => undefined);

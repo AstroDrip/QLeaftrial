@@ -1,4 +1,4 @@
-// Read-only status: preserve the historical ledger and verify the ordered prefix without invoking Prisma.
+// Read-only status: verify the project migration ledger and ordered SQL migration prefix.
 import pg from "pg";
 import { pathToFileURL } from "node:url";
 import { schemaCheckConnection } from "./check-production-schema.js";

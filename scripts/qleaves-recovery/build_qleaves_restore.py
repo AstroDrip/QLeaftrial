@@ -109,7 +109,7 @@ def build(source, schema_file, output):
     originals = {p["id"]: dict(p) for p in products}
     if {i['productId'] for i in tables['Inventory']} != set(originals):
         raise ValueError('Source inventory foreign keys differ')
-    with (ROOT / "apps/api/prisma/category-placement-plan.csv").open(encoding="utf-8-sig", newline="") as f:
+    with (ROOT / "apps/api/data/catalogue/category-placement-plan.csv").open(encoding="utf-8-sig", newline="") as f:
         previous = {r["slug"]: r for r in csv.DictReader(f)}
     categories = {c["slug"]: c for c in live["categories"]}
     expected_categories = []

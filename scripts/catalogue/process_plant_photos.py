@@ -6,8 +6,8 @@ Needs Pillow. The source folder is only read, never changed. Outputs (all idempo
   apps/web/public/media/plants/<slug>[-n]-640.webp and -1024.webp   card and detail images
   docs/catalogue/photo-manifest.json                                 every photo and where it went
   docs/catalogue/photo-report.md                                     identifications to verify, probable matches
-  apps/api/prisma/catalog.json                                       new draft products appended (existing kept)
-  apps/api/prisma/catalog-updates.json                               photo swaps and bougainvillea renames
+  apps/api/data/catalogue/catalog.json                                       new draft products appended (existing kept)
+  apps/api/data/catalogue/catalog-updates.json                               photo swaps and bougainvillea renames
 """
 import hashlib
 import json
@@ -23,8 +23,8 @@ from plant_catalogue import BOUGAINVILLEA, NEW_PRODUCTS, PHOTO_UPDATES, PROBABLE
 ROOT = Path(__file__).resolve().parents[2]
 MEDIA = ROOT / "apps/web/public/media/plants"
 DOCS = ROOT / "docs/catalogue"
-CATALOG = ROOT / "apps/api/prisma/catalog.json"
-UPDATES = ROOT / "apps/api/prisma/catalog-updates.json"
+CATALOG = ROOT / "apps/api/data/catalogue/catalog.json"
+UPDATES = ROOT / "apps/api/data/catalogue/catalog-updates.json"
 CARD, DETAIL = 640, 1024
 COLOUR_AR = {"magenta": "بلون الماجنتا", "pink and cream": "وردية وكريمية", "orange": "برتقالية", "apricot and pink": "مشمشية ووردية",
              "purple": "بنفسجية", "white": "بيضاء", "red": "حمراء"}

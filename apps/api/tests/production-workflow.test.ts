@@ -26,7 +26,7 @@ function selectPostgreSqlWithoutUrl() {
     ],
     {
       cwd: apiDirectory,
-      // Prisma can load the developer's ignored .env when imported.
+      // Keep the subprocess environment explicit instead of relying on developer-local configuration.
       env: { ...process.env, QLEAVES_DATABASE_PROVIDER: "postgresql", DATABASE_URL: "" },
     },
   );

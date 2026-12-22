@@ -5,11 +5,9 @@ import { rows } from "./db-query.js";
 // was not applied before a release), and the API must say so instead of quietly taking orders without them.
 export type SchemaState = "current" | "outdated";
 
-/** True for Prisma's "table does not exist" (P2021) and "column does not exist" (P2022) errors. */
+/** True when PostgreSQL reports a missing table or column. */
 export function isMissingSchema(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const { code, message } = error as { code?: unknown; message?: unknown };
-  return isMissingPgSchema(error) || code === "P2021" || code === "P2022" || /does not exist in the current database|no such (table|column)/i.test(String(message ?? ""));
+  return isMissingPgSchema(error);
 }
 
 /** Reads one row's required fields from each table; a missing table or column means "outdated". Other errors throw. */

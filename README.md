@@ -13,7 +13,7 @@ npm ci
 npm run setup
 ```
 
-`setup` launches a fresh disposable PostgreSQL 17 demo and both development servers. Its random demo admin password is printed locally. The cluster and its demo edits are temporary; do not use this as a persistent catalogue. The storefront is at `http://localhost:5173`, API at `http://localhost:3000`. For persistent private data use the [private local copy procedure](docs/deployment/local-production-copy.md) and its guarded preview. Never run ordinary development with production credentials. The PostgreSQL-only backend uses direct `pg` queries; no generated ORM clients are needed.
+`setup` launches a fresh disposable PostgreSQL 17 demo and both development servers. Its random demo admin password is printed locally. The cluster and its demo edits are temporary; do not use this as a persistent catalogue. The storefront is at `http://localhost:5173`, API at `http://localhost:3000`. For persistent private data use the [private local copy procedure](docs/deployment/local-production-copy.md) and its guarded preview. Never run ordinary development with production credentials. The API uses direct parameterised `pg` queries; no database client-generation step is part of the build.
 
 ## Qatar storefront setup
 
@@ -36,7 +36,7 @@ npm run typecheck
 npm run build
 ```
 
-`npm test` runs the frontend and all API tests. The API suite uses a disposable PostgreSQL 17 cluster and the historical SQL migration runner. `npm run test:pg -w @qleaves/api` runs the focused PostgreSQL regression subset. Browser tests start a separate disposable cluster and simulated providers.
+`npm test` runs the frontend and all API tests. The API suite uses a disposable PostgreSQL 17 cluster and the project-managed PostgreSQL SQL migration runner. `npm run test:pg -w @qleaves/api` runs the focused PostgreSQL regression subset. Browser tests start a separate disposable cluster and simulated providers.
 
 Additional read-only TypeScript audits:
 
@@ -57,8 +57,7 @@ and migrations are retained and must not be rewritten or run against an
 incompatible schema. Render hosting changes retain Supabase rather than copying
 production data to a new database.
 
-The Vercel build checks that every PostgreSQL migration in `apps/api/prisma/postgresql/migrations` is already
-applied to the production database and stops if one is missing. For destructive
+The Vercel build verifies all 24 project-managed PostgreSQL migrations against the database migration ledger and stops if any migration is missing or has a different checksum. For destructive
 migrations, rehearse on a disposable database, verify backups and plan a
 coordinated application/database cutover before applying the migration.
 

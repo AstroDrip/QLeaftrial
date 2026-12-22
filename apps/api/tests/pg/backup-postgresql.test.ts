@@ -31,7 +31,7 @@ describe("backup and restore drill", () => {
 
     const backup = await exportBackup(PG_TEST_URL);
     expect(backup.tables.Order.rows).toBe(1);
-    expect(backup.tables._prisma_migrations.rows).toBeGreaterThan(10);
+    expect(backup.tables.qleaves_schema_migrations.rows).toBeGreaterThan(10);
     const directory = mkdtempSync(join(tmpdir(), "qleaves-backup-test-"));
     const file = join(directory, "backup.json.gz");
     writeBackup(file, backup);
@@ -56,7 +56,7 @@ describe("backup and restore drill", () => {
       expect(result.ok).toBe(true);
       // An already-current restored historical ledger must remain exactly unchanged.
       await migrateRestoreSchema(target, backupMigrations(backup));
-      expect((await exportBackup(target)).tables._prisma_migrations.fingerprint).toBe(backup.tables._prisma_migrations.fingerprint);
+      expect((await exportBackup(target)).tables.qleaves_schema_migrations.fingerprint).toBe(backup.tables.qleaves_schema_migrations.fingerprint);
 
       const check = new pg.Client({ connectionString: target });
       await check.connect();
@@ -68,10 +68,10 @@ describe("backup and restore drill", () => {
 
       // A genuine change to migration metadata must still fail and roll the entire restore back.
       const altered = readBackup(file);
-      const firstMigration = altered.tables._prisma_migrations.data[0] as { logs: string | null };
+      const firstMigration = altered.tables.qleaves_schema_migrations.data[0] as { logs: string | null };
       firstMigration.logs = "tampered metadata for regression test";
       const refused = await restoreInto(target, altered);
-      expect(refused).toEqual({ ok: false, problems: ["_prisma_migrations: contents differ from the backup"], rows: 0 });
+      expect(refused).toEqual({ ok: false, problems: ["qleaves_schema_migrations: contents differ from the backup"], rows: 0 });
       const after = await exportBackup(target);
       for (const [table, content] of Object.entries(backup.tables)) {
         expect(after.tables[table].rows).toBe(content.rows);

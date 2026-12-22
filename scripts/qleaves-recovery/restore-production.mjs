@@ -49,8 +49,8 @@ try {
   for (const [table, expected] of Object.entries(manifest.fingerprints)) for (const column of expected.columns) if (!columns.some(c => c.table_name === table && c.column_name === column)) throw new Error('Live schema differs');
   const indexes = (await db.query("SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND tablename='ProductCategory'")).rows;
   if (!indexes.some(x => /CREATE UNIQUE INDEX/.test(x.indexdef) && /\("productId"\)$/.test(x.indexdef))) throw new Error('Single-category constraint missing');
-  const migrations = (await db.query('SELECT migration_name FROM public._prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name')).rows.map(x => x.migration_name);
-  const expectedMigrations = fs.readdirSync(path.join(root, 'apps/api/prisma/postgresql/migrations'), { withFileTypes: true }).filter(x => x.isDirectory()).map(x => x.name).sort();
+  const migrations = (await db.query('SELECT migration_name FROM public.qleaves_schema_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name')).rows.map(x => x.migration_name);
+  const expectedMigrations = fs.readdirSync(path.join(root, 'apps/api/database/postgresql/migrations'), { withFileTypes: true }).filter(x => x.isDirectory()).map(x => x.name).sort();
   if (JSON.stringify(migrations) !== JSON.stringify(expectedMigrations)) throw new Error('Migration history differs; no migration will be run');
   report.migrations = migrations;
   if (apply) {

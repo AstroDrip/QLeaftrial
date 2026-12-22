@@ -1,4 +1,4 @@
-# Prisma checksums migration files: keep them byte-identical on every machine.
+# Keep reviewed SQL migration files byte-identical on every machine.
 *.sql text eol=lf
 migration_lock.toml text eol=lf
 # Recovery SQL embeds original description newlines; preserve every byte and its reviewed hash.

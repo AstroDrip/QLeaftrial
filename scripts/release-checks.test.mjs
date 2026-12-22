@@ -15,11 +15,11 @@ test("remote database options always verify TLS and preserve pooler options", ()
   assert.deepEqual(databaseConnection("postgresql://postgres:test@127.0.0.1:5432/test"), { connectionString: "postgresql://postgres:test@127.0.0.1:5432/test" });
 });
 test("release gate verifies complete migration history and checksums", () => {
-  const expected = expectedMigrations(fileURLToPath(new URL("../apps/api/prisma/postgresql/migrations/", import.meta.url)));
-  assert.equal(expected.size, 21);
+  const expected = expectedMigrations(fileURLToPath(new URL("../apps/api/database/postgresql/migrations/", import.meta.url)));
+  assert.equal(expected.size, 24);
   const history = [...expected].map(([migration_name, checksums]) => ({ migration_name, checksum: [...checksums][0], finished_at: "finished", rolled_back_at: null }));
   assert.deepEqual(migrationProblems(expected, history), []);
-  assert.match(migrationProblems(expected, history.slice(0, -1)).join(), /9k_catalogue_photo_framing/);
+  assert.match(migrationProblems(expected, history.slice(0, -1)).join(), /9n_review_invitation_security/);
   assert.match(migrationProblems(expected, history.filter(row => row.migration_name !== "9j_archive_delivered_orders")).join(), /9j_archive_delivered_orders/);
   assert.match(migrationProblems(expected, [...history, history[0]]).join(), /duplicate/);
   assert.match(migrationProblems(expected, [{ ...history[0], checksum: "wrong" }, ...history.slice(1)]).join(), /checksum/);

@@ -38,7 +38,7 @@ type CatalogProduct = {
 const SAMPLE_SLUGS = ["house-plant", "fiddle-leaf-fig", "snake-plant", "monstera-deliciosa", "aloe-vera", "peace-lily"];
 
 export function readCatalog(): CatalogProduct[] {
-  return JSON.parse(readFileSync(new URL("../prisma/catalog.json", import.meta.url), "utf8")) as CatalogProduct[];
+  return JSON.parse(readFileSync(new URL("../data/catalogue/catalog.json", import.meta.url), "utf8")) as CatalogProduct[];
 }
 
 type CatalogUpdates = {
@@ -50,7 +50,7 @@ type CatalogUpdates = {
 };
 
 export function readCatalogUpdates(): CatalogUpdates {
-  return JSON.parse(readFileSync(new URL("../prisma/catalog-updates.json", import.meta.url), "utf8")) as CatalogUpdates;
+  return JSON.parse(readFileSync(new URL("../data/catalogue/catalog-updates.json", import.meta.url), "utf8")) as CatalogUpdates;
 }
 
 const UNTOUCHED_DRAFT_NAME = /^Hybrid Bougainvillea \d+$/;

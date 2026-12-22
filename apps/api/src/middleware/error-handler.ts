@@ -14,27 +14,20 @@ export class ApiError extends Error {
   }
 }
 
-// Prisma and pg report an unreachable, overloaded or timed-out database in several shapes. Any of these
-// means "try again shortly", never "you did something wrong", so they become one 503 the storefront and
-// admin can recognise (and never, for example, an "Invalid credentials" on the login page).
-const DATABASE_UNAVAILABLE_CODES = new Set(["P1001", "P1002", "P1008", "P1017", "P2024", "P2028"]);
-const DATABASE_UNAVAILABLE_NAMES = new Set(["PrismaClientInitializationError", "PrismaClientRustPanicError"]);
+// PostgreSQL connection, capacity and timeout failures become one retryable 503 response.
+// They must never be misreported as invalid credentials on the admin login page.
 const DATABASE_UNAVAILABLE_MESSAGES = [
   /timeout exceeded when trying to connect/i,
   /connection terminated/i,
   /connection refused/i,
   /ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND/,
   /too many (clients|connections)/i,
-  /Transaction already closed|Transaction API error/i,
-  /Can't reach database server/i,
 ];
 
 export function isDatabaseUnavailable(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
-  const { name, code, message } = error as { name?: unknown; code?: unknown; message?: unknown };
+  const { message } = error as { message?: unknown };
   if (isPgUnavailable(error)) return true;
-  if (typeof name === "string" && DATABASE_UNAVAILABLE_NAMES.has(name)) return true;
-  if (typeof code === "string" && (DATABASE_UNAVAILABLE_CODES.has(code) || /^(ECONN|ETIMEDOUT|57P0|53300)/.test(code))) return true;
   return typeof message === "string" && DATABASE_UNAVAILABLE_MESSAGES.some((pattern) => pattern.test(message));
 }
 

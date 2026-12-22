@@ -37,7 +37,7 @@ qleaves-live-*.json.gz
 qleaves-local-*/
 local-copy.json
 
-# Environment variants and SQLite sidecars are private as well as the primary database.
+# Legacy local database files and sidecars are private; never commit them.
 .env.*
 !.env.example
 !.env.*.example

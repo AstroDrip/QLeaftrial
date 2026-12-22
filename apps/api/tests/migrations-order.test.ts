@@ -2,9 +2,9 @@ import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// Prisma applies migration folders in plain text order ("10_..." would run before "2_..."). The PostgreSQL folders
+// The project runner applies migration folders in lexical order ("10_..." would run before "2_..."). The PostgreSQL folders
 // are numbered 0-9 and then 9a, 9b, 9c, ... so text order and intended order are the same. This keeps it that way.
-const folder = fileURLToPath(new URL("../prisma/postgresql/migrations/", import.meta.url));
+const folder = fileURLToPath(new URL("../database/postgresql/migrations/", import.meta.url));
 const names = readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 
 describe("PostgreSQL migration folders", () => {

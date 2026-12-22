@@ -21,7 +21,7 @@ function positiveInteger(value: string, maximum: number, option: string): number
   return number;
 }
 
-/** Interpret legacy Prisma options deliberately. pg has no automatic named statement cache. */
+/** Translate supported PostgreSQL URL parameters into a bounded pg pool configuration. */
 export function runtimePoolOptions(env: NodeJS.ProcessEnv = process.env): pg.PoolConfig {
   const provider = env.QLEAVES_DATABASE_PROVIDER;
   if ((provider !== undefined && provider !== "postgresql") || (env.NODE_ENV === "production" && provider !== "postgresql")) {

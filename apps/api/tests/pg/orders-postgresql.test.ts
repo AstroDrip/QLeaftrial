@@ -18,7 +18,7 @@ import { processOutbox } from "../../src/modules/notifications/outbox";
 import { settleBackgroundWork } from "../../src/lib/after-response";
 
 // The order rules on a real PostgreSQL, where requests really run at the same time on separate connections.
-const expectedMigrations = readdirSync(new URL("../../prisma/postgresql/migrations/", import.meta.url), { withFileTypes: true })
+const expectedMigrations = readdirSync(new URL("../../database/postgresql/migrations/", import.meta.url), { withFileTypes: true })
   .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
 const inventoryRemoval = "9i_remove_reseller_inventory";
 
@@ -55,7 +55,7 @@ describe("orders on PostgreSQL", () => {
     expect(version).toMatch(/^PostgreSQL 17\./);
     expect(process.env.DB_POOL_MAX).toBe("5");
     const migrations = await rows<{ migration_name: string }>(
-      'select migration_name from "_prisma_migrations" where finished_at is not null and rolled_back_at is null',
+      'select migration_name from "qleaves_schema_migrations" where finished_at is not null and rolled_back_at is null',
     );
     expect(expectedMigrations).toContain(inventoryRemoval);
     expect(migrations.map((row) => row.migration_name).sort()).toEqual(expectedMigrations);
@@ -245,14 +245,14 @@ describe("orders on PostgreSQL", () => {
     expect(run()).toMatchObject({ code: 0, out: expect.stringContaining(`all ${expectedMigrations.length} migrations are applied`) });
     // Change only the migration-history marker on the disposable database, never the real schema or a production row.
     try {
-      const affected = await fixtureWrite('update "_prisma_migrations" set rolled_back_at=now() where migration_name=$1 and rolled_back_at is null',[inventoryRemoval]);
+      const affected = await fixtureWrite('update "qleaves_schema_migrations" set rolled_back_at=now() where migration_name=$1 and rolled_back_at is null',[inventoryRemoval]);
       expect(affected).toBe(1);
       const behind = run();
       expect(behind.code).toBe(1);
       expect(behind.out).toContain(inventoryRemoval);
       expect(behind.out).not.toContain("postgres:postgres");
     } finally {
-      await fixtureWrite('update "_prisma_migrations" set rolled_back_at=null where migration_name=$1',[inventoryRemoval]);
+      await fixtureWrite('update "qleaves_schema_migrations" set rolled_back_at=null where migration_name=$1',[inventoryRemoval]);
     }
     expect(run()).toMatchObject({ code: 0, out: expect.stringContaining(`all ${expectedMigrations.length} migrations are applied`) });
   });

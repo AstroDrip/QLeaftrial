@@ -75,7 +75,7 @@ test("isolated admin login, four tabs and permanent declined clearing", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   expect((await page.request.get("/api/v1/admin/orders")).status()).toBe(401);
   await page.goto("/admin/login");
-  // This is the existing disposable SQLite seed password, never a production credential.
+  // This is the disposable local test-fixture password, never a production credential.
   await page.locator('input[type="password"]').fill(process.env.E2E_ADMIN_PASSWORD ?? "taimuomar");
   await page.locator('form button[type="submit"]').click();
   await expect(page).toHaveURL(/\/admin$/);

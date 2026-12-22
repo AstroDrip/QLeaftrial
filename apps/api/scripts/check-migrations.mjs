@@ -12,14 +12,14 @@ const url = process.env.DIRECT_URL?.trim() || process.env.DATABASE_URL?.trim();
 if (!url) { console.error("Migration check: DATABASE_URL is not set."); process.exit(1); }
 let client;
 try {
-  const directory = fileURLToPath(new URL("../prisma/postgresql/migrations/", import.meta.url));
+  const directory = fileURLToPath(new URL("../database/postgresql/migrations/", import.meta.url));
   const expected = expectedMigrations(directory);
   const target = new URL(url);
   const supabase = /(?:\.pooler\.supabase\.com|^db\.[a-z0-9]+\.supabase\.co)$/.test(target.hostname);
   client = new pg.Client({ ...databaseConnection(url), connectionTimeoutMillis: 15_000, statement_timeout: 30_000 });
   await client.connect();
   await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  const history = (await client.query('SELECT migration_name, checksum, finished_at, rolled_back_at FROM public."_prisma_migrations"')).rows;
+  const history = (await client.query('SELECT migration_name, checksum, finished_at, rolled_back_at FROM public."qleaves_schema_migrations"')).rows;
   const problems = migrationProblems(expected, history);
   if (supabase && !problems.length) {
     const tables = (await client.query("SELECT relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p')")).rows.map(row => row.relname);

@@ -18,7 +18,7 @@ const framing = "9k_catalogue_photo_framing";
 const cleanup = "9l_remove_obsolete_product_fields";
 const reviews = "9m_review_invitations";
 const reviewSecurity = "9n_review_invitation_security";
-// Prisma's timestamp-without-time-zone columns store UTC; pg otherwise interprets them
+// PostgreSQL timestamp-without-time-zone columns store UTC; pg otherwise interprets them
 // in the Windows process timezone and changes the instant during JSON comparison.
 pg.types.setTypeParser(1114, value => new Date(value.replace(' ', 'T') + 'Z'));
 const quote = (s: string) => '"' + s.replaceAll('"', '""') + '"';
@@ -59,7 +59,7 @@ describe("catalogue recovery transaction", () => {
     expect(createHash('sha256').update(sql).digest('hex')).toBe(manifest.sqlSha256);
     expect(sql).not.toMatch(/\b(?:DELETE\s+FROM|TRUNCATE|DROP\s+(?:TABLE|TYPE)|ALTER\s+TABLE)\b/i);
     const protectedTables: Record<string, {fingerprint:string}> = {};
-    for (const table of ['Category','AdminUser','Order','StoreSettings','_prisma_migrations']) {
+    for (const table of ['Category','AdminUser','Order','StoreSettings','qleaves_schema_migrations']) {
       protectedTables[table] = { fingerprint: (await db.query(`SELECT md5(coalesce(string_agg(t::text,'|' ORDER BY t::text),'')) AS hash FROM public.${quote(table)} t`)).rows[0].hash };
     }
     await db.query(buildExecutionSql(sql, protectedTables));
@@ -98,7 +98,7 @@ describe("catalogue recovery transaction", () => {
         await migrateRestoreSchema(restoreUrl, prefix);
         expect((await restoreInto(restoreUrl, backup)).ok).toBe(true);
         const unknown = structuredClone(backup);
-        const migration = unknown.tables._prisma_migrations.data[0] as { checksum: string };
+        const migration = unknown.tables.qleaves_schema_migrations.data[0] as { checksum: string };
         migration.checksum = "0".repeat(64);
         expect(() => backupMigrations(unknown)).toThrow(/Migration checksum differs/);
         // A corrupted backup must not commit even if every insert succeeded.

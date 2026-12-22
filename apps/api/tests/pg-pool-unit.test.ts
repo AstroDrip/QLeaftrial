@@ -17,7 +17,7 @@ describe("PostgreSQL pool lifecycle", () => {
   });
 
   it("rejects a non-PostgreSQL provider", () => {
-    vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "sqlite");
+    vi.stubEnv("QLEAVES_DATABASE_PROVIDER", "mysql");
     expect(() => getPool()).toThrow("PostgreSQL is required");
   });
 

@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
-// Transaction, concurrency and idempotency tests against a real PostgreSQL (SQLite runs writes one at a time, so it
-// cannot show what happens when orders really collide). Run with: npm run test:pg -w @qleaves/api
+// Transaction, concurrency and idempotency tests against a real PostgreSQL instance.
+// These checks exercise concurrent requests and transaction conflicts through the production driver.
 export default defineConfig({
   test: {
     environment: "node",

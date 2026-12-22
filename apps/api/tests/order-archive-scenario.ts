@@ -8,7 +8,7 @@ import { listOrders } from "../src/modules/orders/order.service";
 import { qualifiesForSheet, orderToRow } from "../src/modules/sheets/order-sheet";
 import { loggedInAgent, seededProduct, validOrder } from "./helpers";
 
-// Shared scenario: both SQLite and the production PostgreSQL provider must retain the financial record.
+// Shared scenario: the PostgreSQL provider must retain the financial record.
 export async function verifyPaidOrderArchive() {
   const app = createApp();
   const product = await seededProduct("house-plant");

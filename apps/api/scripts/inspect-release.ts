@@ -1,4 +1,4 @@
-// Batch C read-only production checkpoint. Never loads .env, runs Prisma or writes to Supabase.
+// Batch C read-only production checkpoint. Never loads .env, applies schema changes or writes to Supabase.
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import pg from "pg";
@@ -11,7 +11,7 @@ const removal = "9i_remove_reseller_inventory";
 export function validateReleaseBoundary(history: unknown[], tables: string[], orderItemColumns: string[], statuses: string[], phase: Phase, orderColumns: string[], mediaColumns: string[], productColumns: string[], reviewColumns: string[]) {
   // Reuse the same checksum/prefix validation that already passed the actual backup drill.
   const backup: Backup = { format: "qleaves-backup-1", createdAt: "", source: "", tables: {
-    _prisma_migrations: { rows: history.length, fingerprint: "", data: history },
+    qleaves_schema_migrations: { rows: history.length, fingerprint: "", data: history },
   } };
   const applied = backupMigrations(backup);
   const pending = repositoryMigrations().slice(applied.length);
@@ -27,7 +27,7 @@ export function validateReleaseBoundary(history: unknown[], tables: string[], or
   if (JSON.stringify(pending) !== JSON.stringify(expected)) throw new Error("Unexpected pending migration set for the requested phase");
   if (orderColumns.includes("archivedAt") !== (["post", "pre-framing", "pre-cleanup"].includes(phase))) throw new Error("Unexpected Order archive column state");
   if (mediaColumns.includes("catalogueCrop") !== (["post", "pre-cleanup"].includes(phase))) throw new Error("Unexpected ProductMedia crop column state");
-  for (const name of ["AdminAuditLog", "AdminUser", "BlogArticle", "BlogImage", "Category", "NotificationOutbox", "Order", "OrderDeliveryLocation", "OrderItem", "Product", "ProductCategory", "ProductMedia", "RateLimitBucket", "Review", "Session", "StoreSettings", "_prisma_migrations"]) {
+  for (const name of ["AdminAuditLog", "AdminUser", "BlogArticle", "BlogImage", "Category", "NotificationOutbox", "Order", "OrderDeliveryLocation", "OrderItem", "Product", "ProductCategory", "ProductMedia", "RateLimitBucket", "Review", "Session", "StoreSettings", "qleaves_schema_migrations"]) {
     if (!tables.includes(name)) throw new Error(`Unexpected missing application table: ${name}`);
   }
   const invitationExpected = phase === "post";
@@ -51,7 +51,7 @@ export function validateReleaseBoundary(history: unknown[], tables: string[], or
 export async function inspectRelease(db: pg.Client, phase: Phase) {
   await db.query("begin transaction isolation level repeatable read read only");
   try {
-    const history = (await db.query('select migration_name, checksum, finished_at, rolled_back_at from public."_prisma_migrations"')).rows;
+    const history = (await db.query('select migration_name, checksum, finished_at, rolled_back_at from public."qleaves_schema_migrations"')).rows;
     const tables = (await db.query("select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by table_name")).rows.map(r => String(r.table_name));
     const columns = (await db.query("select table_name, column_name, data_type, udt_name, is_nullable from information_schema.columns where table_schema='public' order by table_name, ordinal_position")).rows;
     const statuses = (await db.query("select e.enumlabel from pg_enum e join pg_type t on t.oid=e.enumtypid join pg_namespace n on n.oid=t.typnamespace where n.nspname='public' and t.typname='OrderStatus' order by e.enumsortorder")).rows.map(r => String(r.enumlabel));
@@ -114,7 +114,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   main().catch(error => {
     // Never print arbitrary connection errors or a private file's contents.
     const message = error instanceof Error ? error.message : "Unknown error";
-    const safe = /^(?:Unexpected |Expected |Use |Set |Backup |Migration checksum differs:|(?:Inventory|InventoryMovement|Product|ProductMedia|Order|OrderItem|Category|ProductCategory|_prisma_migrations):)/.test(message);
+    const safe = /^(?:Unexpected |Expected |Use |Set |Backup |Migration checksum differs:|(?:Inventory|InventoryMovement|Product|ProductMedia|Order|OrderItem|Category|ProductCategory|qleaves_schema_migrations):)/.test(message);
     console.error(`RESULT: FAILED - ${safe ? message : "Connection, file or verification failure; inspect locally without exposing credentials"}`);
     process.exitCode = 1;
   });

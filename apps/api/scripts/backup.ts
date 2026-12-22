@@ -46,7 +46,7 @@ export async function exportBackup(url: string): Promise<Backup> {
   await db.connect();
   try {
     await db.query("begin transaction isolation level repeatable read read only");
-    // Composite-row text includes the session time zone for timestamptz values (notably Prisma history).
+    // Composite-row text includes the session time zone for timestamptz values (notably migration ledger).
     // New snapshots use UTC regardless of the database server's or operator's local time zone.
     await db.query("set local time zone 'UTC'");
     const tables: Backup["tables"] = {};
@@ -64,7 +64,7 @@ export async function exportBackup(url: string): Promise<Backup> {
 }
 
 const apiRoot = fileURLToPath(new URL("..", import.meta.url));
-const schemaRoot = join(apiRoot, "prisma", "postgresql");
+const schemaRoot = join(apiRoot, "database", "postgresql");
 const migrationRoot = join(schemaRoot, "migrations");
 
 export function repositoryMigrations(): string[] {
@@ -73,7 +73,7 @@ export function repositoryMigrations(): string[] {
 
 /** Accept only a completed, checksum-matching prefix of the repository migration history. */
 export function backupMigrations(backup: Backup): string[] {
-  const history = backup.tables._prisma_migrations?.data;
+  const history = backup.tables.qleaves_schema_migrations?.data;
   if (!Array.isArray(history) || !history.length) throw new Error("Backup has no migration history");
   const completed = new Map<string, string>();
   for (const value of history) {
@@ -313,7 +313,7 @@ const expectedTables = [
       expected = old.data.map(value => ({ ...(value as Record<string, unknown>), catalogueCrop: null }));
     }
     let actual = current.data;
-    if (table === "_prisma_migrations") {
+    if (table === "qleaves_schema_migrations") {
       const existing = new Set(old.data.map(value => (value as { id: string }).id));
       const added = current.data.filter(value => !existing.has((value as { id: string }).id));
       if (canonical(added.map(value => (value as { migration_name: string }).migration_name).sort()) !== canonical([...applied].sort())) throw new Error("Unexpected new migration records");

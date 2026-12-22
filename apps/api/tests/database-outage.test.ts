@@ -13,8 +13,8 @@ import { resetDatabase } from "./helpers";
 // wrong password) and the API must recover by itself once the database is back.
 
 function unreachable(): Error {
-  // The shape Prisma gives when the database server cannot be reached.
-  return Object.assign(new Error("Can't reach database server at `db.example.supabase.co:5432`"), {
+  // A PostgreSQL connection failure reported by the node-postgres driver.
+  return Object.assign(new Error("connection terminated unexpectedly"), {
     code: "08006",
   });
 }

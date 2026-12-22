@@ -8,16 +8,16 @@ import { contentProducts, contentProduct, requireContentProduct, contentCategory
 import { applyCategoryPlan, inspectCategoryPlan, parsePlacementCsv } from "../src/lib/category-reconciliation.js";
 
 // Dry-run by default. A PostgreSQL write requires two explicit operator flags after approval.
-const target = process.argv.find(value => value.startsWith("--sqlite="))?.slice(9);
 const postgresql = process.argv.includes("--postgresql");
-if (Boolean(target) || !postgresql) throw new Error("Choose --postgresql. Default is dry-run; SQLite targets are no longer supported.");
+const unsupportedTarget = process.argv.some(value => value.startsWith("--sqlite="));
+if (unsupportedTarget || !postgresql) throw new Error("Choose --postgresql; legacy alternate database targets are rejected.");
 if (postgresql && process.argv.includes("--apply") && !process.argv.includes("--approved-production-category-write")) throw new Error("Production category writes require explicit owner approval and --approved-production-category-write");
 if (!process.env.DATABASE_URL) throw new Error("Set DATABASE_URL securely in the environment");
 process.env.QLEAVES_DATABASE_PROVIDER = "postgresql";
 const db = getPool();
 if (process.env.NODE_ENV === "test") { const {assertFixtureTarget}=await import("./fixture-target.js"); await assertFixtureTarget(db); }
 const disconnect = closePool;
-const rows = parsePlacementCsv(readFileSync(fileURLToPath(new URL("../prisma/category-placement-plan.csv", import.meta.url)), "utf8"));
+const rows = parsePlacementCsv(readFileSync(fileURLToPath(new URL("../data/catalogue/category-placement-plan.csv", import.meta.url)), "utf8"));
 try {
   if (process.argv.includes("--apply")) console.log(JSON.stringify(await transaction(tx => applyCategoryPlan(tx, rows))));
   else {

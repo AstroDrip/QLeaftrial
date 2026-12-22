@@ -61,7 +61,7 @@ describe("SQL migration engine on disposable PostgreSQL", () => {
     await temporaryDatabase(async (legacy, url) => {
       // Execute original files verbatim, not the runner's transformed SQL. P01 separately verified ORM parity.
       for(const migration of readSqlMigrations()) await legacy.query(readFileSync(join(MIGRATION_ROOT,migration.name,'migration.sql'),'utf8'));
-      await legacy.query(`CREATE TABLE public."_prisma_migrations" (id varchar(36) PRIMARY KEY NOT NULL,checksum varchar(64) NOT NULL,finished_at timestamptz,migration_name varchar(255) NOT NULL,logs text,rolled_back_at timestamptz,started_at timestamptz NOT NULL DEFAULT now(),applied_steps_count integer NOT NULL DEFAULT 0)`);
+      await legacy.query(`CREATE TABLE public."qleaves_schema_migrations" (id varchar(36) PRIMARY KEY NOT NULL,checksum varchar(64) NOT NULL,finished_at timestamptz,migration_name varchar(255) NOT NULL,logs text,rolled_back_at timestamptz,started_at timestamptz NOT NULL DEFAULT now(),applied_steps_count integer NOT NULL DEFAULT 0)`);
       const fresh = new pg.Client({ connectionString: pgTestUrl, ssl: false, connectionTimeoutMillis: 5000 });
       await fresh.connect();
       try {
@@ -77,9 +77,9 @@ describe("SQL migration engine on disposable PostgreSQL", () => {
       const identity = { dataDirectory, port: PG_TEST_PORT, database };
       expect(await applyDisposableMigrations(client, identity, 18)).toEqual({ applied: 18, total: 18 });
       expect(await applyDisposableMigrations(client, identity)).toEqual({ applied: 6, total: 24 });
-      const history = await client.query('SELECT * FROM public."_prisma_migrations" ORDER BY migration_name');
+      const history = await client.query('SELECT * FROM public."qleaves_schema_migrations" ORDER BY migration_name');
       expect(await applyDisposableMigrations(client, identity)).toEqual({ applied: 0, total: 24 });
-      expect((await client.query('SELECT * FROM public."_prisma_migrations" ORDER BY migration_name')).rows).toEqual(history.rows);
+      expect((await client.query('SELECT * FROM public."qleaves_schema_migrations" ORDER BY migration_name')).rows).toEqual(history.rows);
       await expect(applyDisposableMigrations(client, { ...identity, database: "qleaves_wrong" })).rejects.toThrow(/Wrong disposable/);
     });
   });

@@ -154,7 +154,7 @@ describe("planRowUpdate status rules and blank preservation", () => {
   });
 });
 
-describe("enrichment dry-run and transactional apply (SQLite test DB)", () => {
+describe("enrichment dry-run and transactional apply (disposable PostgreSQL test DB)", () => {
   beforeEach(resetDatabase);
   afterAll(() => closePool());
 

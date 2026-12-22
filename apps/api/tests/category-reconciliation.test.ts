@@ -11,7 +11,7 @@ import { buildPublicCatalogue } from "../src/lib/catalogue";
 import { catalogueListResponse } from "../../web/src/features/catalog/catalogue-view";
 import { loggedInAgent, resetDatabase, seededProduct } from "./helpers";
 
-const rows = parsePlacementCsv(readFileSync(new URL("../prisma/category-placement-plan.csv", import.meta.url), "utf8"));
+const rows = parsePlacementCsv(readFileSync(new URL("../data/catalogue/category-placement-plan.csv", import.meta.url), "utf8"));
 describe("owner category reconciliation", () => {
   beforeEach(resetDatabase);
   it("reads all 124 supplied placements, including direct Garden Materials and review tasks", () => {

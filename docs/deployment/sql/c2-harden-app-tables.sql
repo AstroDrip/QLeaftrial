@@ -2,13 +2,13 @@
 -- Requires confirmed owner-role backend (postgres), secured Data API, schema/grant
 -- backup and maintenance control. Never run automatically from a migration/build.
 -- This is project-specific hardening; it intentionally leaves storage/auth schemas,
--- service_role grants, functions and historical Prisma migration files alone.
+-- service_role grants, functions and schema history outside the public application ledger.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '60s';
 DO $hardening$
 DECLARE
-  retained constant text[] := ARRAY['AdminAuditLog','AdminUser','BlogArticle','BlogImage','Category','NotificationOutbox','Order','OrderDeliveryLocation','OrderItem','Product','ProductCategory','ProductMedia','ProductSpace','RateLimitBucket','Review','Session','StoreSettings','_prisma_migrations'];
+  retained constant text[] := ARRAY['AdminAuditLog','AdminUser','BlogArticle','BlogImage','Category','NotificationOutbox','Order','OrderDeliveryLocation','OrderItem','Product','ProductCategory','ProductMedia','RateLimitBucket','Review','Session','StoreSettings','qleaves_schema_migrations'];
   legacy constant text[] := ARRAY['Inventory','InventoryMovement'];
   actual text[];
   expected text[];
@@ -24,7 +24,8 @@ BEGIN
     WHERE n.nspname='public' AND c.relkind IN ('r','p');
   IF actual IS NULL THEN RAISE EXCEPTION 'No application tables found'; END IF;
   expected := retained;
-  IF actual @> legacy THEN expected := retained || legacy; END IF;
+  IF 'ReviewInvitation' = ANY(actual) THEN expected := expected || ARRAY['ReviewInvitation']; END IF;
+  IF actual @> legacy THEN expected := expected || legacy; END IF;
   IF NOT (actual @> expected AND expected @> actual AND cardinality(actual)=cardinality(expected)) THEN
     RAISE EXCEPTION 'Unexpected public table set; stop and review';
   END IF;

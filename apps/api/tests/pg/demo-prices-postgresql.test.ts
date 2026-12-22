@@ -12,7 +12,7 @@ import { resetDatabase, seededProduct, validOrder } from "../helpers";
 import { PG_TEST_URL } from "./global-setup";
 import { migrateRestoreSchema, repositoryMigrations } from "../../scripts/backup";
 
-const migration = readFileSync(fileURLToPath(new URL("../../prisma/postgresql/migrations/9c_unset_demo_prices/migration.sql", import.meta.url)), "utf8");
+const migration = readFileSync(fileURLToPath(new URL("../../database/postgresql/migrations/9c_unset_demo_prices/migration.sql", import.meta.url)), "utf8");
 
 describe("demo prices set to 0 (migration 9c)", () => {
   afterAll(() => closePool());
