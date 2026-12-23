@@ -299,6 +299,10 @@ export async function updateOrderStatus(id: string, status: OrderStatusInput, ac
       }
     }
 
+    if (persistedStatus === "DELIVERED" && (order.priceConfirmationPending || order.items.some((item) => item.priceToConfirm && !item.priceConfirmedAt))) {
+      throw new ApiError(409, "PRICE_CONFIRMATION_PENDING", "Confirm all outdoor plant surcharges before marking this order delivered");
+    }
+
     // Parent row is locked before reading state and financial history. All writes use the same transaction.
     await updateLockedOrder(tx,id,{status:persistedStatus,...(restore?(keepPayment?{refundRequiredAt:null}:{paymentStatus:"PENDING",transactionReference:null,paymentVerifiedAt:null,paymentVerifiedBy:null}):{})});
     if (persistedStatus === "DELIVERED" && currentStatus !== "DELIVERED") {
@@ -432,8 +436,9 @@ export async function confirmDeliveryFee(id: string, deliveryFeeQar: number, act
   });
 }
 
-// The admin enters the unit price agreed with the customer for each plant sold at a starting price. It replaces the
-// starting price on the order. It can be corrected until the order is paid; every change is recorded.
+// The admin enters an additional surcharge per unit for each plant sold at a starting price.
+// Base price is recoverable as (unitPriceQar - priceSurchargeQar), so correcting a surcharge before
+// payment replaces the previous surcharge rather than accumulating on top of it.
 export async function confirmPrices(id: string, prices: ConfirmPricesInput["items"], actor: Actor) {
   return transaction(async tx => {
     const order = await readAdminOrder(id,tx,true);
@@ -441,17 +446,34 @@ export async function confirmPrices(id: string, prices: ConfirmPricesInput["item
     if (order.status === "CANCELLED") throw new ApiError(409, "ORDER_CLOSED", "A declined order cannot be changed");
     if (order.paymentStatus === "PAID") throw new ApiError(409, "PRICE_FINAL", "This order is already paid, so its prices can no longer be changed");
 
-    const agreed = new Map(prices.map(price => [price.orderItemId, price.unitPriceQar]));
+    const surcharges = new Map(prices.map(price => [price.orderItemId, price.surchargeQar]));
     const toConfirm = order.items.filter(item => item.priceToConfirm);
-    if (!toConfirm.length || agreed.size !== prices.length || agreed.size !== toConfirm.length || !toConfirm.every(item => agreed.has(item.id))) {
-      throw new ApiError(400, "INVALID_PRICE_CONFIRMATION", "Enter a price for each plant that needs confirmation, once");
+    if (!toConfirm.length || surcharges.size !== prices.length || surcharges.size !== toConfirm.length || !toConfirm.every(item => surcharges.has(item.id))) {
+      throw new ApiError(400, "INVALID_PRICE_CONFIRMATION", "Enter a surcharge for each plant that needs confirmation, once");
     }
-    const subtotalQar = order.items.reduce((total, item) => total + (agreed.get(item.id) ?? item.unitPriceQar) * item.quantity, 0);
+
+    const updatedUnits = new Map<string, { unitPriceQar: number; surchargeQar: number }>();
+    for (const item of toConfirm) {
+      const baseUnitPriceQar = item.unitPriceQar - (item.priceSurchargeQar ?? 0);
+      const surchargeQar = surcharges.get(item.id)!;
+      const newUnitPriceQar = baseUnitPriceQar + surchargeQar;
+      if (!Number.isSafeInteger(newUnitPriceQar) || newUnitPriceQar <= 0 || newUnitPriceQar > 2147483647) {
+        throw new ApiError(400, "VALIDATION_ERROR", "Unit price is out of range");
+      }
+      updatedUnits.set(item.id, { unitPriceQar: newUnitPriceQar, surchargeQar });
+    }
+
+    const subtotalQar = order.items.reduce((total, item) => total + (updatedUnits.get(item.id)?.unitPriceQar ?? item.unitPriceQar) * item.quantity, 0);
     if (!Number.isSafeInteger(subtotalQar) || subtotalQar > 2147483647) throw new ApiError(400, "VALIDATION_ERROR", "Order total is too large");
 
     const now = new Date();
     for (const item of toConfirm) {
-      await execute('UPDATE public."OrderItem" SET "unitPriceQar"=$1,"priceConfirmedAt"=$2,"priceConfirmedBy"=$3 WHERE "id"=$4', [agreed.get(item.id)!,now,actor.name,item.id], tx);
+      const next = updatedUnits.get(item.id)!;
+      await execute(
+        'UPDATE public."OrderItem" SET "unitPriceQar"=$1,"priceSurchargeQar"=$2,"priceConfirmedAt"=$3,"priceConfirmedBy"=$4 WHERE "id"=$5',
+        [next.unitPriceQar, next.surchargeQar, now, actor.name, item.id],
+        tx,
+      );
     }
     await updateLockedOrder(tx,id,{subtotalQar,priceConfirmationPending:false,...(order.deliveryFeeConfirmedAt?{}:{deliveryChargePending:deliveryChargeToConfirm(subtotalQar)})});
     await insertAudit(tx,auditRow(actor,"order.price",order,{subtotalQar:{from:order.subtotalQar,to:subtotalQar}}));

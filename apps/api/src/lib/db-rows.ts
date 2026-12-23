@@ -204,6 +204,7 @@ export interface OrderDeliveryLocationRow {
 }
 export interface OrderItemRow {
   priceToConfirm: boolean;
+  priceSurchargeQar: number;
   priceConfirmedAt: Date | null;
   priceConfirmedBy: string | null;
   id: string;
@@ -223,11 +224,29 @@ export interface ReviewRow {
   imageUrl: string | null;
   productId: string | null;
   orderItemId: string | null;
+  orderId: string | null;
   reviewedAt: Date | null;
   location: string | null;
   label: string | null;
   sortOrder: number;
   published: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface ReviewProductRow {
+  reviewId: string;
+  productId: string;
+  createdAt: Date;
+}
+export interface OrderReviewInvitationRow {
+  id: string;
+  orderId: string;
+  tokenHash: string;
+  tokenCipher: string;
+  expiresAt: Date;
+  sentAt: Date | null;
+  submittedAt: Date | null;
+  revokedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

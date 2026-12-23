@@ -22,7 +22,7 @@ export function ReviewSheet({ review }: { review: StoryReview }) {
   const t = content.home.stories;
   const [photoFailed, setPhotoFailed] = useState(false);
   const photo = review.imageUrl && !photoFailed ? review.imageUrl : null;
-  const productName = review.product ? (isArabic && review.product.nameAr?.trim() ? review.product.nameAr : review.product.name) : null;
+  const products = review.products?.length ? review.products : review.product ? [review.product] : [];
   const date = review.reviewedAt
     ? new Date(`${review.reviewedAt}T00:00:00Z`).toLocaleDateString(isArabic ? "ar-QA" : "en-GB", { month: "long", year: "numeric", timeZone: "UTC" })
     : null;
@@ -44,8 +44,22 @@ export function ReviewSheet({ review }: { review: StoryReview }) {
       <footer className="story-sheet__by">
         <Rating value={review.rating} label={t.rating(review.rating)} />
         <cite className="story-sheet__name" dir="auto">{review.customerName}</cite>
-        {review.product && productName ? (
-          <Link className="story-sheet__product" to={`/plants/${review.product.slug}`}>{t.about} {productName}</Link>
+        {products.length === 1 ? (
+          <Link className="story-sheet__product" to={`/plants/${products[0].slug}`}>
+            {t.about} {isArabic && products[0].nameAr?.trim() ? products[0].nameAr : products[0].name}
+          </Link>
+        ) : products.length > 1 ? (
+          <span className="story-sheet__product">
+            {t.about}{" "}
+            {products.map((product, index) => (
+              <span key={product.slug}>
+                {index > 0 ? ", " : ""}
+                <Link to={`/plants/${product.slug}`}>
+                  {isArabic && product.nameAr?.trim() ? product.nameAr : product.name}
+                </Link>
+              </span>
+            ))}
+          </span>
         ) : null}
         {date ? <time className="story-sheet__date" dateTime={review.reviewedAt ?? undefined}>{date}</time> : null}
       </footer>

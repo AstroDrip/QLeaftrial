@@ -144,4 +144,40 @@ describe("customer product reviews and Customer Stories moderation", () => {
     expect(retained.body.items.find((item: { id: string }) => item.id === review.id)).toMatchObject({ id: review.id, productId: null });
     expect((await request(createApp()).get("/api/v1/reviews")).body.items).toHaveLength(0);
   });
+
+  it("shares one order-level Review across all associated products without duplicating stories or double-counting", async () => {
+    const p1 = await seededProduct("house-plant");
+    const p2 = await seededProduct("snake-plant");
+    const admin = await loggedInAgent();
+    const app = createApp();
+
+    const order = await request(app).post("/api/v1/orders")
+      .set("Idempotency-Key", `multi-story-${randomUUID()}`)
+      .send(validOrder({ items: [{ productId: p1.id, quantity: 2 }, { productId: p2.id, quantity: 1 }] })).expect(201);
+    await admin.patch(`/api/v1/admin/orders/${order.body.id}/status`).send({ status: "DELIVERED" }).expect(200);
+
+    const review = await fixtureWriteRow<ReviewRow>(
+      `INSERT INTO public."Review" ("id","customerName","body","rating","imageUrl","productId","orderItemId","orderId","reviewedAt","published","sortOrder","updatedAt")
+       VALUES ($1,'Multi Buyer',$2,5,NULL,NULL,NULL,$3,$4,true,0,$4) RETURNING *`,
+      [randomUUID(), validBody, order.body.id, new Date()],
+    );
+    await fixtureWrite(`INSERT INTO public."ReviewProduct" ("reviewId","productId") VALUES ($1,$2),($1,$3)`, [review.id, p1.id, p2.id]);
+
+    for (const product of [p1, p2]) {
+      const feed = await request(app).get(`/api/v1/products/${product.id}/reviews`).expect(200);
+      expect(feed.body.summary).toMatchObject({ averageRating: 5, reviewCount: 1, distribution: { 5: 1 } });
+      expect(feed.body.items).toHaveLength(1);
+      expect(feed.body.items[0]).toMatchObject({ id: review.id, verifiedPurchase: true });
+    }
+
+    const stories = await request(app).get("/api/v1/reviews").expect(200);
+    expect(stories.body.items.filter((item: { id: string }) => item.id === review.id)).toHaveLength(1);
+    expect(stories.body.items[0].products).toHaveLength(2);
+
+    await admin.patch(`/api/v1/admin/reviews/${review.id}`).send({ rating: 4 }).expect(200);
+    for (const product of [p1, p2]) {
+      const feed = await request(app).get(`/api/v1/products/${product.id}/reviews`).expect(200);
+      expect(feed.body.summary).toMatchObject({ averageRating: 4, reviewCount: 1, distribution: { 4: 1 } });
+    }
+  });
 });

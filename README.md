@@ -57,10 +57,65 @@ and migrations are retained and must not be rewritten or run against an
 incompatible schema. Render hosting changes retain Supabase rather than copying
 production data to a new database.
 
-The Vercel build verifies all 24 project-managed PostgreSQL migrations against the database migration ledger and stops if any migration is missing or has a different checksum. For destructive
+The Vercel build verifies all 29 project-managed PostgreSQL migrations against the database migration ledger and stops if any migration is missing or has a different checksum. For destructive
 migrations, rehearse on a disposable database, verify backups and plan a
 coordinated application/database cutover before applying the migration.
 
 ## SEO implementation
 
 Initial route metadata is rendered by `apps/api/src/modules/seo/page-metadata.ts` before the storefront JavaScript loads. Keep its shared page copy in `apps/api/src/lib/public-page-seo.ts` synchronized through imports in the web pages. Product schemas use public product data and published reviews only; offers require ordering to be enabled and a positive saved price. Never infer stock, ratings or prices. Category indexing requires an active category tree, published products and collection copy. The `test-test` article remains directly reachable but is noindexed and excluded from public listings and the sitemap. See [SEO decisions](docs/seo/SEO_DECISIONS.md).
+
+## Order-level reviews and outdoor plant price confirmation
+
+### Why the changes exist
+
+- **Order-level customer reviews:** The earlier review workflow sent one combined email containing separate review links for each order item. Customers now receive one private order-level link, submit one rating and one comment, and the resulting `Review` record is associated with every distinct purchased product in the order.
+- **Additive outdoor plant surcharges and delivery protection:** The earlier outdoor price-confirmation flow replaced the item's unit price outright. The admin now enters an additional per-unit surcharge on top of the original saved unit price, and the backend refuses to transition an order to `DELIVERED` until all required outdoor surcharges are confirmed.
+
+### Order-level review architecture
+
+- **Database model (`9r_order_level_reviews`):**
+  - `Review.orderId` links an order-level review to its `Order` (`ON DELETE SET NULL`), with a partial unique index preventing more than one order-level review per order.
+  - `ReviewProduct(reviewId, productId)` stores the many-to-many association between one `Review` and each distinct purchased product (`ON DELETE CASCADE` on both sides, so deleting a product removes only the join row while preserving the `Review`).
+  - `OrderReviewInvitation` stores one active invitation per delivered order (`WHERE "revokedAt" IS NULL`), with SHA-256 `tokenHash` and AES-256-GCM `tokenCipher`, RLS enabled, and privileges revoked from `PUBLIC`, `anon`, and `authenticated`.
+- **Lifecycle & email:**
+  - `createDeliveryReviewInvitations` (`apps/api/src/modules/reviews/review-invitations.service.ts`) creates at most one active `OrderReviewInvitation` and one `REVIEW_INVITE` outbox job (`order-review-invitation:<id>`) when an order transitions to `DELIVERED` and has a non-empty customer email. Orders without a customer email deliver normally without creating a customer invitation.
+  - `revokeDeliveryReviewInvitations` revokes unused invitations when an order moves back from `DELIVERED`; re-delivery issues a fresh invitation and token, while already-reviewed orders are never re-invited.
+  - `sendReviewInvitationEmail` sends one bilingual email with one `/review#token=...` CTA link listing all purchased plants and safely no-ops legacy `review-invitation:` / `review-batch:` job keys.
+  - `submitGuestReview` locks the parent `Order` row first and `OrderReviewInvitation` second, inserts one `Review` and one `ReviewProduct` row per distinct product, and marks the invitation submitted.
+  - `listProductReviews` (`apps/api/src/modules/reviews/public-review.service.ts`) and `listPublishedReviews` / `listAdminReviews` (`apps/api/src/modules/reviews/review.service.ts`) include both legacy `Review.productId` rows and `ReviewProduct` rows without duplicating reviews or double-counting ratings.
+
+### Additive outdoor plant surcharges
+
+- **Storage (`9s_outdoor_price_surcharges`):** `OrderItem.priceSurchargeQar` (`INTEGER NOT NULL DEFAULT 0`, `CHECK ("priceSurchargeQar" >= 0)`) records the per-unit surcharge. `OrderItem.unitPriceQar` always stores the effective unit price, and the original snapshot price is recoverable as `unitPriceQar - priceSurchargeQar`.
+- **Calculation (`confirmPrices` in `apps/api/src/modules/orders/order.service.ts`):**
+  - Example: base unit price `300` QAR + surcharge `80` QAR = `380` QAR per unit (`760` QAR for quantity `2`).
+  - A surcharge of `0` is valid and confirms the starting price.
+  - Correcting a confirmed surcharge before payment (e.g. `80` → `20`) recovers the base (`380 - 80 = 300`) and applies the new surcharge (`300 + 20 = 320`), never accumulating on top of the old surcharge.
+  - `acceptEditedOrder` preserves unchanged lines and their surcharges, resets substituted outdoor lines to surcharge `0` (unconfirmed), and clears `priceConfirmationPending` when unconfirmed outdoor lines are removed.
+
+### Delivery protection
+
+- `updateOrderStatus` (`apps/api/src/modules/orders/order.service.ts`) enforces inside the row-locked transaction that an order cannot move to `DELIVERED` (including via the `completed` alias) if `order.priceConfirmationPending` is true or any `priceToConfirm` item has `priceConfirmedAt IS NULL`, returning HTTP `409` (`PRICE_CONFIRMATION_PENDING`) before any status update, review invitation, or sheet sync occurs.
+- `AdminOrdersPage.tsx` and `OrderDeliveryAndSheet.tsx` disable the **Mark delivered** action with a bilingual explanation while outdoor surcharges remain pending, and display the `Base + Surcharge = Final` breakdown.
+
+### Key files
+
+- Migrations: `apps/api/database/postgresql/migrations/9r_order_level_reviews/migration.sql`, `apps/api/database/postgresql/migrations/9s_outdoor_price_surcharges/migration.sql`
+- Review backend: `apps/api/src/modules/reviews/review-invitations.service.ts`, `review.service.ts`, `public-review.service.ts`, `review.schemas.ts`
+- Order & surcharge backend: `apps/api/src/modules/orders/order.service.ts`, `order.schemas.ts`, `apps/api/src/lib/db-rows.ts`, `apps/api/src/lib/schema-check.ts`
+- Frontend: `apps/web/src/features/reviews/ReviewSubmissionPage.tsx`, `ReviewSheet.tsx`, `ProductReviewsSection.tsx`, `apps/web/src/features/admin/OrderDeliveryAndSheet.tsx`, `AdminOrdersPage.tsx`, `AdminReviewsPage.tsx`
+- Tests: `apps/api/tests/pg/review-invitations-postgresql.test.ts`, `reviews-product-stories-postgresql.test.ts`, `outdoor-pricing-postgresql.test.ts`, `apps/web/src/features/reviews/ReviewSubmissionPage.test.tsx`, `apps/web/src/features/admin/OrderDeliveryAndSheet.test.tsx`, `AdminOrdersPage.test.tsx`
+
+### Verification
+
+Run focused and full checks against disposable PostgreSQL (never apply production migrations or deploy without explicit approval):
+
+```powershell
+npm run test:pg -w @qleaves/api
+npm test
+npm run typecheck
+npm run typecheck:tools -w @qleaves/api
+npm run typecheck:e2e -w @qleaves/web
+npm run build
+```

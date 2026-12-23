@@ -360,12 +360,26 @@ function OrderCard({
           </>
         ) : null}
 
-        {isAccepted ? (
-          <>
-            <button type="button" className="primary-button primary-button--secondary" onClick={() => onStatusChange(order.id, "PENDING")}>{isArabic ? "إعادة إلى المعلق" : "Back to Pending"}</button>
-            <button type="button" className="primary-button" onClick={() => onStatusChange(order.id, "DELIVERED")}>{isArabic ? "تحديد الطلب كمُسلَّم" : "Mark delivered"}</button>
-          </>
-        ) : null}
+        {isAccepted ? (() => {
+          const deliveryBlockedByPrices = Boolean(order.priceConfirmationPending) || order.items.some((item) => item.priceToConfirm && !item.priceConfirmedAt);
+          return (
+            <>
+              <button type="button" className="primary-button primary-button--secondary" onClick={() => onStatusChange(order.id, "PENDING")}>{isArabic ? "إعادة إلى المعلق" : "Back to Pending"}</button>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={deliveryBlockedByPrices}
+                title={deliveryBlockedByPrices ? (isArabic ? "أكد الرسوم الإضافية للنباتات الخارجية أولاً" : "Confirm outdoor plant surcharges first") : undefined}
+                onClick={() => onStatusChange(order.id, "DELIVERED")}
+              >{isArabic ? "تحديد الطلب كمُسلَّم" : "Mark delivered"}</button>
+              {deliveryBlockedByPrices ? (
+                <p className="admin-order-note">
+                  {isArabic ? "أكد الرسوم الإضافية للنباتات الخارجية قبل تحديد الطلب كمُسلَّم." : "Confirm all outdoor plant surcharges before marking this order delivered."}
+                </p>
+              ) : null}
+            </>
+          );
+        })() : null}
 
         {canRestore ? (
           <button type="button" className="primary-button primary-button--secondary"

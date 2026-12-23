@@ -23,7 +23,7 @@ export function validateReleaseBoundary(history: unknown[], tables: string[], or
 
   const expected = phase === "post"
     ? []
-    : [...legacyPending, "9m_review_invitations", "9n_review_invitation_security", "9o_outdoor_price_confirmation", "9p_care_templates", "9q_optional_order_email"];
+    : [...legacyPending, "9m_review_invitations", "9n_review_invitation_security", "9o_outdoor_price_confirmation", "9p_care_templates", "9q_optional_order_email", "9r_order_level_reviews", "9s_outdoor_price_surcharges"];
   if (JSON.stringify(pending) !== JSON.stringify(expected)) throw new Error("Unexpected pending migration set for the requested phase");
   if (orderColumns.includes("archivedAt") !== (["post", "pre-framing", "pre-cleanup"].includes(phase))) throw new Error("Unexpected Order archive column state");
   if (mediaColumns.includes("catalogueCrop") !== (["post", "pre-cleanup"].includes(phase))) throw new Error("Unexpected ProductMedia crop column state");
@@ -32,8 +32,12 @@ export function validateReleaseBoundary(history: unknown[], tables: string[], or
   }
   const invitationExpected = phase === "post";
   if (tables.includes("ReviewInvitation") !== invitationExpected) throw new Error("Unexpected ReviewInvitation table state");
+  if (tables.includes("OrderReviewInvitation") !== invitationExpected) throw new Error("Unexpected OrderReviewInvitation table state");
+  if (tables.includes("ReviewProduct") !== invitationExpected) throw new Error("Unexpected ReviewProduct table state");
   if (tables.includes("CareTemplate") !== invitationExpected) throw new Error("Unexpected CareTemplate table state");
   if (reviewColumns.includes("orderItemId") !== invitationExpected) throw new Error("Unexpected Review.orderItemId column state");
+  if (reviewColumns.includes("orderId") !== invitationExpected) throw new Error("Unexpected Review.orderId column state");
+  if (orderItemColumns.includes("priceSurchargeQar") !== invitationExpected) throw new Error("Unexpected OrderItem.priceSurchargeQar column state");
   if (tables.includes("ProductSpace") !== (phase !== "post")) throw new Error("Unexpected ProductSpace table state");
   for (const name of ["costPrice", "compareAtPriceQar", "potIncluded", "placement"]) {
     if (productColumns.includes(name) !== (phase !== "post")) throw new Error(`Unexpected Product column state: ${name}`);
@@ -70,6 +74,7 @@ export async function inspectRelease(db: pg.Client, phase: Phase) {
     if (phase === "post") {
       await assertReviewInvitationSecurity(db);
       await assertReviewInvitationSecurity(db, "CareTemplate");
+      await assertReviewInvitationSecurity(db, "OrderReviewInvitation");
     }
     const policies = (await db.query("select schemaname, tablename, count(*)::int as count from pg_policies where schemaname in ('public','storage') group by schemaname, tablename order by schemaname, tablename")).rows;
     const unvalidated = (await db.query("select count(*)::int as count from pg_constraint c join pg_namespace n on n.oid=c.connamespace where n.nspname='public' and not c.convalidated")).rows[0].count;

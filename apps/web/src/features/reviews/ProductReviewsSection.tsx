@@ -47,7 +47,7 @@ export function ProductReviewsSection({ data, isLoading, isError, onRetry, isAra
           <div>
             <p className="eyebrow">{isArabic ? "آراء العملاء" : "Customer notes"}</p>
             <h2 id="product-reviews-heading">{isArabic ? "ماذا يقول العملاء عن هذا النبات؟" : "What customers say about this plant"}</h2>
-            <p>{isArabic ? "تقييمات العملاء المنشورة لهذا المنتج فقط." : "Published customer reviews for this product."}</p>
+            <p>{isArabic ? "تقييمات العملاء المنشورة من الطلبات المكتملة والمشترين السابقين." : "Published customer reviews from verified orders and past buyers."}</p>
           </div>
           <div className="product-reviews__summary" aria-live="polite">
             <strong>{count ? (summary?.averageRating ?? 0).toFixed(1) : "—"}</strong>

@@ -82,7 +82,7 @@ export function ReviewSubmissionPage() {
       <Seo title={isArabic ? "تقييم مشترياتك | QLeaves" : "Review your purchase | QLeaves"} description={isArabic ? "شارك تجربتك مع نباتك من QLeaves." : "Share your experience with your QLeaves plant."} path="/review" noIndex />
       <div className="review-submission__panel">
         <p className="eyebrow">QLeaves · {isArabic ? "تجربة العملاء" : "Customer care"}</p>
-        <h1>{isArabic ? "شاركنا رأيك في نباتك" : "How is your plant doing?"}</h1>
+        <h1>{isArabic ? "شاركنا رأيك في طلبك" : "How was your order?"}</h1>
 
         {!tokenRead ? (
           <p role="status">{isArabic ? "جارٍ التحقق من رابط الدعوة…" : "Checking your private invitation…"}</p>
@@ -92,11 +92,11 @@ export function ReviewSubmissionPage() {
             <p>{isArabic ? "يمكنك تقييم المنتج بعد تسليمه باستخدام رابط الدعوة المرسل إلى بريدك الإلكتروني. افتح الرابط من رسالة QLeaves لإرسال تقييمك دون إنشاء حساب." : "Reviews are available after delivery through the private invitation sent to your order email. Open that QLeaves email link to submit without creating an account."}</p>
           </div>
         ) : invitation.isPending ? (
-          <p role="status">{isArabic ? "جارٍ تحميل المنتج…" : "Loading your plant…"}</p>
+          <p role="status">{isArabic ? "جارٍ تحميل تفاصيل الطلب…" : "Loading your order plants…"}</p>
         ) : invitation.isError ? (
           <div className="review-submission__notice" role="alert">
             <h2>{isExpired ? (isArabic ? "انتهت صلاحية الرابط" : "This invitation has expired") : isAlreadyUsed ? (isArabic ? "تم إرسال تقييمك مسبقًا" : "This review was already submitted") : (isArabic ? "تعذر التحقق من الرابط" : "This invitation could not be verified")}</h2>
-            <p>{isExpired ? (isArabic ? "لأمان حسابك، لا يمكن استخدام هذا الرابط مرة أخرى. تواصل مع QLeaves للمساعدة." : "This private link can no longer be used. Contact QLeaves for help.") : isAlreadyUsed ? (isArabic ? "شكرًا لمشاركة تجربتك. لا يمكن إرسال أكثر من تقييم واحد لكل منتج في الطلب." : "Thank you for sharing your experience. Only one review is allowed for each purchased order item.") : friendlyError(inviteError, isArabic ? "ar" : "en")}</p>
+            <p>{isExpired ? (isArabic ? "لأمان حسابك، لا يمكن استخدام هذا الرابط مرة أخرى. تواصل مع QLeaves للمساعدة." : "This private link can no longer be used. Contact QLeaves for help.") : isAlreadyUsed ? (isArabic ? "شكرًا لمشاركة تجربتك. لا يمكن إرسال أكثر من تقييم واحد لكل طلب." : "Thank you for sharing your experience. Only one review is allowed per order.") : friendlyError(inviteError, isArabic ? "ar" : "en")}</p>
           </div>
         ) : success ? (
           <div className="review-submission__success" role="status">
@@ -106,12 +106,24 @@ export function ReviewSubmissionPage() {
           </div>
         ) : invitation.data ? (
           <form className="review-submission__form" onSubmit={submitForm}>
-            <div className="review-submission__product">
-              {invitation.data.product.imageUrl ? <img src={invitation.data.product.imageUrl} alt={invitation.data.product.name} /> : <span aria-hidden="true">🌿</span>}
-              <div><strong>{isArabic && invitation.data.product.nameAr ? invitation.data.product.nameAr : invitation.data.product.name}</strong><small>{isArabic ? `التقييم باسم ${invitation.data.customerName}` : `Reviewing as ${invitation.data.customerName}`}</small></div>
+            <div className="review-submission__products">
+              {invitation.data.products.map((product) => (
+                <div className="review-submission__product" key={product.slug}>
+                  {product.imageUrl ? <img src={product.imageUrl} alt={isArabic && product.nameAr ? product.nameAr : product.name} /> : <span aria-hidden="true">🌿</span>}
+                  <div>
+                    <strong>{isArabic && product.nameAr ? product.nameAr : product.name}</strong>
+                    <small>{isArabic ? `الكمية: ${product.quantity}` : `Qty: ${product.quantity}`}</small>
+                  </div>
+                </div>
+              ))}
             </div>
+            <p className="review-submission__order-note">
+              {isArabic
+                ? `التقييم باسم ${invitation.data.customerName} — سيتم إرسال تقييم واحد لهذا الطلب وسيظهر على صفحات النباتات المشتراة.`
+                : `Reviewing as ${invitation.data.customerName} — submit one review for your order; it will appear on each purchased plant page.`}
+            </p>
             <fieldset className="review-submission__rating">
-              <legend>{isArabic ? "كيف تقيّم هذا النبات؟" : "How would you rate this plant?"}</legend>
+              <legend>{isArabic ? "كيف تقيّم طلبك؟" : "How would you rate your order?"}</legend>
               <div role="radiogroup" aria-label={isArabic ? "تقييم من نجمة إلى خمس نجوم" : "Rating from one to five stars"}>
                 {STARS.map(value => <button key={value} type="button" role="radio" aria-checked={rating === value} aria-label={isArabic ? `${value} نجوم` : `${value} ${value === 1 ? "star" : "stars"}`} onClick={() => setRating(value)}>{rating >= value ? "★" : "☆"}</button>)}
               </div>

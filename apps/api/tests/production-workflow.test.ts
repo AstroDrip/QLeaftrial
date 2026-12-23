@@ -98,9 +98,9 @@ describe("production PostgreSQL workflow", () => {
   it("validates all reviewed PostgreSQL migrations without a live database", async()=>{
     const {readSqlMigrations}=await import('../scripts/sql-migrations.js');
     const migrations=readSqlMigrations();
-    expect(migrations).toHaveLength(27);
+    expect(migrations).toHaveLength(29);
     expect(migrations[0].name).toBe('0_init');
-    expect(migrations.at(-1)?.name).toBe("9q_optional_order_email");
+    expect(migrations.at(-1)?.name).toBe("9s_outdoor_price_surcharges");
   });
 
   it("requires a PostgreSQL URL before selecting the production client", async () => {

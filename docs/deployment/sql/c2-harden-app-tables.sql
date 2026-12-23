@@ -25,6 +25,8 @@ BEGIN
   IF actual IS NULL THEN RAISE EXCEPTION 'No application tables found'; END IF;
   expected := retained;
   IF 'ReviewInvitation' = ANY(actual) THEN expected := expected || ARRAY['ReviewInvitation']; END IF;
+  IF 'OrderReviewInvitation' = ANY(actual) THEN expected := expected || ARRAY['OrderReviewInvitation']; END IF;
+  IF 'ReviewProduct' = ANY(actual) THEN expected := expected || ARRAY['ReviewProduct']; END IF;
   IF 'CareTemplate' = ANY(actual) THEN expected := expected || ARRAY['CareTemplate']; END IF;
   IF actual @> legacy THEN expected := expected || legacy; END IF;
   IF NOT (actual @> expected AND expected @> actual AND cardinality(actual)=cardinality(expected)) THEN

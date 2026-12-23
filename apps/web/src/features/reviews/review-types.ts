@@ -1,10 +1,13 @@
+export type StoryProduct = { slug: string; name: string; nameAr?: string | null };
+
 // Customer Stories and product reviews share the same public moderation record.
 export type StoryReview = {
   customerName: string;
   body: string;
   rating: number;
   imageUrl: string | null;
-  product: { slug: string; name: string; nameAr?: string | null } | null;
+  product: StoryProduct | null;
+  products?: StoryProduct[];
   reviewedAt: string | null;
   location: string | null;
   label: string | null;
@@ -33,20 +36,21 @@ export type ProductReviewsResponse = {
   items: ProductReview[];
 };
 
+export type ReviewInvitationProduct = {
+  slug: string;
+  name: string;
+  nameAr: string | null;
+  imageUrl: string | null;
+  quantity: number;
+};
+
 export type ReviewInvitation = {
-  product: {
-    slug: string;
-    name: string;
-    nameAr: string | null;
-    imageUrl: string | null;
-  };
+  products: ReviewInvitationProduct[];
   customerName: string;
   expiresAt: string;
 };
 
 export type GuestReviewSubmission = {
   id: string;
-  productSlug: string;
-  productName: string;
   submitted: true;
 };

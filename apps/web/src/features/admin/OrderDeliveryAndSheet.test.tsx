@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OrderDeliveryAndSheet } from "./OrderDeliveryAndSheet";
 import { adminApi, type AdminOrder, type OrderNotification } from "./admin-api";
 
-vi.mock("./admin-api", () => ({ adminApi: { retryNotification: vi.fn(), confirmDeliveryFee: vi.fn(), syncOrderToSheet: vi.fn() } }));
+vi.mock("./admin-api", () => ({ adminApi: { retryNotification: vi.fn(), confirmDeliveryFee: vi.fn(), confirmPrices: vi.fn(), syncOrderToSheet: vi.fn() } }));
 
 const order = (status: OrderNotification["status"] | null) => ({
   id: "o1", orderNumber: "QL-1", status: "PENDING", deliveryFeeQar: 0,
@@ -41,5 +41,31 @@ describe("order email status in admin", () => {
     expect(screen.getByTestId("order-email-status")).toHaveTextContent("Order email was not delivered");
     await userEvent.click(screen.getByRole("button", { name: "Send again" }));
     await waitFor(() => expect(adminApi.retryNotification).toHaveBeenCalledWith("n1"));
+  });
+
+  it("submits additive per-unit surcharge (including 0) and displays base + surcharge = final price", async () => {
+    const outdoorOrder = {
+      id: "o2",
+      orderNumber: "QL-2",
+      status: "CONFIRMED",
+      deliveryFeeQar: 0,
+      priceConfirmationPending: true,
+      items: [
+        { id: "oi-1", productId: "p1", productName: "Olive Tree", sku: "OLV", quantity: 2, unitPriceQar: 300, priceToConfirm: true, priceSurchargeQar: 0 },
+      ],
+    } as AdminOrder;
+    vi.mocked(adminApi.confirmPrices).mockResolvedValue(outdoorOrder);
+
+    show(outdoorOrder);
+    const input = screen.getByLabelText("Additional surcharge per plant unit: Olive Tree (QAR)");
+    expect(input).toHaveValue(0);
+    expect(screen.getByText("Base: 300 QAR + Surcharge: 0 QAR = Final: 300 QAR per plant")).toBeInTheDocument();
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "80");
+    expect(screen.getByText("Base: 300 QAR + Surcharge: 80 QAR = Final: 380 QAR per plant")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Confirm prices" }));
+    await waitFor(() => expect(adminApi.confirmPrices).toHaveBeenCalledWith("o2", [{ orderItemId: "oi-1", surchargeQar: 80 }]));
   });
 });

@@ -233,6 +233,8 @@ const reviewInvitationSecurityMigration = "9n_review_invitation_security";
 const priceConfirmationMigration = "9o_outdoor_price_confirmation";
 const careTemplateMigration = "9p_care_templates";
 const optionalOrderEmailMigration = "9q_optional_order_email";
+const orderLevelReviewsMigration = "9r_order_level_reviews";
+const outdoorPriceSurchargesMigration = "9s_outdoor_price_surcharges";
 
 const reviewedUpgrades = new Set([
   inventoryRemoval,
@@ -243,7 +245,9 @@ const reviewedUpgrades = new Set([
   reviewInvitationSecurityMigration,
   priceConfirmationMigration,
   careTemplateMigration,
-  optionalOrderEmailMigration
+  optionalOrderEmailMigration,
+  orderLevelReviewsMigration,
+  outdoorPriceSurchargesMigration
 ]);
 
 /** No other schema changes are authorized by this local-copy operation. */
@@ -275,7 +279,8 @@ export function assertLocalUpgrade(before: Backup, after: Backup): void {
   const created = new Set(
   [
     ...(applied.includes(reviewInvitationMigration) ? ["ReviewInvitation"] : []),
-    ...(applied.includes(careTemplateMigration) ? ["CareTemplate"] : [])
+    ...(applied.includes(careTemplateMigration) ? ["CareTemplate"] : []),
+    ...(applied.includes(orderLevelReviewsMigration) ? ["ReviewProduct", "OrderReviewInvitation"] : [])
   ]
 );
 const expectedTables = [
@@ -293,10 +298,11 @@ const expectedTables = [
   continue;
 }
     let expected = old.data;
-    if (table === "Review" && applied.includes(reviewInvitationMigration)) {
+    if (table === "Review" && (applied.includes(reviewInvitationMigration) || applied.includes(orderLevelReviewsMigration))) {
   expected = old.data.map(value => ({
     ...(value as Record<string, unknown>),
-    orderItemId: null
+    ...(applied.includes(reviewInvitationMigration) ? { orderItemId: null } : {}),
+    ...(applied.includes(orderLevelReviewsMigration) ? { orderId: null } : {})
   }));
 }
     if (table === "Product" && applied.includes(productCleanupMigration)) {
@@ -318,6 +324,7 @@ const expectedTables = [
         if (applied.includes(priceConfirmationMigration)) Object.assign(row, table === "Order"
           ? { priceConfirmationPending: false }
           : { priceToConfirm: false, priceConfirmedAt: null, priceConfirmedBy: null });
+        if (applied.includes(outdoorPriceSurchargesMigration) && table === "OrderItem") row.priceSurchargeQar = 0;
         return row;
       });
     }
@@ -337,7 +344,7 @@ const expectedTables = [
 
 export async function assertReviewInvitationSecurity(
   client: pg.Client,
-  table: "ReviewInvitation" | "CareTemplate" = "ReviewInvitation"
+  table: "ReviewInvitation" | "CareTemplate" | "OrderReviewInvitation" = "ReviewInvitation"
 ): Promise<void> {
   const { rows } = await client.query<{
     role_name: string;

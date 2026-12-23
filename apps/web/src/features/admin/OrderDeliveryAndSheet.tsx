@@ -83,18 +83,18 @@ export function OrderDeliveryAndSheet({ order, isArabic }: { order: AdminOrder; 
   );
 }
 
-// Plants sold at a starting price: the admin records the unit price agreed with the customer.
+// Plants sold at a starting price: the admin records an additional surcharge per unit on top of the base price.
 function PriceConfirmation({ order, isArabic, onSaved }: { order: AdminOrder; isArabic: boolean; onSaved: () => Promise<unknown> }) {
   const lines = order.items.filter((item) => item.priceToConfirm);
-  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [surcharges, setSurcharges] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const t = isArabic
-    ? { pending: "أسعار النباتات الخارجية: يجب تأكيدها مع العميل", label: (name: string) => `السعر المتفق عليه للقطعة: ${name} (ر.ق)`, save: "تأكيد الأسعار", saving: "جارٍ الحفظ…", invalid: "أدخل سعرًا صحيحًا أكبر من 0 لكل نبتة", failed: "تعذر حفظ الأسعار", done: "تم تأكيد الأسعار", change: "تغيير" }
-    : { pending: "Outdoor plant prices: to confirm with the customer", label: (name: string) => `Agreed unit price: ${name} (QAR)`, save: "Confirm prices", saving: "Saving…", invalid: "Enter a whole price above 0 for each plant", failed: "Could not save the prices", done: "Plant prices confirmed", change: "Change" };
+    ? { pending: "أسعار النباتات الخارجية: أدخل الرسوم الإضافية المتفق عليها لكل وحدة", label: (name: string) => `الرسوم الإضافية لكل وحدة نبات: ${name} (ر.ق)`, save: "تأكيد الأسعار", saving: "جارٍ الحفظ…", invalid: "أدخل رسومًا إضافية صحيحة (0 أو أكثر) لكل نبتة", failed: "تعذر حفظ الأسعار", done: "تم تأكيد أسعار النباتات", change: "تغيير" }
+    : { pending: "Outdoor plant prices: enter the agreed additional surcharge per unit", label: (name: string) => `Additional surcharge per plant unit: ${name} (QAR)`, save: "Confirm prices", saving: "Saving…", invalid: "Enter a whole surcharge of 0 or more for each plant", failed: "Could not save the prices", done: "Plant prices confirmed", change: "Change" };
   const save = useMutation({
-    mutationFn: (items: Array<{ orderItemId: string; unitPriceQar: number }>) => adminApi.confirmPrices(order.id, items),
-    onSuccess: () => { setPrices({}); setEditing(false); setError(null); return onSaved(); },
+    mutationFn: (items: Array<{ orderItemId: string; surchargeQar: number }>) => adminApi.confirmPrices(order.id, items),
+    onSuccess: () => { setSurcharges({}); setEditing(false); setError(null); return onSaved(); },
     onError: () => setError(t.failed),
   });
 
@@ -109,23 +109,38 @@ function PriceConfirmation({ order, isArabic, onSaved }: { order: AdminOrder; is
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    // An untouched box means the price shown in it.
-    const items = lines.map((item) => ({ orderItemId: item.id, unitPriceQar: Number(prices[item.id] ?? item.unitPriceQar) }));
-    if (items.some((item) => !Number.isInteger(item.unitPriceQar) || item.unitPriceQar <= 0)) { setError(t.invalid); return; }
+    const items = lines.map((item) => {
+      const savedSurcharge = item.priceSurchargeQar ?? 0;
+      return { orderItemId: item.id, surchargeQar: Number(surcharges[item.id] ?? savedSurcharge) };
+    });
+    if (items.some((item) => !Number.isInteger(item.surchargeQar) || item.surchargeQar < 0)) { setError(t.invalid); return; }
     save.mutate(items);
   }
 
   return (
     <form className="admin-order-delivery" onSubmit={submit} data-testid="price-confirmation-form">
       <p className="admin-order-delivery__note" role="note">{t.pending}</p>
-      {lines.map((item) => (
-        <div className="admin-order-delivery__row" key={item.id}>
-          <label>
-            <span>{t.label(item.productName)}</span>
-            <input type="number" inputMode="numeric" min={1} step={1} value={prices[item.id] ?? String(item.unitPriceQar)} onChange={(event) => setPrices((current) => ({ ...current, [item.id]: event.target.value }))} />
-          </label>
-        </div>
-      ))}
+      {lines.map((item) => {
+        const savedSurcharge = item.priceSurchargeQar ?? 0;
+        const baseUnitPrice = item.unitPriceQar - savedSurcharge;
+        const rawValue = surcharges[item.id] ?? String(savedSurcharge);
+        const parsed = Number(rawValue);
+        const previewSurcharge = Number.isInteger(parsed) && parsed >= 0 ? parsed : savedSurcharge;
+        const previewFinal = baseUnitPrice + previewSurcharge;
+        return (
+          <div className="admin-order-delivery__row" key={item.id}>
+            <label>
+              <span>{t.label(item.productName)}</span>
+              <input type="number" inputMode="numeric" min={0} step={1} value={rawValue} onChange={(event) => setSurcharges((current) => ({ ...current, [item.id]: event.target.value }))} />
+            </label>
+            <small className="admin-order-delivery__note">
+              {isArabic
+                ? `الأساس: ${baseUnitPrice} ر.ق + الرسوم الإضافية: ${previewSurcharge} ر.ق = النهائي: ${previewFinal} ر.ق للنبتة`
+                : `Base: ${baseUnitPrice} QAR + Surcharge: ${previewSurcharge} QAR = Final: ${previewFinal} QAR per plant`}
+            </small>
+          </div>
+        );
+      })}
       <button type="submit" className="admin-order-extras__button" disabled={save.isPending}>{save.isPending ? t.saving : t.save}</button>
       {error ? <p className="admin-order-extras__error" role="alert">{error}</p> : null}
     </form>

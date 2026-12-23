@@ -140,7 +140,7 @@ function ReviewEditor({ review, onDone }: { review: AdminReview; onDone: (saved?
               ))}
             </div>
           </fieldset>
-          {review.verifiedPurchase ? <p className="admin-product-form__full" aria-label={t.fixedProduct}>{t.fixedProduct}: {review.productName ?? draft.productId}</p> : <label>{t.product}
+          {review.verifiedPurchase ? <p className="admin-product-form__full" aria-label={t.fixedProduct}>{t.fixedProduct}: {(review.products?.length ? review.products.map((entry) => entry.name).join(", ") : review.productName) ?? draft.productId}</p> : <label>{t.product}
             <select value={draft.productId} onChange={(event) => set("productId", event.target.value)}>
               <option value="">{t.none}</option>
               {(products.data ?? []).map((product) => <option key={product.id} value={product.id}>{product.name}{product.published === false ? ` (${t.draft})` : ""}</option>)}
@@ -226,7 +226,7 @@ function ReviewRow({ review, onEdit }: { review: AdminReview; onEdit: () => void
           <span className="admin-review-card__rating" aria-label={t.rated(review.rating)}>{t.rated(review.rating)}</span>
         </div>
         <p className="admin-review-card__meta">
-          {[review.label, review.location, review.productName, review.reviewedAt].filter(Boolean).join(" · ")}
+          {[review.label, review.location, review.products?.length ? review.products.map((entry) => entry.name).join(", ") : review.productName, review.reviewedAt].filter(Boolean).join(" · ")}
         </p>
         <p className="admin-review-card__text">{review.body}</p>
         {problem ? <p role="alert" className="admin-review-editor__error">{problem}</p> : busy ? <p role="status">{isArabic ? "جارٍ الحفظ…" : "Saving…"}</p> : toggle.isSuccess ? <p role="status" className="admin-product-save-status">{isArabic ? "تم حفظ تغييرات التقييم" : "Review changes saved"}</p> : null}

@@ -7,7 +7,7 @@
 - Storefront: React + Vite. API: Node.js + Express.
 - Database: PostgreSQL only. All API database access uses direct parameterised queries through the "pg" package; schema, migration, backup and verification tools are PostgreSQL-native.
 - Production database: Supabase PostgreSQL. Local automated tests and setup use disposable PostgreSQL 17. Do not use production credentials for ordinary development.
-- Schema management: 24 project-owned PostgreSQL SQL migrations live in "apps/api/database/postgresql/migrations". The source runner verifies the ordered migration prefix and SHA-256 checksums using "qleaves_schema_migrations". Remote migrations are not automatic.
+- Schema management: 29 project-owned PostgreSQL SQL migrations live in "apps/api/database/postgresql/migrations". The source runner verifies the ordered migration prefix and SHA-256 checksums using "qleaves_schema_migrations". Remote migrations are not automatic.
 - Product data is authoritative in PostgreSQL. "apps/api/data/catalogue/" contains reviewed import/reference inputs, not a live database snapshot.
 - Product media metadata is stored in PostgreSQL "ProductMedia"; image objects are stored in Supabase Storage. Preserve existing URLs, photo ordering, crop metadata and photo-key grouping.
 - Vercel is the current production hosting path. Render work remains a separate, unapproved deployment workstream; do not edit its worktree while developing on "main".
@@ -20,6 +20,10 @@
 - The reseller checks availability manually. Do not add stock inventory or make stock availability a checkout blocker.
 - Payment methods are Cash on Delivery and manual Fawran/account transfer. A payment reference alone does not verify payment.
 - Preserve the existing order, payment, audit, notification and customer-review safeguards.
+- Customer checkout email is optional (blank/omitted email is stored as `NULL`); admin order notifications remain independent of customer email.
+- Confirmed sales reports exclude delivered orders with `priceConfirmationPending = TRUE`.
+- Customer reviews are order-level: one `OrderReviewInvitation` per delivered order (when customer email is present), one `Review` (`Review.orderId`), and `ReviewProduct` rows linking each distinct purchased product so the shared review appears once per associated product page and once in Customer Stories.
+- Outdoor plant price confirmation uses an additive per-unit surcharge (`OrderItem.priceSurchargeQar`), keeping the original unit price recoverable as `unitPriceQar - priceSurchargeQar`. Delivery (`DELIVERED` / `completed`) is blocked by the backend (`409 PRICE_CONFIRMATION_PENDING`) until all required outdoor surcharges are confirmed.
 
 ## Release and data safety
 
@@ -45,4 +49,4 @@ The normal API suite and focused PostgreSQL suite use disposable PostgreSQL fixt
 
 ## Current migration inventory
 
-The current repository contains 24 ordered PostgreSQL SQL migrations, from "0_init" through "9n_review_invitation_security".
+The current repository contains 29 ordered PostgreSQL SQL migrations, from "0_init" through "9s_outdoor_price_surcharges".

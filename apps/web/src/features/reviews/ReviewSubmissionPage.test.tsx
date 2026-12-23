@@ -12,7 +12,10 @@ vi.mock("./review-api", () => ({
 
 const TOKEN = "a".repeat(43);
 const invitation = {
-  product: { slug: "house-plant", name: "House Plant", nameAr: null, imageUrl: "/plant.webp" },
+  products: [
+    { slug: "house-plant", name: "House Plant", nameAr: null, imageUrl: "/plant.webp", quantity: 2 },
+    { slug: "snake-plant", name: "Snake Plant", nameAr: null, imageUrl: "/snake.webp", quantity: 1 },
+  ],
   customerName: "Aisha Al-Mansoori",
   expiresAt: "2027-06-01T00:00:00.000Z",
 };
@@ -29,7 +32,7 @@ describe("guest review submission page", () => {
     vi.mocked(reviewApi.inspectInvitation).mockReset();
     vi.mocked(reviewApi.submitInvitation).mockReset();
     vi.mocked(reviewApi.inspectInvitation).mockResolvedValue(invitation);
-    vi.mocked(reviewApi.submitInvitation).mockResolvedValue({ id: "review-1", productSlug: "house-plant", productName: "House Plant", submitted: true });
+    vi.mocked(reviewApi.submitInvitation).mockResolvedValue({ id: "review-1", submitted: true });
   });
   afterEach(() => {
     cleanup();
@@ -49,6 +52,10 @@ describe("guest review submission page", () => {
     renderPage();
 
     expect(await screen.findByText("House Plant")).toBeInTheDocument();
+    expect(screen.getByText("Snake Plant")).toBeInTheDocument();
+    expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Submit review" })).toHaveLength(1);
     expect(reviewApi.inspectInvitation).toHaveBeenCalledWith(TOKEN);
     expect(window.location.hash).toBe("");
     await user.click(screen.getByRole("radio", { name: "5 stars" }));
@@ -56,6 +63,7 @@ describe("guest review submission page", () => {
     await user.click(screen.getByRole("button", { name: "Submit review" }));
 
     expect(await screen.findByRole("heading", { name: "Thank you for your review" })).toBeInTheDocument();
+    expect(reviewApi.submitInvitation).toHaveBeenCalledTimes(1);
     expect(reviewApi.submitInvitation).toHaveBeenCalledWith({ token: TOKEN, rating: 5, body: "The plant arrived healthy and is growing new leaves." });
   });
 });

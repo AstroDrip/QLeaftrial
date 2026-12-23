@@ -86,7 +86,7 @@ export const acceptEditedOrderSchema = z.object({
 export const confirmPricesSchema = z.object({
   items: z.array(z.object({
     orderItemId: z.string().trim().min(1),
-    unitPriceQar: z.number().int().positive().max(1_000_000),
+    surchargeQar: z.number().int().min(0).max(1_000_000),
   }).strict()).min(1).max(50),
 }).strict();
 export type ConfirmPricesInput = z.infer<typeof confirmPricesSchema>;

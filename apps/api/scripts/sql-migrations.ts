@@ -40,6 +40,8 @@ const historical: Readonly<Record<string, string>> = {
   "9o_outdoor_price_confirmation": "028306a6ad637e8a36065171e5652d6d442021c869862b772f82e2aa4feba00d",
   "9p_care_templates": "d3c3923f4fb1bfa48e7f4fde41086e66835d367b8c0637c4492122ccf0d717cf",
   "9q_optional_order_email": "fc7160960277a8bcb2f0eab38de751846403cb0ceee44f050b3551ccd21e7ee9",
+  "9r_order_level_reviews": "a9dd3ebc75c7ef2b5ad485eaff9c781c8b42eef41d1d1729f71fa6a719dae9f7",
+  "9s_outdoor_price_surcharges": "64bd94effe64bf02526b677f129464238c06619d0afd4ebfb850c162ceca4a7c",
 };
 
 export function readSqlMigrations(): SqlMigration[] {

@@ -54,17 +54,22 @@ export const submitGuestReviewSchema = z.object({
 }).strict();
 export type SubmitGuestReviewInput = z.infer<typeof submitGuestReviewSchema>;
 
+export type PublicReviewProduct = { slug: string; name: string; nameAr: string | null };
+
 export type PublicReview = {
   id: string;
   customerName: string;
   body: string;
   rating: number;
   imageUrl: string | null;
-  product: { slug: string; name: string; nameAr: string | null } | null;
+  product: PublicReviewProduct | null;
+  products: PublicReviewProduct[];
   reviewedAt: string | null;
   location: string | null;
   label: string | null;
 };
+
+export type AdminReviewProduct = { id: string; slug: string; name: string; nameAr: string | null };
 
 export type AdminReview = {
   id: string;
@@ -74,8 +79,10 @@ export type AdminReview = {
   imageUrl: string | null;
   productId: string | null;
   orderItemId: string | null;
+  orderId: string | null;
   verifiedPurchase: boolean;
   productName: string | null;
+  products: AdminReviewProduct[];
   reviewedAt: string | null;
   location: string | null;
   label: string | null;

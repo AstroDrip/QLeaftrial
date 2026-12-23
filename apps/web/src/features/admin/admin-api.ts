@@ -150,6 +150,7 @@ export interface AdminOrderItem {
   quantity: number;
   unitPriceQar: number;
   priceToConfirm?: boolean;
+  priceSurchargeQar?: number;
   priceConfirmedAt?: string | null;
 }
 
@@ -267,8 +268,10 @@ export interface AdminReview {
   imageUrl: string | null;
   productId: string | null;
   orderItemId: string | null;
+  orderId?: string | null;
   verifiedPurchase: boolean;
   productName: string | null;
+  products?: Array<{ id: string; slug: string; name: string; nameAr: string | null }>;
   reviewedAt: string | null;
   location: string | null;
   label: string | null;
@@ -497,7 +500,7 @@ export const adminApi = {
       method: "PATCH",
       body: JSON.stringify({ deliveryFeeQar }),
     }),
-  confirmPrices: (id: string, items: Array<{ orderItemId: string; unitPriceQar: number }>) =>
+  confirmPrices: (id: string, items: Array<{ orderItemId: string; surchargeQar: number }>) =>
     request<AdminOrder>(`/admin/orders/${id}/prices`, {
       method: "PATCH",
       body: JSON.stringify({ items }),

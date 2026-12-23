@@ -214,4 +214,17 @@ describe("AdminOrdersPage", () => {
     expect(card.queryByText(/null|undefined/i)).not.toBeInTheDocument();
     expect(document.querySelector('[data-testid="order-QL-5"] a[href^="mailto:"]')).toBeNull();
   });
+
+  it("disables Mark delivered while outdoor plant surcharges are pending confirmation", async () => {
+    vi.mocked(adminApi.orders).mockResolvedValue([
+      { ...order("QL-6", "CONFIRMED"), priceConfirmationPending: true },
+    ]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
+
+    await userEvent.click(await screen.findByRole("tab", { name: "Confirmed (1)" }));
+    const card = within(await screen.findByTestId("order-QL-6"));
+    expect(card.getByRole("button", { name: "Mark delivered" })).toBeDisabled();
+    expect(card.getByText("Confirm all outdoor plant surcharges before marking this order delivered.")).toBeInTheDocument();
+  });
 });
