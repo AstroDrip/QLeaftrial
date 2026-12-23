@@ -40,7 +40,7 @@ async function send(job: Job, responseStatus = 200) {
     mails.push({ key: headers["Idempotency-Key"], ...JSON.parse(String(init?.body)) });
     return new Response(JSON.stringify({ id: "mail-1" }), { status: responseStatus });
   }));
-  await execute(`UPDATE public."NotificationOutbox" SET "status"='PENDING',"nextAttemptAt"=now() - interval '1 minute' WHERE "id"=$1`, [job.id]);
+  await execute(`UPDATE public."NotificationOutbox" SET "status"='PENDING',"nextAttemptAt"=(now() AT TIME ZONE 'utc') - interval '1 minute' WHERE "id"=$1`, [job.id]);
   return deliverNotification(job.id);
 }
 const tokens = (mail: Mail) => [...new Set([...mail.html.matchAll(/\/review#token=([A-Za-z0-9_-]+)/g)].map((m) => m[1]))];

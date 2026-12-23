@@ -116,7 +116,7 @@ describe("catalogue recovery transaction", () => {
         const beforeArchive = await exportBackup(restoreUrl);
         const intermediate = new pg.Client({ connectionString: restoreUrl });
         await intermediate.connect();
-        try { expect((await inspectRelease(intermediate, "pre")).pending).toEqual([archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates]); }
+        try { expect((await inspectRelease(intermediate, "pre")).pending).toEqual([archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail]); }
         finally { await intermediate.end(); }
         // Include an actual historical paid delivered order in the additive migration rehearsal.
         const oldDb = new pg.Client({ connectionString: restoreUrl });
@@ -128,17 +128,17 @@ describe("catalogue recovery transaction", () => {
         await migrateRestoreSchema(restoreUrl, repositoryMigrations().slice(0, repositoryMigrations().indexOf(framing)));
         const beforeFraming = await exportBackup(restoreUrl);
         assertLocalUpgrade(paidBefore, beforeFraming);
-        expect(localCopyMigrations(beforeFraming)).toEqual([framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates]);
+        expect(localCopyMigrations(beforeFraming)).toEqual([framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail]);
         const framingDb = new pg.Client({ connectionString: restoreUrl });
         await framingDb.connect();
-        try { expect((await inspectRelease(framingDb, "pre-framing")).pending).toEqual([framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates]); }
+        try { expect((await inspectRelease(framingDb, "pre-framing")).pending).toEqual([framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail]); }
         finally { await framingDb.end(); }
         await migrateRestoreSchema(restoreUrl, repositoryMigrations().slice(0, repositoryMigrations().indexOf(cleanup)));
         const beforeCleanup = await exportBackup(restoreUrl);
         assertLocalUpgrade(beforeFraming, beforeCleanup);
         const cleanupBoundary = new pg.Client({ connectionString: restoreUrl });
         await cleanupBoundary.connect();
-        try { expect((await inspectRelease(cleanupBoundary, "pre-cleanup")).pending).toEqual([cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates]); }
+        try { expect((await inspectRelease(cleanupBoundary, "pre-cleanup")).pending).toEqual([cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail]); }
         finally { await cleanupBoundary.end(); }
         await migrateRestoreSchema(restoreUrl, repositoryMigrations());
         const paidAfter = await exportBackup(restoreUrl);
@@ -150,7 +150,7 @@ describe("catalogue recovery transaction", () => {
         const cleanupDb = new pg.Client({ connectionString: restoreUrl });
         await cleanupDb.connect();
         try { await cleanupDb.query(`delete from "Order" where id='archive-fixture'`); } finally { await cleanupDb.end(); }
-        expect(localCopyMigrations(beforeArchive)).toEqual([archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates]);
+        expect(localCopyMigrations(beforeArchive)).toEqual([archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail]);
         const postDb = new pg.Client({ connectionString: restoreUrl });
         await postDb.connect();
         try {
