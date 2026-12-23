@@ -8,6 +8,8 @@ export type OrderSummary = {
   paymentMethod?: string;
   /** The owner has not yet confirmed this order's delivery charge. */
   deliveryChargePending?: boolean;
+  /** Some plants were ordered at a starting price the shop has yet to confirm. */
+  priceConfirmationPending?: boolean;
 };
 
 const STORAGE_KEY = "qleaves-last-order";

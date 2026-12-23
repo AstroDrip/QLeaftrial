@@ -12,8 +12,23 @@ export const priceComingSoon = (isArabic: boolean) => (isArabic ? "السعر ق
 /** A plant customers can order: priced above 0 QAR (a 0 price is shown as "Price coming soon"). */
 export const forSale = (product: { priceQar: number }) => product.priceQar > 0;
 
+/** Outdoor plants vary in height, so their listed price is where the price starts. */
+export const isStartingPrice = (product: { category?: string | null; categoryParent?: string | null }) =>
+  product.categoryParent === "outdoor" || product.category === "outdoor";
+
+export function StartingPriceNotice({ isArabic, className = "" }: { isArabic: boolean; className?: string }) {
+  return (
+    <p className={`starting-price-notice ${className}`.trim()} role="note">
+      {isArabic
+        ? "تختلف أطوال النباتات الخارجية، والسعر المعروض هو سعر البداية. سنتواصل معك بعد الطلب لتأكيد الطول المتوفر والسعر النهائي، وقد تُضاف تكلفة إضافية. لن يُحتسب أي مبلغ إضافي دون موافقتك."
+        : "Outdoor plant heights vary, so this is a starting price. We will contact you after your order to confirm the available height and final price, which may be higher. Nothing extra is charged without your agreement."}
+    </p>
+  );
+}
+
 /** Display the selling price, or a clear message while it is unset. */
-export function ProductPrice({ priceQar, isArabic, className = "" }: {
+export function ProductPrice({ priceQar, isArabic, from = false, className = "" }: {
+  from?: boolean;
   priceQar: number;
   isArabic: boolean;
   className?: string;
@@ -22,7 +37,7 @@ export function ProductPrice({ priceQar, isArabic, className = "" }: {
   if (priceQar <= 0) return <span className={`product-price product-price--soon ${className}`.trim()}>{priceComingSoon(isArabic)}</span>;
   return (
     <span className={`product-price ${className}`.trim()}>
-      <span className="product-price__now">{priceQar} QAR</span>
+      <span className="product-price__now">{from ? (isArabic ? `يبدأ من ${priceQar} QAR` : `From QAR ${priceQar}`) : `${priceQar} QAR`}</span>
     </span>
   );
 }

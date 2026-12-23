@@ -38,10 +38,12 @@ export function OrderDeliveryAndSheet({ order, isArabic }: { order: AdminOrder; 
   const sheetJob = order.notifications?.find(notification => notification.eventType === "SHEET_SYNC");
   const sheetWaiting = sheetJob?.status === "PENDING" || sheetJob?.status === "SENDING";
   const showSheet = Boolean(order.sheetSyncError) || Boolean(order.sheetSyncedAt) || (sheetEligible && sheetWaiting);
-  if (!showDelivery && !showSheet && !email) return null;
+  const showPrices = (order.items ?? []).some((item) => item.priceToConfirm);
+  if (!showDelivery && !showSheet && !email && !showPrices) return null;
 
   return (
     <div className="admin-order-extras">
+      {showPrices && order.status !== "CANCELLED" ? <PriceConfirmation order={order} isArabic={isArabic} onSaved={refresh} /> : null}
       {order.deliveryChargePending && order.status !== "CANCELLED" ? (
         <form className="admin-order-delivery" onSubmit={submit} data-testid="delivery-charge-form">
           <p className="admin-order-delivery__note" role="note">{t.pending}</p>
@@ -78,5 +80,54 @@ export function OrderDeliveryAndSheet({ order, isArabic }: { order: AdminOrder; 
         </p>
       ) : null}
     </div>
+  );
+}
+
+// Plants sold at a starting price: the admin records the unit price agreed with the customer.
+function PriceConfirmation({ order, isArabic, onSaved }: { order: AdminOrder; isArabic: boolean; onSaved: () => Promise<unknown> }) {
+  const lines = order.items.filter((item) => item.priceToConfirm);
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const t = isArabic
+    ? { pending: "أسعار النباتات الخارجية: يجب تأكيدها مع العميل", label: (name: string) => `السعر المتفق عليه للقطعة: ${name} (ر.ق)`, save: "تأكيد الأسعار", saving: "جارٍ الحفظ…", invalid: "أدخل سعرًا صحيحًا أكبر من 0 لكل نبتة", failed: "تعذر حفظ الأسعار", done: "تم تأكيد الأسعار", change: "تغيير" }
+    : { pending: "Outdoor plant prices: to confirm with the customer", label: (name: string) => `Agreed unit price: ${name} (QAR)`, save: "Confirm prices", saving: "Saving…", invalid: "Enter a whole price above 0 for each plant", failed: "Could not save the prices", done: "Plant prices confirmed", change: "Change" };
+  const save = useMutation({
+    mutationFn: (items: Array<{ orderItemId: string; unitPriceQar: number }>) => adminApi.confirmPrices(order.id, items),
+    onSuccess: () => { setPrices({}); setEditing(false); setError(null); return onSaved(); },
+    onError: () => setError(t.failed),
+  });
+
+  if (!order.priceConfirmationPending && !editing) {
+    return (
+      <p className="admin-order-delivery__done">
+        {t.done}{" "}
+        {order.paymentStatus !== "PAID" ? <button type="button" className="admin-order-extras__button" onClick={() => setEditing(true)}>{t.change}</button> : null}
+      </p>
+    );
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    // An untouched box means the price shown in it.
+    const items = lines.map((item) => ({ orderItemId: item.id, unitPriceQar: Number(prices[item.id] ?? item.unitPriceQar) }));
+    if (items.some((item) => !Number.isInteger(item.unitPriceQar) || item.unitPriceQar <= 0)) { setError(t.invalid); return; }
+    save.mutate(items);
+  }
+
+  return (
+    <form className="admin-order-delivery" onSubmit={submit} data-testid="price-confirmation-form">
+      <p className="admin-order-delivery__note" role="note">{t.pending}</p>
+      {lines.map((item) => (
+        <div className="admin-order-delivery__row" key={item.id}>
+          <label>
+            <span>{t.label(item.productName)}</span>
+            <input type="number" inputMode="numeric" min={1} step={1} value={prices[item.id] ?? String(item.unitPriceQar)} onChange={(event) => setPrices((current) => ({ ...current, [item.id]: event.target.value }))} />
+          </label>
+        </div>
+      ))}
+      <button type="submit" className="admin-order-extras__button" disabled={save.isPending}>{save.isPending ? t.saving : t.save}</button>
+      {error ? <p className="admin-order-extras__error" role="alert">{error}</p> : null}
+    </form>
   );
 }

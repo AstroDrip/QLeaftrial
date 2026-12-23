@@ -230,6 +230,8 @@ export const framingMigration = "9k_catalogue_photo_framing";
 export const productCleanupMigration = "9l_remove_obsolete_product_fields";
 const reviewInvitationMigration = "9m_review_invitations";
 const reviewInvitationSecurityMigration = "9n_review_invitation_security";
+const priceConfirmationMigration = "9o_outdoor_price_confirmation";
+const careTemplateMigration = "9p_care_templates";
 
 const reviewedUpgrades = new Set([
   inventoryRemoval,
@@ -237,7 +239,9 @@ const reviewedUpgrades = new Set([
   framingMigration,
   productCleanupMigration,
   reviewInvitationMigration,
-  reviewInvitationSecurityMigration
+  reviewInvitationSecurityMigration,
+  priceConfirmationMigration,
+  careTemplateMigration
 ]);
 
 /** No other schema changes are authorized by this local-copy operation. */
@@ -267,7 +271,10 @@ export function assertLocalUpgrade(before: Backup, after: Backup): void {
   if (applied.includes(productCleanupMigration)) removed.add("ProductSpace");
   for (const table of removed) if (Object.hasOwn(after.tables, table)) throw new Error(`${table}: obsolete table still exists`);
   const created = new Set(
-  applied.includes(reviewInvitationMigration) ? ["ReviewInvitation"] : []
+  [
+    ...(applied.includes(reviewInvitationMigration) ? ["ReviewInvitation"] : []),
+    ...(applied.includes(careTemplateMigration) ? ["CareTemplate"] : [])
+  ]
 );
 const expectedTables = [
   ...Object.keys(before.tables).filter(table => !removed.has(table)),
@@ -306,6 +313,9 @@ const expectedTables = [
         if (applied.includes(inventoryRemoval) && table === "Order" && (row.status === "PREPARING" || row.status === "OUT_FOR_DELIVERY")) row.status = "CONFIRMED";
         if (applied.includes(inventoryRemoval) && table === "OrderItem") { delete row.reservedQuantity; delete row.fulfilledQuantity; }
         if (applied.includes(archiveMigration) && table === "Order") row.archivedAt = null;
+        if (applied.includes(priceConfirmationMigration)) Object.assign(row, table === "Order"
+          ? { priceConfirmationPending: false }
+          : { priceToConfirm: false, priceConfirmedAt: null, priceConfirmedBy: null });
         return row;
       });
     }
@@ -324,7 +334,8 @@ const expectedTables = [
 }
 
 export async function assertReviewInvitationSecurity(
-  client: pg.Client
+  client: pg.Client,
+  table: "ReviewInvitation" | "CareTemplate" = "ReviewInvitation"
 ): Promise<void> {
   const { rows } = await client.query<{
     role_name: string;
@@ -349,11 +360,11 @@ export async function assertReviewInvitationSecurity(
     JOIN pg_namespace n ON n.oid = c.relnamespace
     CROSS JOIN pg_roles r
     WHERE n.nspname = 'public'
-      AND c.relname = 'ReviewInvitation'
+      AND c.relname = $1
       AND c.relkind IN ('r', 'p')
       AND r.rolname IN ('anon', 'authenticated')
     ORDER BY r.rolname
-  `);
+  `, [table]);
 
   if (
     rows.length !== 2 ||
@@ -366,7 +377,7 @@ export async function assertReviewInvitationSecurity(
         row.column_access;
     })
   ) {
-    throw new Error("ReviewInvitation security verification failed");
+    throw new Error(`${table} security verification failed`);
   }
 }
 
@@ -423,6 +434,7 @@ async function localCopy(file: string): Promise<void> {
           await securityClient.connect();
           await verifyRestoreCluster(securityClient, dataDir);
           await assertReviewInvitationSecurity(securityClient);
+          if (pending.includes(careTemplateMigration)) await assertReviewInvitationSecurity(securityClient, "CareTemplate");
         } finally {
           await securityClient.end();
         }

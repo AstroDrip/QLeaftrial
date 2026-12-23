@@ -3,7 +3,7 @@ import { rows } from "../src/lib/db-query.js";
 import { requiredSchemaState } from "../src/lib/schema-check.js";
 
 const expectedTables = [
-  "AdminAuditLog", "AdminUser", "BlogArticle", "BlogImage", "Category",
+  "AdminAuditLog", "AdminUser", "BlogArticle", "BlogImage", "CareTemplate", "Category",
   "NotificationOutbox", "Order", "OrderDeliveryLocation", "OrderItem",
   "Product", "ProductCategory", "ProductMedia", "RateLimitBucket",
   "Review", "ReviewInvitation", "Session", "StoreSettings",

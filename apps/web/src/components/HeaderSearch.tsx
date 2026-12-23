@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
+import { isStartingPrice } from "../features/catalog/product-presentation";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
 import { LocalizedLink as Link } from "../app/localized-links";
@@ -172,7 +173,7 @@ export function HeaderSearch() {
                 <Link to={`/plants/${product.slug}`} aria-selected={index === active} tabIndex={-1}>
                   <img src={product.image?.url ?? "/images/hero/leaf-1.svg"} alt="" loading="lazy" width={44} height={44} />
                   <span>{localized.name}</span>
-                  <span>{product.priceQar} QAR</span>
+                  <span>{product.priceQar > 0 && isStartingPrice(product) ? (isArabic ? `يبدأ من ${product.priceQar} QAR` : `From QAR ${product.priceQar}`) : `${product.priceQar} QAR`}</span>
                 </Link>
               </li>
             );

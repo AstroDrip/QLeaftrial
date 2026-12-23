@@ -8,7 +8,7 @@ import {
   createOrderSchema,
   deleteOrdersSchema,
   updateOrderStatusSchema,
-  updatePaymentStatusSchema, confirmDeliveryFeeSchema,
+  updatePaymentStatusSchema, confirmDeliveryFeeSchema, confirmPricesSchema,
 } from "./order.schemas.js";
 import {
   acceptEditedOrder,
@@ -20,7 +20,7 @@ import {
   salesReport,
   setOrderArchived,
   updateOrderStatus,
-  updatePaymentStatus, confirmDeliveryFee, findOrderForKey, requestFingerprint,
+  updatePaymentStatus, confirmDeliveryFee, confirmPrices, findOrderForKey, requestFingerprint,
 } from "./order.service.js";
 import { consumeOrderAttempt, consumeOrderReplay } from "./order-rate-limit.js";
 import { toAdminOrder, toPublicOrder } from "./order-view.js";
@@ -175,6 +175,14 @@ orderRouter.patch("/admin/orders/:id/delivery-fee", async (req, res) => {
   const parsed = confirmDeliveryFeeSchema.safeParse(req.body);
   if (!parsed.success) throw new ApiError(400, "VALIDATION_ERROR", "Enter the delivery charge in whole QAR");
   const order = await confirmDeliveryFee(req.params.id, parsed.data.deliveryFeeQar, actorFrom(res.locals));
+  res.json(toAdminOrder(order));
+  afterResponse("order-changed", () => deliverForOrder(order.id));
+});
+
+orderRouter.patch("/admin/orders/:id/prices", async (req, res) => {
+  const parsed = confirmPricesSchema.safeParse(req.body);
+  if (!parsed.success) throw new ApiError(400, "VALIDATION_ERROR", "Enter each agreed price in whole QAR");
+  const order = await confirmPrices(req.params.id, parsed.data.items, actorFrom(res.locals));
   res.json(toAdminOrder(order));
   afterResponse("order-changed", () => deliverForOrder(order.id));
 });

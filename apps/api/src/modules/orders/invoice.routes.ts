@@ -50,8 +50,9 @@ invoiceRouter.get("/invoices/:orderNumber", async (request, response) => {
     subtotalQar: order.subtotalQar,
     deliveryFeeQar: order.deliveryFeeQar,
     deliveryChargePending: order.deliveryChargePending,
+    priceConfirmationPending: order.priceConfirmationPending,
     ...(order.paymentMethod === "FAWRAN" ? {
-      canSubmitTransferReference: !order.deliveryChargePending && order.paymentStatus === "PENDING" &&
+      canSubmitTransferReference: !order.deliveryChargePending && !order.priceConfirmationPending && order.paymentStatus === "PENDING" &&
         !order.transactionReference && order.status !== "DELIVERED",
       transferReferenceSubmitted: Boolean(order.transactionReference),
     } : {}),
@@ -73,7 +74,7 @@ invoiceRouter.post("/invoices/:orderNumber/transfer-reference", async (request, 
     response.status(204).end();
     return;
   }
-  const count=await execute(`UPDATE public."Order" SET "transactionReference"=$1,"updatedAt"=$2 WHERE "id"=$3 AND "status" NOT IN ('CANCELLED','DELIVERED') AND "paymentMethod"='FAWRAN' AND "paymentStatus"='PENDING' AND NOT "deliveryChargePending" AND "transactionReference" IS NULL`,[parsed.data.reference,new Date(),order.id]);
+  const count=await execute(`UPDATE public."Order" SET "transactionReference"=$1,"updatedAt"=$2 WHERE "id"=$3 AND "status" NOT IN ('CANCELLED','DELIVERED') AND "paymentMethod"='FAWRAN' AND "paymentStatus"='PENDING' AND NOT "deliveryChargePending" AND NOT "priceConfirmationPending" AND "transactionReference" IS NULL`,[parsed.data.reference,new Date(),order.id]);
   if(!count)throw new ApiError(409,"TRANSFER_REFERENCE_UNAVAILABLE","This order cannot receive a new transfer reference");
   response.status(204).end();
 });

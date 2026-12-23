@@ -34,8 +34,8 @@ export function toAdminOrder<T extends { id: string; status?: string; items?: Ar
 
 type StoredOrder = {
   id: string; orderNumber: string; status: string; paymentMethod: string; paymentStatus: string; area: string;
-  subtotalQar: number; deliveryFeeQar: number; deliveryChargePending: boolean; createdAt: Date;
-  items: Array<{ productId: string; productName: string; quantity: number; unitPriceQar: number }>;
+  subtotalQar: number; deliveryFeeQar: number; deliveryChargePending: boolean; priceConfirmationPending: boolean; createdAt: Date;
+  items: Array<{ productId: string; productName: string; quantity: number; unitPriceQar: number; priceToConfirm: boolean }>;
 };
 
 // What the customer's browser receives after placing an order: enough for the confirmation page and nothing else.
@@ -51,12 +51,14 @@ export function toPublicOrder(order: StoredOrder) {
     subtotalQar: order.subtotalQar,
     deliveryFeeQar: order.deliveryFeeQar,
     deliveryChargePending: order.deliveryChargePending,
+    priceConfirmationPending: order.priceConfirmationPending,
     createdAt: order.createdAt,
     items: order.items.map((item) => ({
       productId: item.productId,
       productName: item.productName,
       quantity: item.quantity,
       unitPriceQar: item.unitPriceQar,
+      priceToConfirm: item.priceToConfirm,
     })),
   };
 }

@@ -123,6 +123,7 @@ export interface ProductMediaRow {
   updatedAt: Date;
 }
 export interface OrderRow {
+  priceConfirmationPending: boolean;
   id: string;
   orderNumber: string;
   idempotencyKey: string | null;
@@ -202,6 +203,9 @@ export interface OrderDeliveryLocationRow {
   createdAt: Date;
 }
 export interface OrderItemRow {
+  priceToConfirm: boolean;
+  priceConfirmedAt: Date | null;
+  priceConfirmedBy: string | null;
   id: string;
   orderId: string;
   productId: string;

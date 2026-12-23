@@ -74,8 +74,8 @@ describe("order money and state integrity", () => {
     const response = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).set("Idempotency-Key", "customer-view-key-0001")
       .send(validOrder({ items: [{ productId: product.id, quantity: 2 }] }));
     expect(response.status).toBe(201);
-    expect(Object.keys(response.body).sort()).toEqual(["area", "createdAt", "deliveryChargePending", "deliveryFeeQar", "id", "items", "orderNumber", "paymentMethod", "paymentStatus", "status", "subtotalQar"]);
-    expect(Object.keys(response.body.items[0]).sort()).toEqual(["productId", "productName", "quantity", "unitPriceQar"]);
+    expect(Object.keys(response.body).sort()).toEqual(["area", "createdAt", "deliveryChargePending", "deliveryFeeQar", "id", "items", "orderNumber", "paymentMethod", "paymentStatus", "priceConfirmationPending", "status", "subtotalQar"]);
+    expect(Object.keys(response.body.items[0]).sort()).toEqual(["priceToConfirm", "productId", "productName", "quantity", "unitPriceQar"]);
     const text = JSON.stringify(response.body);
     for (const internal of ["idempotencyKey", "customer-view-key-0001", "sheetSync", "editSummary", "updatedAt", "sku", "aisha@example.com", "5555 1234"]) expect(text).not.toContain(internal);
     // A replay of the same attempt gets the same safe view.

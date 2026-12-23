@@ -15,10 +15,10 @@ export async function requiredSchemaState(): Promise<SchemaState> {
   try {
     // Each probe resolves required identifiers without scanning any rows.
     await Promise.all([
-      rows('SELECT "id","idempotencyKey","requestFingerprint","transactionReference","paymentVerifiedAt","paymentVerifiedBy","refundRequiredAt","archivedAt","deliveryChargePending" FROM public."Order" LIMIT 0'),
+      rows('SELECT "id","idempotencyKey","requestFingerprint","transactionReference","paymentVerifiedAt","paymentVerifiedBy","refundRequiredAt","archivedAt","deliveryChargePending","priceConfirmationPending" FROM public."Order" LIMIT 0'),
       rows('SELECT "id","dedupeKey","leaseExpiresAt" FROM public."NotificationOutbox" LIMIT 0'),
       rows('SELECT "id" FROM public."AdminAuditLog" LIMIT 0'),
-      rows('SELECT "id","productId","quantity" FROM public."OrderItem" LIMIT 0'),
+      rows('SELECT "id","productId","quantity","priceToConfirm","priceConfirmedAt","priceConfirmedBy" FROM public."OrderItem" LIMIT 0'),
       rows('SELECT "id","published" FROM public."BlogArticle" LIMIT 0'),
       rows('SELECT "id","source" FROM public."BlogImage" LIMIT 0'),
       rows('SELECT "id","parentId" FROM public."Category" LIMIT 0'),
@@ -28,6 +28,7 @@ export async function requiredSchemaState(): Promise<SchemaState> {
       rows('SELECT "id" FROM public."Session" LIMIT 0'),
       rows('SELECT "id" FROM public."AdminUser" LIMIT 0'),
       rows('SELECT "id","productId","orderItemId" FROM public."Review" LIMIT 0'),
+      rows('SELECT "id","name","light","lightAr","careLevel" FROM public."CareTemplate" LIMIT 0'),
       rows('SELECT "id","orderItemId","tokenHash","tokenCipher","expiresAt","submittedAt","revokedAt" FROM public."ReviewInvitation" LIMIT 0'),
       rows('SELECT "id" FROM public."StoreSettings" LIMIT 0'),
       rows('SELECT "limiter" FROM public."RateLimitBucket" LIMIT 0'),

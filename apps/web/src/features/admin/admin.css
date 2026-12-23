@@ -654,3 +654,13 @@ html[lang="ar"] .admin-location__title { letter-spacing: 0; }
 
 .admin-product-card__summary:has(.admin-product-category-quick[open]) { grid-template-columns: minmax(0, 1fr); }
 .admin-product-card__summary:has(.admin-product-category-quick[open]) .admin-product-card__photo-shortcut { max-width: 100px; }
+
+/* Reusable plant-care templates, inside the product forms. */
+.admin-care-templates { display: grid; gap: .6rem; margin: 0; padding: .75rem; border: 1px solid currentColor; border-radius: 8px; min-width: 0; }
+.admin-care-templates p, .admin-care-templates ul { margin: 0; font-size: .85rem; }
+.admin-care-templates__row { display: flex; flex-wrap: wrap; gap: .5rem; }
+.admin-care-templates__row button, .admin-care-templates__row select { min-height: 44px; max-width: 100%; }
+.admin-care-templates__editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem; }
+.admin-care-templates__editor label { display: grid; gap: .25rem; min-width: 0; }
+.admin-care-templates__editor .admin-care-templates__row { grid-column: 1 / -1; }
+.admin-product-form__care > * + * { margin-top: .75rem; }

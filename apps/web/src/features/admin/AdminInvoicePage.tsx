@@ -11,13 +11,13 @@ const copy = {
   en: {
     title: "Invoice", back: "All invoices", print: "Print / save as PDF", loading: "Loading invoice…", missing: "This invoice could not be found.", declined: "Declined orders do not have an invoice.",
     number: "Invoice no.", date: "Date", time: "Time (Qatar)", orderNo: "Order no.", billTo: "Billed to", method: { COD: "Cash on delivery", FAWRAN: "Account Transfer" },
-    item: "Item", qty: "Qty", amount: "Amount (QAR)", subtotal: "Subtotal", delivery: "Delivery", total: "Total", notes: "Delivery notes", toConfirm: "Available", totalBefore: "Product subtotal", each: "each",
+    item: "Item", qty: "Qty", amount: "Amount (QAR)", subtotal: "Subtotal", delivery: "Delivery", total: "Total", notes: "Delivery notes", toConfirm: "Available", startingTotal: "Starting total", startingNote: "Outdoor plant prices are starting prices, to be confirmed with you.", totalBefore: "Product subtotal", each: "each",
     cr: "Commercial Registration", license: "E-commerce license", thanks: "Thank you for choosing QLeaves.",
   },
   ar: {
     title: "فاتورة", back: "كل الفواتير", print: "طباعة / حفظ PDF", loading: "جارٍ تحميل الفاتورة…", missing: "تعذر العثور على هذه الفاتورة.", declined: "الطلبات المرفوضة ليس لها فاتورة.",
     number: "رقم الفاتورة", date: "التاريخ", time: "الوقت (بتوقيت قطر)", orderNo: "رقم الطلب", billTo: "العميل", method: { COD: "الدفع عند الاستلام", FAWRAN: "تحويل بنكي" },
-    item: "المنتج", qty: "الكمية", amount: "المبلغ (QAR)", subtotal: "المجموع الفرعي", delivery: "التوصيل", total: "الإجمالي", notes: "ملاحظات التوصيل", toConfirm: "متاح", totalBefore: "المجموع الفرعي للمنتجات", each: "للقطعة",
+    item: "المنتج", qty: "الكمية", amount: "المبلغ (QAR)", subtotal: "المجموع الفرعي", delivery: "التوصيل", total: "الإجمالي", notes: "ملاحظات التوصيل", toConfirm: "متاح", startingTotal: "الإجمالي المبدئي", startingNote: "أسعار النباتات الخارجية هي أسعار البداية وسيتم تأكيدها معك.", totalBefore: "المجموع الفرعي للمنتجات", each: "للقطعة",
     cr: "السجل التجاري", license: "ترخيص التجارة الإلكترونية", thanks: "شكرًا لاختياركم QLeaves.",
   },
 };
@@ -34,7 +34,7 @@ function qatarTime(iso: string, language: "en" | "ar", part: "date" | "time"): s
 const Ltr = ({ children }: { children: ReactNode }) => <bdi dir="ltr">{children}</bdi>;
 
 // The part of an order an invoice needs; customers receive this without their email address.
-export type InvoiceOrder = Pick<AdminOrder, "id" | "orderNumber" | "createdAt" | "customerName" | "phone" | "addressLine1" | "area" | "deliveryNotes" | "paymentMethod" | "paymentStatus" | "status" | "subtotalQar" | "deliveryFeeQar" | "deliveryChargePending"> & {
+export type InvoiceOrder = Pick<AdminOrder, "id" | "orderNumber" | "createdAt" | "customerName" | "phone" | "addressLine1" | "area" | "deliveryNotes" | "paymentMethod" | "paymentStatus" | "status" | "subtotalQar" | "deliveryFeeQar" | "deliveryChargePending" | "priceConfirmationPending"> & {
   items: Array<Pick<AdminOrder["items"][number], "id" | "productName" | "sku" | "unitPriceQar" | "quantity">>;
 };
 
@@ -116,13 +116,14 @@ export function InvoiceDocument({ order, language }: { order: InvoiceOrder; lang
             {/* The dark bar: the total, and under it how the order is paid. */}
             <div className="invoice__grand">
               <dl>
-                <div><dt>{order.deliveryChargePending ? t.totalBefore : t.total}</dt><dd><Ltr>{order.deliveryChargePending ? order.subtotalQar : invoiceTotal(order)} QAR</Ltr></dd></div>
+                <div><dt>{order.priceConfirmationPending ? t.startingTotal : order.deliveryChargePending ? t.totalBefore : t.total}</dt><dd><Ltr>{order.deliveryChargePending ? order.subtotalQar : invoiceTotal(order)} QAR</Ltr></dd></div>
               </dl>
               <p className="invoice__payment">{t.method[order.paymentMethod]}</p>
             </div>
           </div>
 
           <footer className="invoice__foot">
+            {order.priceConfirmationPending ? <p className="invoice__muted" role="note">{t.startingNote}</p> : null}
             <p className="invoice__thanks">{t.thanks}</p>
             {legal.map((line) => <p key={line} className="invoice__muted">{line}</p>)}
           </footer>

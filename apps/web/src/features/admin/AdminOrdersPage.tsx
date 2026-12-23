@@ -403,9 +403,9 @@ function OrderCard({
           type="button"
           className={`admin-product-status-pill admin-product-status-pill--${isPaid ? "published" : "draft"}`}
           aria-pressed={isPaid}
-          disabled={order.status === "CANCELLED" || Boolean(order.archivedAt) || (!isPaid && order.deliveryChargePending)}
+          disabled={order.status === "CANCELLED" || Boolean(order.archivedAt) || (!isPaid && (order.deliveryChargePending || order.priceConfirmationPending))}
           aria-label={`${t.payment} ${order.orderNumber}: ${isPaid ? t.paid : t.notPaid}`}
-          title={!isPaid && order.deliveryChargePending ? (isArabic ? "أكد رسوم التوصيل أولاً" : "Confirm delivery charge first") : isPaid ? t.markNotPaid : t.markPaid}
+          title={!isPaid && order.priceConfirmationPending ? (isArabic ? "أكد أسعار النباتات أولاً" : "Confirm plant prices first") : !isPaid && order.deliveryChargePending ? (isArabic ? "أكد رسوم التوصيل أولاً" : "Confirm delivery charge first") : isPaid ? t.markNotPaid : t.markPaid}
           onClick={() => {
             if (isPaid && !window.confirm(isArabic ? "هل تريد تصحيح حالة الدفع إلى غير مدفوع؟ هذا لا يرد أي مبلغ." : "Correct the payment record to Not paid? This does not issue a refund. Sales and Google Sheets will be reconciled.")) return;
             onPaymentChange(order.id, isPaid ? "PENDING" : "PAID");

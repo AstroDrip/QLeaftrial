@@ -80,6 +80,14 @@ export const acceptEditedOrderSchema = z.object({
   }).strict()).min(1).max(50),
 }).strict();
 
+export const confirmPricesSchema = z.object({
+  items: z.array(z.object({
+    orderItemId: z.string().trim().min(1),
+    unitPriceQar: z.number().int().positive().max(1_000_000),
+  }).strict()).min(1).max(50),
+}).strict();
+export type ConfirmPricesInput = z.infer<typeof confirmPricesSchema>;
+
 export const deleteOrdersSchema = z.object({
   ids: z.array(z.string().trim().min(1)).min(1).max(100),
 }).strict().refine((value) => new Set(value.ids).size === value.ids.length, {

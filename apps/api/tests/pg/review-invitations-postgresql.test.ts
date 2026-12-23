@@ -149,7 +149,8 @@ describe("delivered-purchase review invitations", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe("https://api.resend.com/emails");
     expect(calls[0].body.to).toEqual(["aisha@example.com"]);
-    expect(calls[0].headers["Idempotency-Key"]).toBe(`qleaves-${job.dedupeKey}`);
+    expect(job.dedupeKey).toBe(`review-batch:${purchase.invite.id}`);
+    expect(calls[0].headers["Idempotency-Key"]).toBe(`qleaves-review-batch-${digest(job.dedupeKey)}`);
     expect(calls[0].body.html).toContain("How is your plant doing?");
     expect(calls[0].body.html).not.toContain("QLEAVES-ORDER");
     expect(calls[0].body.html).toContain("/review#token=");

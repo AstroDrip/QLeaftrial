@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { LocalizedLink as Link } from "../../app/localized-links";
 import { useSiteLanguage } from "../../app/providers";
 import { cartSubtotal, MAX_CART_QUANTITY, useCartStore } from "./cart-store";
+import { isStartingPrice, StartingPriceNotice } from "../catalog/product-presentation";
 import { Seo } from "../../components/Seo";
 import { TrashIcon } from "../../components/icons";
 
@@ -126,7 +127,7 @@ export function CartPage() {
             <article key={item.id} className="cart-item">
               <div className="cart-item__copy">
                 <h2>{isArabic ? item.nameAr?.trim() || item.name : item.name}</h2>
-                <p>{item.priceQar} QAR {isArabic ? "للقطعة" : "each"}</p>
+                <p>{isStartingPrice(item) ? (isArabic ? `يبدأ من ${item.priceQar} QAR` : `From QAR ${item.priceQar}`) : `${item.priceQar} QAR`} {isArabic ? "للقطعة" : "each"}</p>
               </div>
 
               <div className="cart-item__actions">
@@ -144,9 +145,10 @@ export function CartPage() {
           <dl>
             <div>
               <dt>{content.cart.total}</dt>
-              <dd>{subtotal} QAR</dd>
+              <dd>{items.some(isStartingPrice) ? (isArabic ? `يبدأ من ${subtotal} QAR` : `From QAR ${subtotal}`) : `${subtotal} QAR`}</dd>
             </div>
           </dl>
+          {items.some(isStartingPrice) ? <StartingPriceNotice isArabic={isArabic} /> : null}
           {/* Delivery progress lives with the totals it depends on, at the summary's width. */}
           <Link to="/checkout" className="primary-button">
             {content.cart.checkout}

@@ -656,3 +656,6 @@ html[lang="ar"] .checkout-payment-segment span { font-family: var(--arabic); }
 .checkout-address-details > label { margin-block-start: .65rem; }
 
 .direction-arrow { display: inline-block; flex: 0 0 auto; vertical-align: middle; width: 1.1em; height: 1.1em; }
+
+/* Height-dependent pricing for outdoor plants: shown beside every total it affects. */
+.starting-price-notice { margin: .75rem 0; padding: .7rem .85rem; border-inline-start: 3px solid currentColor; font-size: .9rem; line-height: 1.5; }

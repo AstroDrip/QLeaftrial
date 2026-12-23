@@ -19,7 +19,7 @@ vi.mock("./admin-api", async (importOriginal) => ({
   adminApi: {
     login: vi.fn(), session: vi.fn(), logout: vi.fn(), products: vi.fn(), updateProduct: vi.fn(), replaceProductImage: vi.fn(), createProduct: vi.fn(), createProductWithImage: vi.fn(),
     addPhoto: vi.fn(), replacePhoto: vi.fn(), removePhoto: vi.fn(), reorderPhotos: vi.fn(), describePhoto: vi.fn(),
-    productsPage: vi.fn(), ordersPage: vi.fn(), invoicesPage: vi.fn(), order: vi.fn(), clearOrderTab: vi.fn(),
+    productsPage: vi.fn(), ordersPage: vi.fn(), invoicesPage: vi.fn(), order: vi.fn(), clearOrderTab: vi.fn(), careTemplates: vi.fn(),
   },
 }));
 
@@ -687,5 +687,25 @@ describe("AdminProductsPage", () => {
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(screen.getByRole("button", { name: "Collapse options for Monstera" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Monstera" })).not.toBeInTheDocument());
+  });
+});
+
+describe("care templates in the product editor", () => {
+  it("copies both languages into an existing plant and saves them together", async () => {
+    const blank = { light: null, lightAr: null, watering: null, wateringAr: null, humidity: null, humidityAr: null, soil: null, soilAr: null, temperature: null, temperatureAr: null, careLevel: null, handlingNote: null, handlingNoteAr: null };
+    vi.mocked(adminApi.careTemplates).mockResolvedValue({ items: [{ ...blank, id: "t1", name: "Tropical", watering: "Once a week", wateringAr: "مرة أسبوعيا" }] });
+    vi.mocked(adminApi.products).mockResolvedValue([product]);
+    const update = vi.mocked(adminApi.updateProduct);
+    update.mockReset().mockResolvedValue(product);
+    const user = userEvent.setup();
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AdminProductsPage /></QueryClientProvider>);
+    await expandProduct("Monstera");
+    await user.click(screen.getByRole("button", { name: "Care" }));
+    await screen.findByRole("option", { name: "Tropical" });
+    await user.selectOptions(screen.getByLabelText("Choose a template"), "t1");
+    await user.click(screen.getByRole("button", { name: "Apply template" }));
+    expect(update).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Save details" }));
+    expect(update).toHaveBeenCalledWith(product.id, { watering: "Once a week", wateringAr: "مرة أسبوعيا" });
   });
 });

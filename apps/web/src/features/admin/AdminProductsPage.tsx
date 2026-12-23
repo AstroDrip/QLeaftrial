@@ -15,9 +15,11 @@ import { ProductCategoryEditor } from "./ProductCategoryEditor";
 import { acceptedPhotoTypes, imageProblem } from "./product-photo-files";
 import { friendlyError } from "../../lib/friendly-error";
 import { AdminPager, updateCachedLists, useDebounced, type PageSize } from "./admin-list";
+import { CARE_KEYS, careFieldLabel, CareTemplateBar, type CareKey } from "./CareTemplates";
 
 const emptyForm: CreateAdminProductFields = {
   name: "", nameAr: "", description: "", descriptionAr: "", category: "indoor-premium", categoryAr: "نباتات داخلية مميزة", light: "", lightAr: "",
+  watering: "", wateringAr: "", humidity: "", humidityAr: "", soil: "", soilAr: "", temperature: "", temperatureAr: "", careLevel: "", handlingNote: "", handlingNoteAr: "",
   priceQar: 0,
 };
 
@@ -54,12 +56,14 @@ function ProductDetailsEditor({ product, language, section }: { product: AdminPr
   };
   const [draft, setDraft] = useState<Draft>({});
   const [message, setMessage] = useState("");
+  // Fields a template filled in the other language are saved with this one, or they would be left behind.
+  const [templateKeys, setTemplateKeys] = useState<CareKey[]>([]);
   const applyUpdate = useProductCacheUpdate();
   const queryClient = useQueryClient();
   const arabic = language === "ar";
   const suffix = arabic ? "Arabic" : "English";
   const translated = (key: typeof generalFields[number] | typeof careFields[number]): TextField => arabic ? `${key}Ar` : key;
-  const keys: DraftField[] = section === "general" ? [...generalFields.map(translated), ...sharedGeneral] : [...careFields.map(translated), ...sharedCare];
+  const keys: DraftField[] = section === "general" ? [...generalFields.map(translated), ...sharedGeneral] : [...new Set<DraftField>([...careFields.map(translated), ...sharedCare, ...templateKeys])];
   const save = useMutation({
     mutationFn: ({ patch }: { patch: AdminProductPatch; submitted: Draft }) => adminApi.updateProduct(product.id, patch),
     scope: { id: `admin-product-${product.id}` },
@@ -126,6 +130,10 @@ function ProductDetailsEditor({ product, language, section }: { product: AdminPr
       <label className="admin-product-details-form__check"><input type="checkbox" {...check("featured")} />{t.featured}</label>
     </> : <>
       <p className="admin-product-details-form__full admin-product-details-form__hint">{t.careHint}</p>
+      <div className="admin-product-details-form__full">
+        <CareTemplateBar isArabic={isArabic} values={Object.fromEntries(CARE_KEYS.map(key => [key, String(draft[key] ?? product[key] ?? "")]))}
+          onApply={patch => { setDraft(current => ({ ...current, ...patch })); setTemplateKeys(Object.keys(patch) as CareKey[]); setMessage(""); }} />
+      </div>
       {careInput("light", t.light, 160)}
       {careInput("watering", t.watering, 250)}
       {careInput("humidity", t.humidity, 200)}
@@ -139,7 +147,7 @@ function ProductDetailsEditor({ product, language, section }: { product: AdminPr
     </>}
     <div className="admin-product-details-form__actions">
       <button type="submit" className="primary-button" disabled={save.isPending}>{save.isPending ? t.saving : t.save}</button>
-      <button type="button" className="primary-button primary-button--secondary" disabled={save.isPending} onClick={() => { setDraft(current => { const next = { ...current }; for (const key of keys) delete next[key]; return next; }); setMessage(""); }}>{t.cancel}</button>
+      <button type="button" className="primary-button primary-button--secondary" disabled={save.isPending} onClick={() => { setDraft(current => { const next = { ...current }; for (const key of keys) delete next[key]; return next; }); setTemplateKeys([]); setMessage(""); }}>{t.cancel}</button>
       <span aria-live="polite" role={save.isError ? "alert" : undefined}>{message}</span>
     </div>
   </form>;
@@ -360,6 +368,7 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
   const queryClient = useQueryClient();
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState("");
+  const [careOpened, setCareOpened] = useState(false);
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Partial<ProductPageParams>>({});
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -482,8 +491,7 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
       input: {
         ...form,
         imageAltText: imageFiles.length ? form.imageAltText?.trim() || form.name.trim().replace(/^[a-z]/, letter => letter.toUpperCase()) : undefined,
-        light: form.light?.trim() || undefined,
-        lightAr: form.lightAr?.trim() || undefined,
+        ...Object.fromEntries(CARE_KEYS.map(key => [key, form[key]?.trim() || undefined])),
         priceQar: Number(form.priceQar),
       },
     });
@@ -552,6 +560,15 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
           <label className="admin-product-form__full">{t.arabicDescription}<textarea dir="rtl" required minLength={10} value={form.descriptionAr} onChange={(event) => updateField("descriptionAr", event.target.value)} /></label>
           <label>{t.image}<input ref={imageInput} type="file" multiple disabled={create.isPending || framingIndex !== null} accept={acceptedPhotoTypes()} onChange={(event) => void readImages([...(event.target.files ?? [])])} /><span className="admin-product-form__hint">{isArabic ? "اختيارية؛ يمكن إضافة الصور لاحقًا." : "Optional; photographs can be added later."}</span></label>
         </div>
+        <details className="admin-product-form__care" onToggle={event => { if (event.currentTarget.open) setCareOpened(true); }}><summary>{isArabic ? "العناية بالنبات (اختياري)" : "Plant care (optional)"}</summary>
+          {careOpened ? <CareTemplateBar isArabic={isArabic} values={Object.fromEntries(CARE_KEYS.map(key => [key, form[key] ?? ""]))}
+            onApply={patch => { setCreateNotice(""); setForm(current => ({ ...current, ...patch })); }} /> : null}
+          <div className="admin-product-form__grid">
+            {CARE_KEYS.filter(key => key !== "light" && key !== "lightAr").map(key => key === "careLevel"
+              ? <label key={key}>{careFieldLabel(key, isArabic)}<select value={form.careLevel ?? ""} onChange={event => updateField("careLevel", event.target.value)}><option value="">{isArabic ? "غير محدد" : "Not set"}</option><option value="easy">{isArabic ? "سهل" : "Easy"}</option><option value="moderate">{isArabic ? "متوسط" : "Moderate"}</option><option value="demanding">{isArabic ? "يحتاج عناية" : "Needs attention"}</option></select></label>
+              : <label key={key}>{careFieldLabel(key, isArabic)}<input minLength={2} dir={key.endsWith("Ar") ? "rtl" : "ltr"} maxLength={key.startsWith("handlingNote") ? 300 : key.startsWith("watering") ? 250 : 200} value={form[key] ?? ""} onChange={event => updateField(key, event.target.value)} /></label>)}
+          </div>
+        </details>
         <details className="admin-product-form__accessibility"><summary>{isArabic ? "وصف الصورة (اختياري)" : "Photo accessibility (optional)"}</summary><label>{t.alt}<input maxLength={200} value={form.imageAltText ?? ""} onChange={event => updateField("imageAltText", event.target.value)} placeholder={form.name} /></label><p className="admin-product-form__hint">{isArabic ? "يُستخدم اسم المنتج تلقائيًا إذا تُرك الوصف فارغًا." : "The product name is used automatically when left blank."}</p></details>
         {imagePreviews.length ? (
           <ol className="admin-product-form__photos">

@@ -8,6 +8,8 @@ export type CartProduct = {
   name: string;
   nameAr?: string | null;
   priceQar: number;
+  category?: string | null;
+  categoryParent?: string | null;
   image: ProductMedia | null;
 };
 

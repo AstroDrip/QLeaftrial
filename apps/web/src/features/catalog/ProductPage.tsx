@@ -20,7 +20,7 @@ import { friendlyError } from "../../lib/friendly-error";
 import { ApiClientError } from "../../lib/api-error";
 import { useCatalogue } from "./catalogue-client";
 import { catalogueProductToDetail } from "./catalogue-view";
-import { ProductGallery, ProductPrice, careLabels, forSale } from "./product-presentation";
+import { ProductGallery, ProductPrice, careLabels, forSale, isStartingPrice, StartingPriceNotice } from "./product-presentation";
 
 import { hasArabicProductCopy, localizedPath } from "../../../../api/src/lib/public-language";
 
@@ -161,9 +161,8 @@ export function ProductPage() {
           ...(!showingSaved && structuredFacts.length ? { additionalProperty: structuredFacts } : {}),
           ...(settings.data?.orderingEnabled === true && !showingSaved && forSale(product) ? {
             offers: {
-              "@type": "Offer",
+              ...(isStartingPrice(product) ? { "@type": "AggregateOffer", lowPrice: product.priceQar } : { "@type": "Offer", price: product.priceQar }),
               priceCurrency: "QAR",
-              price: product.priceQar,
               url: productUrl,
             },
           } : {}),
@@ -206,9 +205,10 @@ export function ProductPage() {
         </h1>
         {orderingEnabled ? (
           <p className="product-detail__price" data-testid="product-price">
-            <ProductPrice priceQar={product.priceQar} isArabic={isArabic} />
+            <ProductPrice priceQar={product.priceQar} isArabic={isArabic} from={isStartingPrice(product)} />
           </p>
         ) : null}
+        {orderingEnabled && product.priceQar > 0 && isStartingPrice(product) ? <StartingPriceNotice isArabic={isArabic} /> : null}
         {orderingEnabled && product.priceQar > 0 ? <p className="product-detail__availability">{isArabic ? "متاح للطلب" : "Available to order"}</p> : null}
         <p className="product-detail__description">
           {localized.description}

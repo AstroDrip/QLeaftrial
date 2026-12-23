@@ -63,7 +63,25 @@ export interface AdminPhoto {
 export type PhotoProgress = { step: "preparing" } | { step: "uploading"; done: number; total: number } | { step: "saving" };
 export const MAX_PRODUCT_PHOTOS = 3;
 
+export interface CareTemplateInput {
+  name: string;
+  light?: string | null; lightAr?: string | null;
+  watering?: string | null; wateringAr?: string | null;
+  humidity?: string | null; humidityAr?: string | null;
+  soil?: string | null; soilAr?: string | null;
+  temperature?: string | null; temperatureAr?: string | null;
+  careLevel?: "easy" | "moderate" | "demanding" | null;
+  handlingNote?: string | null; handlingNoteAr?: string | null;
+}
+export type CareTemplate = Required<CareTemplateInput> & { id: string };
+
 export interface CreateAdminProductFields {
+  watering?: string; wateringAr?: string;
+  humidity?: string; humidityAr?: string;
+  soil?: string; soilAr?: string;
+  temperature?: string; temperatureAr?: string;
+  careLevel?: string;
+  handlingNote?: string; handlingNoteAr?: string;
   name: string;
   nameAr: string;
   slug?: string;
@@ -131,6 +149,8 @@ export interface AdminOrderItem {
   sku: string;
   quantity: number;
   unitPriceQar: number;
+  priceToConfirm?: boolean;
+  priceConfirmedAt?: string | null;
 }
 
 // What the shop changed when it accepted an edited pending order.
@@ -183,6 +203,7 @@ export interface AdminOrder {
   deliveryFeeQar: number;
   /** The delivery charge is still to be agreed with the customer. */
   deliveryChargePending?: boolean;
+  priceConfirmationPending?: boolean;
   deliveryFeeConfirmedAt?: string | null;
   sheetSyncedAt?: string | null;
   archivedAt?: string | null;
@@ -408,6 +429,10 @@ export const adminApi = {
     (await request<{ items: AdminProduct[] }>("/admin/products")).items,
   productsPage: (params: ProductPageParams): Promise<AdminPage<AdminProduct, Record<ProductView, number>>> =>
     request(`/admin/products?${listQuery(params)}`),
+  careTemplates: () => request<{ items: CareTemplate[] }>("/admin/care-templates"),
+  createCareTemplate: (input: CareTemplateInput) => request<CareTemplate>("/admin/care-templates", { method: "POST", body: JSON.stringify(input) }),
+  updateCareTemplate: (id: string, input: CareTemplateInput) => request<CareTemplate>(`/admin/care-templates/${id}`, { method: "PUT", body: JSON.stringify(input) }),
+  deleteCareTemplate: (id: string) => request<void>(`/admin/care-templates/${id}`, { method: "DELETE" }),
   createProduct: (input: CreateAdminProductInput): Promise<AdminProduct> =>
     request<AdminProduct>("/admin/products", {
       method: "POST",
@@ -471,6 +496,11 @@ export const adminApi = {
     request<AdminOrder>(`/admin/orders/${id}/delivery-fee`, {
       method: "PATCH",
       body: JSON.stringify({ deliveryFeeQar }),
+    }),
+  confirmPrices: (id: string, items: Array<{ orderItemId: string; unitPriceQar: number }>) =>
+    request<AdminOrder>(`/admin/orders/${id}/prices`, {
+      method: "PATCH",
+      body: JSON.stringify({ items }),
     }),
   retryNotification: (id: string): Promise<OrderNotification> =>
     request(`/admin/notifications/${id}/retry`, { method: "POST" }),

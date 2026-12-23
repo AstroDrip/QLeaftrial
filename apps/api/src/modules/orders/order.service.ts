@@ -7,7 +7,7 @@ import { attachAdmin, attachLines, readOrderByKey, readOrder, readAdminOrder, re
 import { ApiError } from "../../middleware/error-handler.js";
 import { getStoreSettings } from "../admin/store-settings.service.js";
 import { fawranRecipient } from "./fawran.js";
-import type { AcceptEditedOrderInput, CreateOrderInput } from "./order.schemas.js";
+import type { AcceptEditedOrderInput, ConfirmPricesInput, CreateOrderInput } from "./order.schemas.js";
 import type { OrderChange } from "./order-changes.js";
 import { deliveryChargeToConfirm } from "../../lib/delivery.js";
 import { isInQatar, municipalityAt, reverseGeocode } from "../../lib/geo/qatar.js";
@@ -246,11 +246,12 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
       sku: product.sku,
       unitPriceQar: product.priceQar,
       quantity: quantities.get(product.id)!,
+      priceToConfirm: product.startingPrice,
     }));
 
     const orderId = randomUUID();
     if(!Number.isSafeInteger(priced)||priced>2147483647)throw new ApiError(400,"VALIDATION_ERROR","Order total is too large");
-    await execute(`INSERT INTO public."Order" ("id","orderNumber","idempotencyKey","requestFingerprint","customerName","phone","email","addressLine1","area","deliveryNotes","paymentMethod","transactionReference","subtotalQar","deliveryFeeQar","deliveryChargePending","deliveryLocationManual","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14,$15,$16)`, [orderId,orderNumber(),idempotencyKey,fingerprint,input.customerName,input.phone,input.email,input.addressLine1,(input.deliveryLocation&&municipalityAt(input.deliveryLocation.latitude,input.deliveryLocation.longitude)?.label)||input.area,input.deliveryNotes??null,input.paymentMethod,input.transactionReference??null,priced,deliveryChargeToConfirm(priced),!input.deliveryLocation&&input.deliveryLocationManual===true,new Date()],tx);
+    await execute(`INSERT INTO public."Order" ("id","orderNumber","idempotencyKey","requestFingerprint","customerName","phone","email","addressLine1","area","deliveryNotes","paymentMethod","transactionReference","subtotalQar","deliveryFeeQar","deliveryChargePending","deliveryLocationManual","updatedAt","priceConfirmationPending") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14,$15,$16,$17)`, [orderId,orderNumber(),idempotencyKey,fingerprint,input.customerName,input.phone,input.email,input.addressLine1,(input.deliveryLocation&&municipalityAt(input.deliveryLocation.latitude,input.deliveryLocation.longitude)?.label)||input.area,input.deliveryNotes??null,input.paymentMethod,input.transactionReference??null,priced,deliveryChargeToConfirm(priced),!input.deliveryLocation&&input.deliveryLocationManual===true,new Date(),items.some(item=>item.priceToConfirm)],tx);
     for(const item of items)await insertOrderItem(tx,orderId,item);
     if(input.deliveryLocation)await insertLocation(tx,orderId,checkedLocation(input.deliveryLocation)!);
     const order=await readOrder(orderId,tx);
@@ -360,21 +361,26 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
       }
     }
 
-    const replacementLines = included.map((edit) => {
+    const resultingLines = included.map((edit) => {
       const original = originalById.get(edit.orderItemId)!;
       const product = productById.get(edit.productId)!;
       const unitPriceQar = edit.productId === original.productId
         ? original.unitPriceQar
         : product.priceQar;
       return {
+        // A line that keeps its product keeps its row, so its review and invitation stay attached to it.
+        keptId: edit.productId === original.productId ? original.id : null,
         productId: product.id,
         productName: edit.productId === original.productId ? original.productName : product.name,
         sku: edit.productId === original.productId ? original.sku : product.sku,
         unitPriceQar,
         quantity: edit.quantity,
+        // A kept line keeps its own confirmation; a substituted outdoor plant starts unconfirmed.
+        priceToConfirm: edit.productId === original.productId ? original.priceToConfirm : product.startingPrice,
+        priceUnconfirmed: edit.productId === original.productId ? original.priceToConfirm && !original.priceConfirmedAt : product.startingPrice,
       };
     });
-    const subtotalQar = replacementLines.reduce(
+    const subtotalQar = resultingLines.reduce(
       (total, item) => total + item.unitPriceQar * item.quantity,
       0,
     );
@@ -392,11 +398,15 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
     }
 
     if(!Number.isSafeInteger(subtotalQar)||subtotalQar>2147483647)throw new ApiError(400,"VALIDATION_ERROR","Order total is too large");
-    await execute('DELETE FROM public."OrderItem" WHERE "orderId"=$1',[id],tx);
-    for(const line of replacementLines)await insertOrderItem(tx,id,line);
+    const keptIds=resultingLines.flatMap(line=>line.keptId?[line.keptId]:[]);
+    await execute('DELETE FROM public."OrderItem" WHERE "orderId"=$1 AND NOT ("id"=ANY($2::text[]))',[id,keptIds],tx);
+    for(const line of resultingLines){
+      if(line.keptId)await execute('UPDATE public."OrderItem" SET "quantity"=$1 WHERE "id"=$2',[line.quantity,line.keptId],tx);
+      else await insertOrderItem(tx,id,line);
+    }
     await insertAudit(tx,auditRow(actor,"order.edit",order,{status:{from:"PENDING",to:"CONFIRMED"},subtotalQar:{from:order.subtotalQar,to:subtotalQar},changes:changes.length}));
     await requestSheetSync(tx,id);
-    await updateLockedOrder(tx,id,{status:"CONFIRMED",subtotalQar,editSummary:changes.length?JSON.stringify(changes):null,...(order.deliveryFeeConfirmedAt?{}:{deliveryChargePending:deliveryChargeToConfirm(subtotalQar)})});
+    await updateLockedOrder(tx,id,{status:"CONFIRMED",subtotalQar,priceConfirmationPending:resultingLines.some(line=>line.priceUnconfirmed),editSummary:changes.length?JSON.stringify(changes):null,...(order.deliveryFeeConfirmedAt?{}:{deliveryChargePending:deliveryChargeToConfirm(subtotalQar)})});
     return requireAdminOrder(id,tx);
   });
 }
@@ -417,6 +427,34 @@ export async function confirmDeliveryFee(id: string, deliveryFeeQar: number, act
 
     await updateLockedOrder(tx,id,{deliveryFeeQar,deliveryChargePending:false,deliveryFeeConfirmedAt:new Date(),deliveryFeeConfirmedBy:actor.name});
     await insertAudit(tx,auditRow(actor,"order.deliveryFee",order,{from:previous,to:deliveryFeeQar}));
+    await requestSheetSync(tx, id);
+    return requireAdminOrder(id,tx);
+  });
+}
+
+// The admin enters the unit price agreed with the customer for each plant sold at a starting price. It replaces the
+// starting price on the order. It can be corrected until the order is paid; every change is recorded.
+export async function confirmPrices(id: string, prices: ConfirmPricesInput["items"], actor: Actor) {
+  return transaction(async tx => {
+    const order = await readAdminOrder(id,tx,true);
+    if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
+    if (order.status === "CANCELLED") throw new ApiError(409, "ORDER_CLOSED", "A declined order cannot be changed");
+    if (order.paymentStatus === "PAID") throw new ApiError(409, "PRICE_FINAL", "This order is already paid, so its prices can no longer be changed");
+
+    const agreed = new Map(prices.map(price => [price.orderItemId, price.unitPriceQar]));
+    const toConfirm = order.items.filter(item => item.priceToConfirm);
+    if (!toConfirm.length || agreed.size !== prices.length || agreed.size !== toConfirm.length || !toConfirm.every(item => agreed.has(item.id))) {
+      throw new ApiError(400, "INVALID_PRICE_CONFIRMATION", "Enter a price for each plant that needs confirmation, once");
+    }
+    const subtotalQar = order.items.reduce((total, item) => total + (agreed.get(item.id) ?? item.unitPriceQar) * item.quantity, 0);
+    if (!Number.isSafeInteger(subtotalQar) || subtotalQar > 2147483647) throw new ApiError(400, "VALIDATION_ERROR", "Order total is too large");
+
+    const now = new Date();
+    for (const item of toConfirm) {
+      await execute('UPDATE public."OrderItem" SET "unitPriceQar"=$1,"priceConfirmedAt"=$2,"priceConfirmedBy"=$3 WHERE "id"=$4', [agreed.get(item.id)!,now,actor.name,item.id], tx);
+    }
+    await updateLockedOrder(tx,id,{subtotalQar,priceConfirmationPending:false,...(order.deliveryFeeConfirmedAt?{}:{deliveryChargePending:deliveryChargeToConfirm(subtotalQar)})});
+    await insertAudit(tx,auditRow(actor,"order.price",order,{subtotalQar:{from:order.subtotalQar,to:subtotalQar}}));
     await requestSheetSync(tx, id);
     return requireAdminOrder(id,tx);
   });
@@ -443,6 +481,9 @@ export async function updatePaymentStatus(
       if (order.status === "CANCELLED") throw new ApiError(409, "ORDER_CLOSED", "A declined order cannot be marked paid");
       if (order.deliveryChargePending) {
         throw new ApiError(409, "DELIVERY_CHARGE_PENDING", "Confirm the delivery charge before marking this order paid");
+      }
+      if (order.priceConfirmationPending) {
+        throw new ApiError(409, "PRICE_CONFIRMATION_PENDING", "Confirm the plant prices with the customer before marking this order paid");
       }
     }
     if(order.status==="CANCELLED")throw new ApiError(409,"ORDER_CHANGED","This order was just changed by someone else. Reload and try again");

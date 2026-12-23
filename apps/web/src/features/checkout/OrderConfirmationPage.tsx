@@ -1,4 +1,5 @@
 import { useLocation, useParams } from "react-router-dom";
+import { StartingPriceNotice } from "../catalog/product-presentation";
 import { LocalizedLink as Link } from "../../app/localized-links";
 import { useSiteLanguage } from "../../app/providers";
 import { Seo } from "../../components/Seo";
@@ -48,7 +49,8 @@ export function OrderConfirmationPage() {
 
       <div className="confirmation-summary">
         <h2>{content.order.summary}</h2>
-        {summary.paymentMethod === "FAWRAN" ? <p>{summary.deliveryChargePending !== false
+        {summary.priceConfirmationPending ? <StartingPriceNotice isArabic={isArabic} /> : null}
+        {summary.paymentMethod === "FAWRAN" ? <p>{summary.deliveryChargePending !== false || summary.priceConfirmationPending
           ? (isArabic ? "انتظر تأكيد إجمالي الطلب قبل التحويل." : "Wait until your final order amount is confirmed before transferring.")
           : (isArabic ? "سيتحقق المتجر من استلام التحويل البنكي." : "The shop will verify receipt of your account transfer.")}</p> : null}
         <ul>

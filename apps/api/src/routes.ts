@@ -11,6 +11,7 @@ import { sitemapRouter } from "./modules/seo/sitemap.routes.js";
 import { sheetsRouter } from "./modules/sheets/sheets.routes.js";
 import { invoiceRouter } from "./modules/orders/invoice.routes.js";
 import { reviewRouter } from "./modules/reviews/review.routes.js";
+import { careTemplateRouter } from "./modules/admin/care-template.routes.js";
 
 import { notificationRouter } from "./modules/notifications/notification.routes.js";
 import { requireSameOrigin } from "./middleware/same-origin.js";
@@ -27,6 +28,7 @@ apiRouter.use(blogRouter);
 apiRouter.use(productCategoriesRouter);
 apiRouter.use(authRouter);
 apiRouter.use(adminProductRouter);
+apiRouter.use(careTemplateRouter);
 apiRouter.use(productRouter);
 apiRouter.use(orderRouter);
 apiRouter.use(geoRouter);

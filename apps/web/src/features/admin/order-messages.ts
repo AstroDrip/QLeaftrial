@@ -107,6 +107,10 @@ export function whatsappText({ order, language, origin, pending }: MessageInput)
           : (ar ? "الدفع بانتظار التأكيد." : "Payment is awaiting confirmation.");
   const paymentLine = `${method} · ${payment}`;
   const total = order.subtotalQar + order.deliveryFeeQar;
+  // Sent while a starting price is still open: ask the customer to agree the height and price.
+  const priceNote = order.priceConfirmationPending
+    ? (ar ? "أسعار النباتات الخارجية أعلاه هي أسعار البداية. سنؤكد معك الطول المتوفر والسعر النهائي." : "Outdoor plant prices above are starting prices. We will confirm the available height and final price with you.")
+    : null;
   const amount = order.deliveryChargePending
     ? (ar ? `قيمة المنتجات ${order.subtotalQar} ر.ق. التوصيل متاح.` : `Product subtotal: ${order.subtotalQar} QAR. Delivery available.`)
     : (ar ? `إجمالي الطلب: ${total} ر.ق` : `Order total: ${total} QAR`);
@@ -123,15 +127,15 @@ export function whatsappText({ order, language, origin, pending }: MessageInput)
       const received = order.deliveryChargePending
         ? (ar ? `مرحبًا ${order.customerName}، استلمنا طلبك ${order.orderNumber} وسنؤكده قريبًا.` : `Hello ${order.customerName}, we have received your order ${order.orderNumber} and will confirm it shortly.`)
         : t.received(order.customerName, order.orderNumber, total);
-      return [received, ...(order.deliveryChargePending ? [amount] : []), paymentLine].join("\n");
+      return [received, ...(order.deliveryChargePending ? [amount] : []), ...(priceNote ? [priceNote] : []), paymentLine].join("\n");
     }
-    return [t.updating(order.customerName, order.orderNumber), ...bullets(pending.changes), t.newTotal(pending.total + order.deliveryFeeQar), "", t.confirmReply].join("\n");
+    return [t.updating(order.customerName, order.orderNumber), ...bullets(pending.changes), t.newTotal(pending.total + order.deliveryFeeQar), ...(priceNote ? [priceNote] : []), "", t.confirmReply].join("\n");
   }
 
   const status = order.status === "DELIVERED"
     ? (ar ? `تم إكمال طلبك ${order.orderNumber}.` : `Your order ${order.orderNumber} is complete.`)
     : (ar ? `تم قبول طلبك ${order.orderNumber}.` : `Your order ${order.orderNumber} was accepted.`);
-  const lines: string[] = [status, amount, paymentLine, "", t.thanks[0], "", t.thanks[1], "", t.thanks[2], ""];
+  const lines: string[] = [status, amount, ...(priceNote ? [priceNote] : []), paymentLine, "", t.thanks[0], "", t.thanks[1], "", t.thanks[2], ""];
   if (order.editChanges.length) lines.push(t.changed(order.orderNumber), ...bullets(order.editChanges), t.newTotal(order.subtotalQar + order.deliveryFeeQar), "");
   lines.push(t.support, "", `${t.invoice} ${invoiceUrl(order, origin)}`);
   return lines.join("\n");

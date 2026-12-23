@@ -23,6 +23,7 @@ export async function resetDatabase(): Promise<void> {
   await fixtureWrite("DELETE FROM public.\"RateLimitBucket\"",[]);
   await fixtureWrite("DELETE FROM public.\"AdminAuditLog\"",[]);
   await fixtureWrite("DELETE FROM public.\"NotificationOutbox\"",[]);
+  await fixtureWrite("DELETE FROM public.\"CareTemplate\"",[]);
   await fixtureWrite("DELETE FROM public.\"ReviewInvitation\"",[]);
   await fixtureWrite("DELETE FROM public.\"OrderItem\"",[]);
   await fixtureWrite("DELETE FROM public.\"Order\"",[]);

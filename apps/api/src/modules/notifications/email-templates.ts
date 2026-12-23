@@ -8,7 +8,7 @@ export type NotificationEvent = "ORDER_CREATED" | "PAYMENT_VERIFIED" | "PAYMENT_
 export type EmailOrder = {
   id: string; orderNumber: string; createdAt: Date; customerName: string; phone: string; email: string;
   addressLine1: string; area: string; deliveryNotes?: string | null; paymentMethod: string; paymentStatus: string;
-  subtotalQar: number; deliveryFeeQar: number; deliveryChargePending: boolean; deliveryLocationManual?: boolean;
+  subtotalQar: number; deliveryFeeQar: number; deliveryChargePending: boolean; priceConfirmationPending?: boolean; deliveryLocationManual?: boolean;
   items: Array<{ productName: string; quantity: number; unitPriceQar: number }>;
   deliveryLocation?: {
     latitude: number; longitude: number; formattedAddress: string; area?: string | null; zone?: string | null;
@@ -64,7 +64,8 @@ export function renderOrderEmail(order: EmailOrder, event: NotificationEvent): {
   const delivery = order.deliveryChargePending
     ? "To be confirmed with the customer"
     : `QAR ${order.deliveryFeeQar}`;
-  const totalLabel = order.deliveryChargePending ? "Total so far (delivery charge not yet added)" : "Order total";
+  const totalLabel = order.priceConfirmationPending ? "Starting total (confirm plant prices with the customer)"
+    : order.deliveryChargePending ? "Total so far (delivery charge not yet added)" : "Order total";
   const adminLink = `${siteUrl()}/admin/orders?order=${encodeURIComponent(order.orderNumber)}`;
   const location = order.deliveryLocation;
   const mapNote = location

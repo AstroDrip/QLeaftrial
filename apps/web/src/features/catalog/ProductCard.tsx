@@ -8,7 +8,7 @@ import { localizeProduct } from "./localize-product";
 import { useCardDetails } from "./use-card-details";
 import { productExcerpt } from "../../../../api/src/lib/product-excerpt";
 import type { ProductMedia, ProductSummary } from "./product-types";
-import { ProductPrice, forSale } from "./product-presentation";
+import { ProductPrice, forSale, isStartingPrice } from "./product-presentation";
 import { PhotoCrossfade } from "./PhotoCrossfade";
 import { useAutoAdvance } from "./photo-autoplay";
 import { distinctPhotos } from "./product-photos";
@@ -100,7 +100,7 @@ export function ProductCard({
       <div className={`product-card__footer${orderingEnabled ? " product-card__footer--ordering" : ""}`}>
         <div className="product-card__meta">
           <span className="product-card__category">{localized.category}</span>
-          {orderingEnabled ? <ProductPrice className="product-card__price" priceQar={product.priceQar} isArabic={isArabic} /> : null}
+          {orderingEnabled ? <ProductPrice className="product-card__price" priceQar={product.priceQar} isArabic={isArabic} from={isStartingPrice(product)} /> : null}
         </div>
         {orderingEnabled && forSale(product) ? <AddToCartButton product={product} className="product-card__cart" /> : null}
       </div>

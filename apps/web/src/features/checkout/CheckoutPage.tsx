@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { isStartingPrice, StartingPriceNotice } from "../catalog/product-presentation";
 import { useNavigate } from "react-router-dom";
 import { LocalizedLink as Link } from "../../app/localized-links";
 import { useSiteLanguage, useStoreSettings } from "../../app/providers";
@@ -46,6 +47,9 @@ export function CheckoutPage() {
   const items = useCartStore((state) => state.items);
   const fawran = form.payment === "fawran";
   const feePending = deliveryChargeToConfirm(cartSubtotal(items));
+  const startingPrices = items.some(isStartingPrice);
+  // Either unknown means the customer must not be asked to transfer money yet.
+  const amountPending = feePending || startingPrices;
   const [error, setError] = useState("");
   // The order is sent, retried and recovered by the submission runner (order-submission.ts), which keeps it on this
   // device until QLeaves confirms it. This page only starts it and shows where it stands.
@@ -152,7 +156,7 @@ export function CheckoutPage() {
       area: form.area,
       deliveryNotes: form.notes,
       paymentMethod: fawran ? "FAWRAN" : "COD",
-      ...(fawran && !feePending && form.transactionReference.trim() ? { transactionReference: form.transactionReference.trim() } : {}),
+      ...(fawran && !amountPending && form.transactionReference.trim() ? { transactionReference: form.transactionReference.trim() } : {}),
       items: items.map(({ id, quantity }) => ({ productId: id, quantity })),
       ...(locationConfirmed ? { deliveryLocation: locationPayload(location) } : {}),
       ...(useWrittenAddress ? { deliveryLocationManual: true } : {}),
@@ -345,7 +349,7 @@ export function CheckoutPage() {
           ) : null}
           {fawran && recipient ? (
             <div className="checkout-form__full">
-              {feePending ? (
+              {amountPending ? (
                 <p>{isArabic ? "أرسل الطلب أولاً وانتظر تأكيد الإجمالي قبل التحويل." : "Submit your order first. Wait for the shop to confirm the final amount before transferring."}</p>
               ) : (
                 <>
@@ -378,10 +382,11 @@ export function CheckoutPage() {
           <ul>
             <li>
               <span>{items.map((item) => `${isArabic ? item.nameAr?.trim() || item.name : item.name} × ${item.quantity}`).join(isArabic ? "، " : ", ")}</span>
-              <strong>{cartSubtotal(items)} QAR</strong>
+              <strong>{startingPrices ? (isArabic ? `يبدأ من ${cartSubtotal(items)} QAR` : `From QAR ${cartSubtotal(items)}`) : `${cartSubtotal(items)} QAR`}</strong>
             </li>
           </ul>
           <DeliveryLines subtotalQar={cartSubtotal(items)} />
+          {startingPrices ? <StartingPriceNotice isArabic={isArabic} /> : null}
         </div>
 
         {submission.phase === "confirming" || submission.phase === "waiting" ? (
