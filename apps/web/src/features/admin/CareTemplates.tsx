@@ -9,6 +9,12 @@ export type CareValues = Partial<Record<CareKey, string>>;
 
 const MAX_LENGTH: Record<Exclude<CareKey, "careLevel">, number> = { light: 160, lightAr: 160, watering: 250, wateringAr: 250, humidity: 200, humidityAr: 200, soil: 200, soilAr: 200, temperature: 200, temperatureAr: 200, handlingNote: 300, handlingNoteAr: 300 };
 const LEVELS = ["easy", "moderate", "demanding"] as const;
+const ICONS = {
+  plus: "M12 5v14M5 12h14",
+  save: "M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2ZM17 21v-8H7v8M7 3v5h8",
+  edit: "M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4ZM13.5 6.500l4 4",
+  trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
+};
 
 export function careFieldLabel(key: CareKey, isArabic: boolean): string {
   const base = key.replace(/Ar$/, "") as "light" | "watering" | "humidity" | "soil" | "temperature" | "careLevel" | "handlingNote";
@@ -60,43 +66,58 @@ export function CareTemplateBar({ values, onApply, isArabic }: { values: CareVal
     save.mutate({ id: editor.id, input: { name: editor.name.trim(), ...fields } as CareTemplateInput });
   }
 
+  const copied = selected ? Object.entries(templateValues(selected)) as Array<[CareKey, string]> : [];
+  const short = isArabic
+    ? { apply: "تطبيق", create: "جديد", save: "حفظ", edit: "تعديل", remove: "حذف", preview: (n: number) => `ما الذي سيُنسخ (${n})` }
+    : { apply: "Apply", create: "New", save: "Save", edit: "Edit", remove: "Delete", preview: (n: number) => `What it copies (${n})` };
+
+  // Short words on the buttons; the full action stays as each button's name.
+  const action = (icon: keyof typeof ICONS, text: string, name: string, disabled: boolean, onClick: () => void, danger = false) => (
+    <button type="button" className={`admin-care-templates__action${danger ? " admin-care-templates__action--danger" : ""}`} aria-label={name} title={name} disabled={disabled} onClick={onClick}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={ICONS[icon]} /></svg>
+      <span>{text}</span>
+    </button>
+  );
+
   return (
-    <fieldset className="admin-care-templates" data-testid="care-templates">
-      <legend>{t.title}</legend>
-      <div className="admin-care-templates__row">
+    <div className="admin-care-templates" role="group" aria-label={t.title} data-testid="care-templates">
+      <p className="admin-care-templates__title">{t.title}</p>
+      <div className="admin-care-templates__picker">
         <select aria-label={t.choose} value={selectedId} onChange={(event) => { setSelectedId(event.target.value); setMessage(""); }}>
           <option value="">{t.choose}</option>
           {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
-        <button type="button" disabled={!selected} onClick={() => { if (!selected) return; const patch = templateValues(selected); onApply(patch); setApplied({ name: selected.name, values: patch }); setMessage(""); }}>{t.apply}</button>
-        <button type="button" onClick={() => setEditor({ id: null, name: "", values: {} })}>{t.create}</button>
-        <button type="button" disabled={!Object.keys(current).length} onClick={() => setEditor({ id: null, name: "", values: current })}>{t.fromCurrent}</button>
-        <button type="button" disabled={!selected} onClick={() => selected && setEditor({ id: selected.id, name: selected.name, values: templateValues(selected) })}>{t.edit}</button>
-        <button type="button" disabled={!selected || remove.isPending} onClick={() => { if (selected && window.confirm(t.confirmRemove)) remove.mutate(selected.id); }}>{t.remove}</button>
+        <button type="button" className="admin-care-templates__primary" aria-label={t.apply} disabled={!selected} onClick={() => { if (!selected) return; const patch = templateValues(selected); onApply(patch); setApplied({ name: selected.name, values: patch }); setMessage(""); }}>{short.apply}</button>
+      </div>
+      <div className="admin-care-templates__actions">
+        {action("plus", short.create, t.create, false, () => setEditor({ id: null, name: "", values: {} }))}
+        {action("save", short.save, t.fromCurrent, !Object.keys(current).length, () => setEditor({ id: null, name: "", values: current }))}
+        {action("edit", short.edit, t.edit, !selected, () => { if (selected) setEditor({ id: selected.id, name: selected.name, values: templateValues(selected) }); })}
+        {action("trash", short.remove, t.remove, !selected || remove.isPending, () => { if (selected && window.confirm(t.confirmRemove)) remove.mutate(selected.id); }, true)}
       </div>
       {templates.isError ? <p role="status">{t.loadError}</p> : null}
       {selected && !editor ? (
-        <div className="admin-care-templates__preview">
-          <p>{t.will}</p>
-          <ul>{(Object.entries(templateValues(selected)) as Array<[CareKey, string]>).map(([key, value]) => <li key={key}><strong>{careFieldLabel(key, isArabic)}:</strong> <bdi>{key === "careLevel" ? t.levels[value as typeof LEVELS[number]] ?? value : value}</bdi></li>)}</ul>
-        </div>
+        <details className="admin-care-templates__preview">
+          <summary>{short.preview(copied.length)}</summary>
+          <dl>{copied.map(([key, value]) => <div key={key}><dt>{careFieldLabel(key, isArabic)}</dt><dd><bdi>{key === "careLevel" ? t.levels[value as typeof LEVELS[number]] ?? value : value}</bdi></dd></div>)}</dl>
+        </details>
       ) : null}
-      {applied ? <p role="status">{t.applied(applied.name)}{changed.length ? ` ${t.edited} ${changed.map((key) => careFieldLabel(key, isArabic)).join(", ")}` : ""}</p> : null}
+      {applied ? <p className="admin-care-templates__note" role="status">{t.applied(applied.name)}{changed.length ? ` ${t.edited} ${changed.map((key) => careFieldLabel(key, isArabic)).join(", ")}` : ""}</p> : null}
       {editor ? (
         <div className="admin-care-templates__editor" onKeyDown={holdEnter}>
-          <label>{t.name}<input maxLength={80} value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} /></label>
+          <label className="admin-care-templates__wide">{t.name}<input maxLength={80} value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} /></label>
           {CARE_KEYS.map((key) => key === "careLevel" ? (
-            <label key={key}>{`${t.title}: ${careFieldLabel(key, isArabic)}`}<select value={editor.values[key] ?? ""} onChange={(event) => change(key, event.target.value)}><option value="">{t.none}</option>{LEVELS.map((level) => <option key={level} value={level}>{t.levels[level]}</option>)}</select></label>
+            <label key={key} className="admin-care-templates__wide">{careFieldLabel(key, isArabic)}<select aria-label={`${t.title}: ${careFieldLabel(key, isArabic)}`} value={editor.values[key] ?? ""} onChange={(event) => change(key, event.target.value)}><option value="">{t.none}</option>{LEVELS.map((level) => <option key={level} value={level}>{t.levels[level]}</option>)}</select></label>
           ) : (
-            <label key={key}>{`${t.title}: ${careFieldLabel(key, isArabic)}`}<input dir={key.endsWith("Ar") ? "rtl" : "ltr"} maxLength={MAX_LENGTH[key]} value={editor.values[key] ?? ""} onChange={(event) => change(key, event.target.value)} /></label>
+            <label key={key}>{careFieldLabel(key, isArabic)}<input aria-label={`${t.title}: ${careFieldLabel(key, isArabic)}`} dir={key.endsWith("Ar") ? "rtl" : "ltr"} maxLength={MAX_LENGTH[key]} value={editor.values[key] ?? ""} onChange={(event) => change(key, event.target.value)} /></label>
           ))}
-          <div className="admin-care-templates__row">
-            <button type="button" disabled={save.isPending || editor.name.trim().length < 2} onClick={saveEditor}>{save.isPending ? t.saving : t.save}</button>
-            <button type="button" onClick={() => { setEditor(null); setMessage(""); }}>{t.cancel}</button>
+          <div className="admin-care-templates__wide admin-care-templates__editor-actions">
+            <button type="button" className="admin-care-templates__primary" disabled={save.isPending || editor.name.trim().length < 2} onClick={saveEditor}>{save.isPending ? t.saving : t.save}</button>
+            <button type="button" className="admin-care-templates__action" onClick={() => { setEditor(null); setMessage(""); }}>{t.cancel}</button>
           </div>
         </div>
       ) : null}
-      <p aria-live="polite">{message}</p>
-    </fieldset>
+      <p className="admin-care-templates__message" aria-live="polite">{message}</p>
+    </div>
   );
 }

@@ -251,7 +251,7 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
 
     const orderId = randomUUID();
     if(!Number.isSafeInteger(priced)||priced>2147483647)throw new ApiError(400,"VALIDATION_ERROR","Order total is too large");
-    await execute(`INSERT INTO public."Order" ("id","orderNumber","idempotencyKey","requestFingerprint","customerName","phone","email","addressLine1","area","deliveryNotes","paymentMethod","transactionReference","subtotalQar","deliveryFeeQar","deliveryChargePending","deliveryLocationManual","updatedAt","priceConfirmationPending") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14,$15,$16,$17)`, [orderId,orderNumber(),idempotencyKey,fingerprint,input.customerName,input.phone,input.email,input.addressLine1,(input.deliveryLocation&&municipalityAt(input.deliveryLocation.latitude,input.deliveryLocation.longitude)?.label)||input.area,input.deliveryNotes??null,input.paymentMethod,input.transactionReference??null,priced,deliveryChargeToConfirm(priced),!input.deliveryLocation&&input.deliveryLocationManual===true,new Date(),items.some(item=>item.priceToConfirm)],tx);
+    await execute(`INSERT INTO public."Order" ("id","orderNumber","idempotencyKey","requestFingerprint","customerName","phone","email","addressLine1","area","deliveryNotes","paymentMethod","transactionReference","subtotalQar","deliveryFeeQar","deliveryChargePending","deliveryLocationManual","updatedAt","priceConfirmationPending") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14,$15,$16,$17)`, [orderId,orderNumber(),idempotencyKey,fingerprint,input.customerName,input.phone,input.email ?? null,input.addressLine1,(input.deliveryLocation&&municipalityAt(input.deliveryLocation.latitude,input.deliveryLocation.longitude)?.label)||input.area,input.deliveryNotes??null,input.paymentMethod,input.transactionReference??null,priced,deliveryChargeToConfirm(priced),!input.deliveryLocation&&input.deliveryLocationManual===true,new Date(),items.some(item=>item.priceToConfirm)],tx);
     for(const item of items)await insertOrderItem(tx,orderId,item);
     if(input.deliveryLocation)await insertLocation(tx,orderId,checkedLocation(input.deliveryLocation)!);
     const order=await readOrder(orderId,tx);
@@ -537,7 +537,7 @@ export async function dashboardStats() {
 }
 
 export async function salesReport(from?: Date, to?: Date) {
-  const orders=await attachLines(await rows<OrderRow>(`SELECT * FROM public."Order" WHERE "status"='DELIVERED' AND ($1::timestamp IS NULL OR "createdAt">=$1) AND ($2::timestamp IS NULL OR "createdAt"<$2) ORDER BY "id"`,[from??null,to??null]));
+  const orders=await attachLines(await rows<OrderRow>(`SELECT * FROM public."Order" WHERE "status"='DELIVERED' AND "priceConfirmationPending"=FALSE AND ($1::timestamp IS NULL OR "createdAt">=$1) AND ($2::timestamp IS NULL OR "createdAt"<$2) ORDER BY "id"`,[from??null,to??null]));
 
   // "revenue" figures are merchandise only, as they always were. Delivery charges and the totals customers actually
   // pay are reported beside them, never mixed in.

@@ -1,0 +1,2 @@
+ALTER TABLE public."Order"
+ALTER COLUMN "email" DROP NOT NULL;

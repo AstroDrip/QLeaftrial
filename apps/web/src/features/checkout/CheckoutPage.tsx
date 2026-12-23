@@ -254,7 +254,6 @@ export function CheckoutPage() {
             <input
               name="email"
               type="email"
-              required
               maxLength={200}
               value={form.email}
               onChange={handleChange}

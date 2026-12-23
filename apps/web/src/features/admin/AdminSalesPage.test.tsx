@@ -46,5 +46,6 @@ describe("AdminSalesPage", () => {
     expect(await screen.findByRole("columnheader", { name: "Delivery charges" })).toBeInTheDocument();
     for (const figure of ["QAR 335", "QAR 135", "QAR 200"]) expect(screen.getAllByText(figure).length).toBeGreaterThan(0);
     expect(screen.getByRole("columnheader", { name: "Total with delivery" })).toBeInTheDocument();
+    expect(screen.getByText(/Only delivered orders with confirmed plant prices are counted\./)).toBeInTheDocument();
   });
 });

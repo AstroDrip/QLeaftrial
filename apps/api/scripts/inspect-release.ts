@@ -23,7 +23,7 @@ export function validateReleaseBoundary(history: unknown[], tables: string[], or
 
   const expected = phase === "post"
     ? []
-    : [...legacyPending, "9m_review_invitations", "9n_review_invitation_security", "9o_outdoor_price_confirmation", "9p_care_templates"];
+    : [...legacyPending, "9m_review_invitations", "9n_review_invitation_security", "9o_outdoor_price_confirmation", "9p_care_templates", "9q_optional_order_email"];
   if (JSON.stringify(pending) !== JSON.stringify(expected)) throw new Error("Unexpected pending migration set for the requested phase");
   if (orderColumns.includes("archivedAt") !== (["post", "pre-framing", "pre-cleanup"].includes(phase))) throw new Error("Unexpected Order archive column state");
   if (mediaColumns.includes("catalogueCrop") !== (["post", "pre-cleanup"].includes(phase))) throw new Error("Unexpected ProductMedia crop column state");

@@ -232,6 +232,7 @@ const reviewInvitationMigration = "9m_review_invitations";
 const reviewInvitationSecurityMigration = "9n_review_invitation_security";
 const priceConfirmationMigration = "9o_outdoor_price_confirmation";
 const careTemplateMigration = "9p_care_templates";
+const optionalOrderEmailMigration = "9q_optional_order_email";
 
 const reviewedUpgrades = new Set([
   inventoryRemoval,
@@ -241,7 +242,8 @@ const reviewedUpgrades = new Set([
   reviewInvitationMigration,
   reviewInvitationSecurityMigration,
   priceConfirmationMigration,
-  careTemplateMigration
+  careTemplateMigration,
+  optionalOrderEmailMigration
 ]);
 
 /** No other schema changes are authorized by this local-copy operation. */

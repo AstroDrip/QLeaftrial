@@ -227,4 +227,28 @@ describe("orders and admin operations", () => {
     expect(await rows<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\"=ANY($1::text[])",[[first.body.id, second.body.id]])).toHaveLength(0);
     expect(await firstRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[pending.body.id])).not.toBeNull();
   });
+
+  it("accepts omitted, empty, whitespace and padded checkout emails and rejects malformed ones", async () => {
+    const product = await seededProduct("house-plant");
+    const submit = (payload: Record<string, unknown>) =>
+      request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(payload);
+
+    const base = validOrder({ items: [{ productId: product.id, quantity: 1 }] });
+    const { email: _ignored, ...withoutEmail } = base;
+
+    for (const payload of [withoutEmail, { ...base, email: "" }, { ...base, email: "   " }]) {
+      const res = await submit(payload);
+      expect(res.status).toBe(201);
+      const saved = await firstRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\"=$1", [res.body.id]);
+      expect(saved?.email).toBeNull();
+    }
+
+    const padded = await submit({ ...base, email: "  customer@example.com  " });
+    expect(padded.status).toBe(201);
+    const savedPadded = await firstRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\"=$1", [padded.body.id]);
+    expect(savedPadded?.email).toBe("customer@example.com");
+
+    const invalid = await submit({ ...base, email: "not-an-email" });
+    expect(invalid.status).toBe(400);
+  });
 });

@@ -203,4 +203,15 @@ describe("AdminOrdersPage", () => {
     expect(href()).toContain("• Removed: Monstera × 1");
     expect(href()).not.toContain("Your invoice");
   });
+
+  it("renders phone without an empty mailto link or null text when email is null", async () => {
+    vi.mocked(adminApi.orders).mockResolvedValue([{ ...order("QL-5", "PENDING"), email: null }]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
+
+    const card = within(await screen.findByTestId("order-QL-5"));
+    expect(card.getByRole("link", { name: "+974 5555 1234" })).toHaveAttribute("href", "tel:+974 5555 1234");
+    expect(card.queryByText(/null|undefined/i)).not.toBeInTheDocument();
+    expect(document.querySelector('[data-testid="order-QL-5"] a[href^="mailto:"]')).toBeNull();
+  });
 });

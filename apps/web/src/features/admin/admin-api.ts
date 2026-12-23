@@ -190,7 +190,7 @@ export interface AdminOrder {
   orderNumber: string;
   customerName: string;
   phone: string;
-  email: string;
+  email: string | null;
   addressLine1: string;
   area: string;
   deliveryNotes?: string | null;

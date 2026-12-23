@@ -26,9 +26,9 @@ test("checkout validates required fields and invalid phones and preserves the ca
   const submit = page.locator('.checkout-form button[type="submit"]');
   await submit.click();
   expect(await page.locator('input[name="name"]').evaluate((input: HTMLInputElement) => input.validity.valueMissing)).toBe(true);
+  expect(await page.locator('input[name="email"]').evaluate((input: HTMLInputElement) => input.required || input.validity.valueMissing)).toBe(false);
   await page.locator('input[name="name"]').fill("Audit Customer");
   await page.locator('input[name="phone"]').fill("not-a-phone");
-  await page.locator('input[name="email"]').fill("audit@example.test");
   const picker = page.getByTestId("location-picker");
   await picker.scrollIntoViewIfNeeded();
   await picker.getByRole("combobox").fill("Lusail");
@@ -42,9 +42,14 @@ test("checkout validates required fields and invalid phones and preserves the ca
   await expect(submit).toBeEnabled();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("qleaves-cart")!).state.items.length)).toBe(1);
   await page.locator('input[name="phone"]').fill("55556789");
-  await page.route("**/api/v1/orders", (route) => route.fulfill({ status: 503, json: { error: { code: "DATABASE_UNAVAILABLE", message: "unavailable" } } }));
+  let submittedEmail: unknown = undefined;
+  await page.route("**/api/v1/orders", (route) => {
+    submittedEmail = route.request().postDataJSON()?.email;
+    return route.fulfill({ status: 503, json: { error: { code: "DATABASE_UNAVAILABLE", message: "unavailable" } } });
+  });
   await submit.click();
   await expect(page.getByTestId("order-submission")).toBeVisible();
+  expect(submittedEmail).toBe("");
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("qleaves-cart")!).state.items.length)).toBe(1);
   await expect(page.locator("body")).not.toContainText("DATABASE_UNAVAILABLE");
 });

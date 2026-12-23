@@ -39,6 +39,7 @@ const historical: Readonly<Record<string, string>> = {
   "9n_review_invitation_security": "b43f54bc5a1edf2f10961fa04d1133f4cfac4714a041c2e63be5834812e0e254",
   "9o_outdoor_price_confirmation": "028306a6ad637e8a36065171e5652d6d442021c869862b772f82e2aa4feba00d",
   "9p_care_templates": "d3c3923f4fb1bfa48e7f4fde41086e66835d367b8c0637c4492122ccf0d717cf",
+  "9q_optional_order_email": "fc7160960277a8bcb2f0eab38de751846403cb0ceee44f050b3551ccd21e7ee9",
 };
 
 export function readSqlMigrations(): SqlMigration[] {

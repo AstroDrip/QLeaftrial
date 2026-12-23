@@ -20,6 +20,7 @@ const reviews = "9m_review_invitations";
 const reviewSecurity = "9n_review_invitation_security";
 const priceConfirmation = "9o_outdoor_price_confirmation";
 const careTemplates = "9p_care_templates";
+const optionalOrderEmail = "9q_optional_order_email";
 // PostgreSQL timestamp-without-time-zone columns store UTC; pg otherwise interprets them
 // in the Windows process timezone and changes the instant during JSON comparison.
 pg.types.setTypeParser(1114, value => new Date(value.replace(' ', 'T') + 'Z'));
@@ -84,13 +85,13 @@ describe("catalogue recovery transaction", () => {
 
   it("restores a pre-removal backup exactly and then migrates without changing catalogue contents", async () => {
     const inspection = await inspectRelease(db, "pre-inventory");
-    expect(inspection.pending).toEqual([removal, archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates]);
+    expect(inspection.pending).toEqual([removal, archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail]);
     expect(inspection.counts.Product).toBe(manifest.counts.Product);
     await expect(inspectRelease(db, "post")).rejects.toThrow(/Unexpected pending migration/);
     const backup = await exportBackup(historicalUrl);
     const prefix = backupMigrations(backup);
     expect(prefix).not.toContain(removal);
-    expect(localCopyMigrations(backup)).toEqual([removal, archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates]);
+    expect(localCopyMigrations(backup)).toEqual([removal, archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail]);
     expect(backup.tables.Inventory.rows).toBe(manifest.counts.Inventory);
     const admin = new pg.Client({ connectionString: PG_TEST_URL });
     await admin.connect();

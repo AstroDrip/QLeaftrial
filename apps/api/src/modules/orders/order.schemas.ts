@@ -36,7 +36,10 @@ export const createOrderSchema = z.object({
     const digits = value.replace(/[^0-9٠-٩۰-۹]/g, "");
     return /^[+0-9٠-٩۰-۹ ()-]+$/.test(value) && digits.length >= 7 && digits.length <= 15;
   }, "Enter a valid phone number"),
-  email: z.string().email().max(200),
+  email: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? null : value),
+    z.string().trim().email().max(200).nullable().optional(),
+  ).transform((value) => value ?? null),
   addressLine1: z.string().trim().min(3).max(240),
   area: z.string().trim().refine((value) => DELIVERY_AREAS.includes(value), "Choose your municipality in Qatar"),
   deliveryNotes: z.string().trim().max(500).optional(),

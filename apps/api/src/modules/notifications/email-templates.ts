@@ -6,7 +6,7 @@ import { municipalityAt } from "../../lib/geo/qatar.js";
 export type NotificationEvent = "ORDER_CREATED" | "PAYMENT_VERIFIED" | "PAYMENT_FAILED" | "ORDER_CANCELLED";
 
 export type EmailOrder = {
-  id: string; orderNumber: string; createdAt: Date; customerName: string; phone: string; email: string;
+  id: string; orderNumber: string; createdAt: Date; customerName: string; phone: string; email: string | null;
   addressLine1: string; area: string; deliveryNotes?: string | null; paymentMethod: string; paymentStatus: string;
   subtotalQar: number; deliveryFeeQar: number; deliveryChargePending: boolean; priceConfirmationPending?: boolean; deliveryLocationManual?: boolean;
   items: Array<{ productName: string; quantity: number; unitPriceQar: number }>;

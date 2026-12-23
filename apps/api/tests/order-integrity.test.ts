@@ -215,4 +215,38 @@ describe("order money and state integrity", () => {
     });
     expect(report.body.byDay[0]).toMatchObject({ orders: 2, revenueQar: 320, deliveryQar: 15, totalQar: 335 });
   });
+
+  it("excludes delivered orders with unresolved provisional plant pricing from confirmed sales", async () => {
+    const admin = await loggedInAgent();
+    const confirmed = await placed(120, 1);
+    const provisional = await placed(200, 2);
+
+    await admin.patch(`/api/v1/admin/orders/${confirmed.id}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
+    for (const order of [confirmed, provisional]) {
+      await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "accepted" }).expect(200);
+      await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "completed" }).expect(200);
+    }
+    await admin.patch(`/api/v1/admin/orders/${confirmed.id}/payment`).send({ paymentStatus: "PAID" }).expect(200);
+    await fixtureWriteRow<OrderRow>(
+      'UPDATE public."Order" SET "priceConfirmationPending"=TRUE,"updatedAt"=$1 WHERE "id"=$2 RETURNING *',
+      [new Date(), provisional.id],
+    );
+
+    const report = await admin.get("/api/v1/admin/sales").expect(200);
+    expect(report.body).toMatchObject({
+      orders: 1,
+      revenueQar: 120,
+      paidRevenueQar: 120,
+      unpaidRevenueQar: 0,
+      merchandiseQar: 120,
+      deliveryQar: 0,
+      totalQar: 120,
+      paidTotalQar: 120,
+      unpaidTotalQar: 0,
+    });
+    expect(report.body.byDay).toHaveLength(1);
+    expect(report.body.byDay[0]).toMatchObject({ orders: 1, revenueQar: 120, deliveryQar: 0, totalQar: 120 });
+    expect(report.body.topItems).toHaveLength(1);
+    expect(report.body.topItems[0]).toMatchObject({ quantity: 1 });
+  });
 });

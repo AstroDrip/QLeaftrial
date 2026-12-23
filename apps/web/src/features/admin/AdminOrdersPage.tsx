@@ -171,7 +171,7 @@ function OrderCard({
           <h2>{order.customerName}</h2>
           <p className="admin-order-card__contact">
             <a href={`tel:${order.phone}`}>{order.phone}</a>
-            <a href={`mailto:${order.email}`}>{order.email}</a>
+            {order.email ? <a href={`mailto:${order.email}`}>{order.email}</a> : null}
           </p>
         </div>
         <div className="admin-order-card__total">
