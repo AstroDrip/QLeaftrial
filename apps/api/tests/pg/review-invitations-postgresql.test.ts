@@ -89,7 +89,7 @@ describe("order-level review invitations", () => {
     const purchase = await createDeliveredPurchase({ count: 3 });
     const inspected = await request(purchase.app).post("/api/v1/review-invitations/inspect").send({ token: purchase.token }).expect(200);
     expect(inspected.body.products).toHaveLength(3);
-    expect(inspected.body.products[0]).toMatchObject({ slug: purchase.products[0].slug, name: purchase.products[0].name, quantity: 2 });
+    expect(inspected.body.products).toContainEqual(expect.objectContaining({ slug: purchase.products[0].slug, name: purchase.products[0].name, quantity: 2 }));
     expect(inspected.body).not.toHaveProperty("orderId");
     expect(inspected.body).not.toHaveProperty("orderNumber");
     expect(inspected.body).not.toHaveProperty("email");
@@ -177,7 +177,7 @@ describe("order-level review invitations", () => {
     expect(await first<{ count: string }>(`SELECT count(*)::text AS count FROM public."OrderReviewInvitation" WHERE "orderId"=$1`, [purchase.orderId])).toMatchObject({ count: "2" });
   });
 
-  it("sends one order-level email with one CTA link and rejects legacy per-item tokens", async () => {
+  it("sends one order-level email with one CTA link", async () => {
     const purchase = await createDeliveredPurchase({ count: 2 });
     const job = await first<{ id: string; dedupeKey: string; recipient: string }>(
       `SELECT "id","dedupeKey","recipient" FROM public."NotificationOutbox" WHERE "eventType"='REVIEW_INVITE' AND "orderId"=$1`,
@@ -207,14 +207,6 @@ describe("order-level review invitations", () => {
     expect(calls[0].body.html).toContain(purchase.products[0].name);
     expect(calls[0].body.html).toContain(purchase.products[1].name);
 
-    // Legacy per-item token must not be accepted.
-    const legacyToken = randomBytes(32).toString("base64url");
-    const item = await first<OrderItemRow>(`SELECT * FROM public."OrderItem" WHERE "orderId"=$1 LIMIT 1`, [purchase.orderId]);
-    await fixtureWrite(
-      `INSERT INTO public."ReviewInvitation" ("id","orderItemId","tokenHash","tokenCipher","expiresAt","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$6)`,
-      [randomUUID(), item!.id, digest(legacyToken), "legacy-cipher", new Date(Date.now() + 86_400_000), new Date()],
-    );
-    await request(purchase.app).post("/api/v1/review-invitations/inspect").send({ token: legacyToken }).expect(404);
   });
 
   it("rejects caller-supplied bindings and expired tokens", async () => {

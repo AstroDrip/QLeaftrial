@@ -4,7 +4,7 @@ import { requiredSchemaState } from "../src/lib/schema-check.js";
 
 const expectedTables = [
   "AdminAuditLog", "AdminUser", "BlogArticle", "BlogImage", "CareTemplate", "Category",
-  "NotificationOutbox", "Order", "OrderDeliveryLocation", "OrderItem",
+  "NotificationOutbox", "Order", "OrderDeliveryLocation", "OrderItem", "OrderReviewInvitation", "ReviewProduct",
   "Product", "ProductCategory", "ProductMedia", "RateLimitBucket",
   "Review", "ReviewInvitation", "Session", "StoreSettings",
   "qleaves_schema_migrations",

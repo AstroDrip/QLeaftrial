@@ -31,6 +31,17 @@ CREATE TABLE public."ReviewProduct" (
 CREATE INDEX "ReviewProduct_productId_idx"
   ON public."ReviewProduct" ("productId");
 
+-- Written only by the server; keep it away from the Supabase Data API roles.
+ALTER TABLE public."ReviewProduct"
+  ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE public."ReviewProduct"
+  NO FORCE ROW LEVEL SECURITY;
+
+REVOKE ALL PRIVILEGES
+  ON TABLE public."ReviewProduct"
+  FROM PUBLIC, anon, authenticated;
+
 CREATE TABLE public."OrderReviewInvitation" (
   "id" TEXT NOT NULL,
   "orderId" TEXT NOT NULL,
@@ -69,12 +80,3 @@ ALTER TABLE public."OrderReviewInvitation"
 REVOKE ALL PRIVILEGES
   ON TABLE public."OrderReviewInvitation"
   FROM PUBLIC, anon, authenticated;
-
--- Retire unsent legacy per-item review jobs so they cannot send dead per-item links.
-UPDATE public."NotificationOutbox"
-  SET "status" = 'DISABLED',
-      "leaseExpiresAt" = NULL,
-      "updatedAt" = CURRENT_TIMESTAMP
-  WHERE "eventType" = 'REVIEW_INVITE'
-    AND "status" IN ('PENDING', 'SENDING')
-    AND ("dedupeKey" LIKE 'review-invitation:%' OR "dedupeKey" LIKE 'review-batch:%');

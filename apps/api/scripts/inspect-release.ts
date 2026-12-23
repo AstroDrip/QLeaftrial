@@ -75,6 +75,7 @@ export async function inspectRelease(db: pg.Client, phase: Phase) {
       await assertReviewInvitationSecurity(db);
       await assertReviewInvitationSecurity(db, "CareTemplate");
       await assertReviewInvitationSecurity(db, "OrderReviewInvitation");
+      await assertReviewInvitationSecurity(db, "ReviewProduct");
     }
     const policies = (await db.query("select schemaname, tablename, count(*)::int as count from pg_policies where schemaname in ('public','storage') group by schemaname, tablename order by schemaname, tablename")).rows;
     const unvalidated = (await db.query("select count(*)::int as count from pg_constraint c join pg_namespace n on n.oid=c.connamespace where n.nspname='public' and not c.convalidated")).rows[0].count;

@@ -344,7 +344,7 @@ const expectedTables = [
 
 export async function assertReviewInvitationSecurity(
   client: pg.Client,
-  table: "ReviewInvitation" | "CareTemplate" | "OrderReviewInvitation" = "ReviewInvitation"
+  table: "ReviewInvitation" | "CareTemplate" | "OrderReviewInvitation" | "ReviewProduct" = "ReviewInvitation"
 ): Promise<void> {
   const { rows } = await client.query<{
     role_name: string;
@@ -444,6 +444,10 @@ async function localCopy(file: string): Promise<void> {
           await verifyRestoreCluster(securityClient, dataDir);
           await assertReviewInvitationSecurity(securityClient);
           if (pending.includes(careTemplateMigration)) await assertReviewInvitationSecurity(securityClient, "CareTemplate");
+          if (pending.includes(orderLevelReviewsMigration)) {
+            await assertReviewInvitationSecurity(securityClient, "OrderReviewInvitation");
+            await assertReviewInvitationSecurity(securityClient, "ReviewProduct");
+          }
         } finally {
           await securityClient.end();
         }

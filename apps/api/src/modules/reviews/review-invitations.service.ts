@@ -8,11 +8,16 @@ import { removeStoredProductImage, storagePathFromPublicUrl, storeProductImage }
 import { referencedPaths } from "../admin/product-storage-sweep.js";
 import type { OrderWithLines } from "../orders/order.repository.js";
 import { listProductReviews } from "./public-review.service.js";
+import { inspectItemReviewInvitation, revokeItemReviewInvitations, sendItemReviewEmail, submitItemReview } from "./review-invitations.legacy.js";
 
 const INVITATION_LIFETIME_DAYS = 180;
 const ORDER_INVITATION_DEDUPE_PREFIX = "order-review-invitation:";
 const LEGACY_INVITATION_DEDUPE_PREFIX = "review-invitation:";
 const LEGACY_BATCH_DEDUPE_PREFIX = "review-batch:";
+
+const notReviewedByItemLink = `NOT EXISTS (SELECT 1 FROM public."ReviewInvitation" done
+  JOIN public."OrderItem" reviewed ON reviewed."id"=done."orderItemId"
+  WHERE done."submittedAt" IS NOT NULL AND reviewed."orderId"=oi."orderId" AND reviewed."productId"=oi."productId")`;
 
 const tokenDigest = (token: string) => createHash("sha256").update(token, "utf8").digest("hex");
 const encryptionKey = () => createHash("sha256").update(linkSigningKey(), "utf8").digest();
@@ -40,6 +45,11 @@ export async function createDeliveryReviewInvitations(tx: QueryExecutor, order: 
     [order.id], tx,
   );
   if (submittedReview) return;
+  const open = await first<{ id: string }>(
+    `SELECT oi."id" FROM public."OrderItem" oi WHERE oi."orderId"=$1 AND ${notReviewedByItemLink} LIMIT 1`,
+    [order.id], tx,
+  );
+  if (!open) return;
 
   const now = new Date();
   const expiresAt = new Date(now.getTime() + INVITATION_LIFETIME_DAYS * 24 * 60 * 60 * 1000);
@@ -81,6 +91,7 @@ export async function createDeliveryReviewInvitations(tx: QueryExecutor, order: 
 /** Revokes outstanding links as soon as an admin moves a delivered order back into an earlier workflow state. */
 export async function revokeDeliveryReviewInvitations(tx: QueryExecutor, orderId: string): Promise<void> {
   const now = new Date();
+  await revokeItemReviewInvitations(tx, orderId);
   await execute(
     `UPDATE public."OrderReviewInvitation" SET "revokedAt"=$1,"updatedAt"=$1
      WHERE "orderId"=$2 AND "submittedAt" IS NULL AND "revokedAt" IS NULL`,
@@ -128,9 +139,9 @@ async function listOrderInvitationProducts(orderId: string, tx?: QueryExecutor):
              ORDER BY CASE WHEN pm."purpose"='detail' THEN 0 ELSE 1 END,pm."sortOrder" ASC,pm."id" ASC LIMIT 1) AS "imageUrl"
      FROM public."OrderItem" oi
      JOIN public."Product" p ON p."id"=oi."productId"
-     WHERE oi."orderId"=$1
+     WHERE oi."orderId"=$1 AND ${notReviewedByItemLink}
      GROUP BY p."id",p."slug",p."name",p."nameAr"
-     ORDER BY MIN(oi."createdAt") ASC,p."id" ASC`,
+     ORDER BY MIN(oi."createdAt") ASC,p."name" ASC,p."id" ASC`,
     [orderId], tx,
   );
 }
@@ -156,6 +167,10 @@ async function findInvitation(token: string, tx?: QueryExecutor, lock = false): 
 
 export async function inspectReviewInvitation(token: string) {
   const invitation = await findInvitation(token);
+  if (!invitation) {
+    const { product, ...rest } = await inspectItemReviewInvitation(token);
+    return { ...rest, products: [{ ...product, quantity: 1 }] };
+  }
   assertUsableInvitation(invitation);
   const products = await listOrderInvitationProducts(invitation.orderId);
   if (!products.length) throw new ApiError(404, "REVIEW_INVITATION_NOT_FOUND", "This review invitation is invalid or no longer available");
@@ -190,6 +205,7 @@ async function discardReviewImage(url: string | null): Promise<void> {
 export async function submitGuestReview(input: { token: string; rating: number; body: string; imageDataUrl?: string }) {
   // Validate before uploading a photo, then lock Order first and OrderReviewInvitation second in the write transaction.
   const preflight = await findInvitation(input.token);
+  if (!preflight) return submitItemReview(input);
   assertUsableInvitation(preflight);
   const imageUrl = input.imageDataUrl ? await storeReviewImage(input.imageDataUrl) : null;
   try {
@@ -206,7 +222,7 @@ export async function submitGuestReview(input: { token: string; rating: number; 
       assertUsableInvitation(invitation);
 
       const distinctProducts = await rows<{ productId: string }>(
-        `SELECT DISTINCT "productId" FROM public."OrderItem" WHERE "orderId"=$1 ORDER BY "productId" ASC`,
+        `SELECT DISTINCT oi."productId" FROM public."OrderItem" oi WHERE oi."orderId"=$1 AND ${notReviewedByItemLink} ORDER BY oi."productId" ASC`,
         [invitation.orderId], tx,
       );
       if (!distinctProducts.length) {
@@ -248,7 +264,7 @@ export async function submitGuestReview(input: { token: string; rating: number; 
 /** Sends one order-level review invitation from the existing leased notification outbox. */
 export async function sendReviewInvitationEmail(input: JobInput): Promise<SendResult> {
   if (input.dedupeKey.startsWith(LEGACY_INVITATION_DEDUPE_PREFIX) || input.dedupeKey.startsWith(LEGACY_BATCH_DEDUPE_PREFIX)) {
-    return { ok: true as const, providerMessageId: null };
+    return sendItemReviewEmail(input);
   }
   const invitationId = input.dedupeKey.startsWith(ORDER_INVITATION_DEDUPE_PREFIX)
     ? input.dedupeKey.slice(ORDER_INVITATION_DEDUPE_PREFIX.length)
