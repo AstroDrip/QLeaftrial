@@ -11,7 +11,6 @@ const MAX_LENGTH: Record<Exclude<CareKey, "careLevel">, number> = { light: 160, 
 const LEVELS = ["easy", "moderate", "demanding"] as const;
 const ICONS = {
   plus: "M12 5v14M5 12h14",
-  save: "M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2ZM17 21v-8H7v8M7 3v5h8",
   edit: "M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4ZM13.5 6.500l4 4",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
 };
@@ -43,12 +42,14 @@ export function CareTemplateBar({ values, onApply, isArabic, language, onEditing
   // The template is filled in one language at a time; switching keeps both.
   const [editorLanguage, setEditorLanguage] = useState<"en" | "ar">(language ?? (isArabic ? "ar" : "en"));
   const editing = Boolean(editor);
+  // The form opens in whichever language the product editor is showing.
+  useEffect(() => { if (!editing) setEditorLanguage(language ?? (isArabic ? "ar" : "en")); }, [editing, language, isArabic]);
   useEffect(() => { onEditingChange?.(editing); }, [editing, onEditingChange]);
   const items = templates.data?.items ?? [];
   const selected = items.find((item) => item.id === selectedId);
   const t = isArabic
-    ? { title: "قوالب العناية", choose: "اختر قالبًا", apply: "تطبيق القالب", create: "قالب جديد", fromCurrent: "حفظ القيم الحالية كقالب", edit: "تعديل القالب", remove: "حذف القالب", confirmRemove: "حذف هذا القالب؟ لن تتغير المنتجات.", name: "اسم القالب", save: "حفظ القالب", saving: "جارٍ الحفظ…", cancel: "إلغاء", saved: "تم حفظ القالب", removed: "تم حذف القالب", will: "سيتم نسخ:", applied: (name: string) => `تم نسخ «${name}». راجع القيم ثم احفظ المنتج.`, edited: "تم تعديلها بعد النسخ:", loadError: "تعذر تحميل القوالب.", none: "غير محدد", levels: { easy: "سهل", moderate: "متوسط", demanding: "يحتاج عناية" } }
-    : { title: "Care templates", choose: "Choose a template", apply: "Apply template", create: "New template", fromCurrent: "Save current values as template", edit: "Edit template", remove: "Delete template", confirmRemove: "Delete this template? Products will not change.", name: "Template name", save: "Save template", saving: "Saving…", cancel: "Cancel", saved: "Template saved", removed: "Template deleted", will: "This will copy:", applied: (name: string) => `Copied “${name}”. Review the values, then save the product.`, edited: "Edited since copying:", loadError: "Could not load templates.", none: "Not set", levels: { easy: "Easy", moderate: "Moderate", demanding: "Needs attention" } };
+    ? { title: "قوالب العناية", choose: "اختر قالبًا", apply: "تطبيق القالب", create: "قالب جديد", edit: "تعديل القالب", remove: "حذف القالب", confirmRemove: "حذف هذا القالب؟ لن تتغير المنتجات.", name: "اسم القالب", save: "حفظ القالب", saving: "جارٍ الحفظ…", cancel: "إلغاء", saved: "تم حفظ القالب", removed: "تم حذف القالب", will: "سيتم نسخ:", applied: (name: string) => `تم نسخ «${name}». راجع القيم ثم احفظ المنتج.`, edited: "تم تعديلها بعد النسخ:", loadError: "تعذر تحميل القوالب.", filled: "تمت تعبئته بقيم هذه النبتة.", blank: "ابدأ فارغًا", none: "غير محدد", levels: { easy: "سهل", moderate: "متوسط", demanding: "يحتاج عناية" } }
+    : { title: "Care templates", choose: "Choose a template", apply: "Apply template", create: "New template", edit: "Edit template", remove: "Delete template", confirmRemove: "Delete this template? Products will not change.", name: "Template name", save: "Save template", saving: "Saving…", cancel: "Cancel", saved: "Template saved", removed: "Template deleted", will: "This will copy:", applied: (name: string) => `Copied “${name}”. Review the values, then save the product.`, edited: "Edited since copying:", loadError: "Could not load templates.", filled: "Filled in with this plant’s values.", blank: "Start blank", none: "Not set", levels: { easy: "Easy", moderate: "Moderate", demanding: "Needs attention" } };
 
   const done = (text: string) => { setMessage(text); return queryClient.invalidateQueries({ queryKey: ["admin", "care-templates"] }); };
   const failed = (error: unknown) => setMessage(friendlyError(error, isArabic ? "ar" : "en"));
@@ -72,8 +73,8 @@ export function CareTemplateBar({ values, onApply, isArabic, language, onEditing
 
   const copied = selected ? Object.entries(templateValues(selected)) as Array<[CareKey, string]> : [];
   const short = isArabic
-    ? { apply: "تطبيق", create: "جديد", save: "حفظ", edit: "تعديل", remove: "حذف", preview: (n: number) => `ما الذي سيُنسخ (${n})` }
-    : { apply: "Apply", create: "New", save: "Save", edit: "Edit", remove: "Delete", preview: (n: number) => `What it copies (${n})` };
+    ? { apply: "تطبيق", create: "جديد", edit: "تعديل", remove: "حذف", preview: (n: number) => `ما الذي سيُنسخ (${n})` }
+    : { apply: "Apply", create: "New", edit: "Edit", remove: "Delete", preview: (n: number) => `What it copies (${n})` };
 
   // Short words on the buttons; the full action stays as each button's name.
   const action = (icon: keyof typeof ICONS, text: string, name: string, disabled: boolean, onClick: () => void, danger = false) => (
@@ -94,8 +95,7 @@ export function CareTemplateBar({ values, onApply, isArabic, language, onEditing
         <button type="button" className="admin-care-templates__primary" aria-label={t.apply} disabled={!selected} onClick={() => { if (!selected) return; const patch = templateValues(selected); onApply(patch); setApplied({ name: selected.name, values: patch }); setMessage(""); }}>{short.apply}</button>
       </div>
       <div className="admin-care-templates__actions">
-        {action("plus", short.create, t.create, false, () => setEditor({ id: null, name: "", values: {} }))}
-        {action("save", short.save, t.fromCurrent, !Object.keys(current).length, () => setEditor({ id: null, name: "", values: current }))}
+        {action("plus", short.create, t.create, false, () => setEditor({ id: null, name: "", values: current }))}
         {action("edit", short.edit, t.edit, !selected, () => { if (selected) setEditor({ id: selected.id, name: selected.name, values: templateValues(selected) }); })}
         {action("trash", short.remove, t.remove, !selected || remove.isPending, () => { if (selected && window.confirm(t.confirmRemove)) remove.mutate(selected.id); }, true)}
       </div>
@@ -109,6 +109,12 @@ export function CareTemplateBar({ values, onApply, isArabic, language, onEditing
       {applied ? <p className="admin-care-templates__note" role="status">{t.applied(applied.name)}{changed.length ? ` ${t.edited} ${changed.map((key) => careFieldLabel(key, isArabic)).join(", ")}` : ""}</p> : null}
       {editor ? (
         <div className="admin-care-templates__editor" onKeyDown={holdEnter}>
+          {!editor.id && Object.keys(editor.values).length ? (
+            <div className="admin-care-templates__wide admin-care-templates__filled">
+              <span>{t.filled}</span>
+              <button type="button" className="admin-care-templates__action" onClick={() => setEditor({ ...editor, values: {} })}>{t.blank}</button>
+            </div>
+          ) : null}
           <label className="admin-care-templates__wide">{t.name}<input maxLength={80} value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} /></label>
           <div className="segmented segmented--small admin-care-templates__wide" role="group" aria-label={isArabic ? "لغة القالب" : "Template language"}>
             <button type="button" aria-pressed={editorLanguage === "en"} onClick={() => setEditorLanguage("en")}>EN</button>

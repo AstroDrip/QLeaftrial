@@ -163,7 +163,6 @@ describe("AdminProductsPage", () => {
     await expandProduct();
     const price = await screen.findByRole("spinbutton", { name: /monstera price/i });
     await user.clear(price); await user.type(price, "210{Enter}");
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     expect(await screen.findByRole("alert")).toHaveTextContent(/price save failed/i);
     expect(price).toHaveValue(210);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Published"})); });
@@ -317,7 +316,6 @@ describe("AdminProductsPage", () => {
     await openMedia();
     const card = (await screen.findByRole("heading", { name: "Monstera", level: 2 })).closest("li")!;
     const editor = within(within(card).getByTestId("product-photos-editor"));
-    expect(editor.getByRole("img", { name: /photo coming soon/i })).toBeInTheDocument();
     expect(within(card).getByText("0 of 3 photos")).toBeInTheDocument();
     const slots = editor.getAllByRole("button", { name: "Add photo (Monstera)" });
     expect(slots).toHaveLength(3);
@@ -400,20 +398,21 @@ describe("AdminProductsPage", () => {
     expect(adminApi.reorderPhotos).toHaveBeenLastCalledWith("plant-1", ["a", "c", "b"]);
   });
 
-  it("navigates photos without changing their order and stops at the ends", async () => {
+  it("chooses a photo by its tile without changing their order, and gives each tile its own tools", async () => {
     withPhotos("a", "b", "c");
     renderPage();
     await openMedia();
-    const previous = await screen.findByRole("button", { name: "Previous photo" });
-    const next = screen.getByRole("button", { name: "Next photo" });
-    expect(previous).toBeDisabled();
-    fireEvent.click(next);
-    expect(screen.getByRole("button", { name: "Photo 2 of 3" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(next);
-    expect(next).toBeDisabled();
-    fireEvent.click(previous);
-    expect(screen.getByRole("button", { name: "Photo 2 of 3" })).toHaveAttribute("aria-pressed", "true");
+    const second = await screen.findByRole("button", { name: "Photo 2 of 3" });
+    fireEvent.click(second);
+    expect(second).toHaveAttribute("aria-pressed", "true");
+    // The chosen tile's tools carry the plain names; the others say which photo they act on.
+    expect(screen.getByRole("button", { name: "Make main" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Adjust card photo: Photo 3 of 3" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Make main: Photo 1 of 3" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove: Photo 3 of 3" }));
+    expect(screen.getByRole("group", { name: "Remove this photo?" })).toBeInTheDocument();
     expect(adminApi.reorderPhotos).not.toHaveBeenCalled();
+    expect(adminApi.removePhoto).not.toHaveBeenCalled();
   });
 
   it("reorders photos by dragging one onto another", async () => {
@@ -602,11 +601,11 @@ describe("AdminProductsPage", () => {
 
     const badge = await screen.findByRole("button", { name: "Published" });
     expect(badge).toHaveAttribute("aria-pressed", "true");
-    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
-    fireEvent.click(badge);
-    expect(adminApi.updateProduct).not.toHaveBeenCalled();
-    ask.mockReturnValue(true);
+    // One press publishes or unpublishes, with no question asked.
+    const ask = vi.spyOn(window, "confirm");
+    ask.mockClear();
     await act(async () => { fireEvent.click(badge); });
+    expect(ask).not.toHaveBeenCalled();
 
     expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { published: false });
     const unpublished = await screen.findByRole("button", { name: "Unpublished" });

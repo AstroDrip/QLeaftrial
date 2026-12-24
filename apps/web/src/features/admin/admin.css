@@ -733,3 +733,74 @@ html[lang="ar"] .admin-location__title { letter-spacing: 0; }
 .admin-shell .admin-product-card__field input { width: 4.5rem; }
 .admin-shell .admin-product-card__expanded button { min-height: 44px; }
 .admin-shell .admin-care-templates__picker select { height: 46px; padding-block: 0; }
+
+/* Card, second pass: at most three across, marks on the photo, icon actions, photo tiles. */
+.admin-product-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(270px, calc((100% - 2 * var(--a-4)) / 3))), 1fr)); }
+.admin-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.admin-icon--more { stroke-width: 3; }
+/* The publish pill looks small and still has a 44px tap area. */
+.admin-shell .admin-product-card__media button.admin-product-status-pill { display: grid; place-items: center start; min-height: 44px; padding: 0; border: 0; background: none; }
+.admin-product-status-pill__face { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(16, 23, 20, .82); color: #d6f5df; font-size: .72rem; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.admin-product-status-pill__face::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #5ed68a; }
+.admin-product-status-pill--draft .admin-product-status-pill__face { color: #e3e3e3; }
+.admin-product-status-pill--draft .admin-product-status-pill__face::before { background: #9aa39d; }
+.admin-product-card__count { bottom: auto; top: calc(var(--a-2) + 9px); }
+.admin-product-card__marks { position: absolute; inset-inline: var(--a-2); bottom: var(--a-2); display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }
+.admin-shell .admin-mark { display: inline-flex; align-items: center; gap: 5px; min-height: 0; margin: 0; padding: 3px 9px; border: 0; border-radius: 999px; background: rgba(16, 23, 20, .82); color: #fff; font-size: .68rem; font-weight: 700; letter-spacing: 0; text-transform: none; pointer-events: auto; }
+.admin-shell .admin-mark--review { background: rgba(74, 40, 8, .92); color: #ffd99a; }
+.admin-mark--review::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #ffae35; }
+/* The review mark is small to look at; its tap area reaches further. */
+.admin-shell button.admin-mark { position: relative; cursor: pointer; }
+.admin-shell button.admin-mark::after { content: ""; position: absolute; inset: -12px -4px; }
+/* Name at the start edge, price at the end, on one line. */
+.admin-product-card__heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.admin-shell .admin-product-card__name .admin-product-name-trigger { display: block; width: 100%; padding: 0; text-align: start; letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
+.admin-product-card .admin-product-card__field { gap: 4px; }
+.admin-shell .admin-product-card__field input { padding-inline: 4px; -moz-appearance: textfield; appearance: textfield; }
+.admin-shell .admin-product-card__field input::-webkit-inner-spin-button, .admin-shell .admin-product-card__field input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.admin-product-card .admin-product-category-quick > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--a-2); list-style: none; }
+.admin-product-card .admin-product-category-quick > summary::-webkit-details-marker { display: none; }
+.admin-category-pill { min-width: 0; padding: 4px 10px; border-radius: 8px; background: var(--admin-bg); color: var(--admin-text); font-size: .76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-category-pill::after { content: " ⌄"; color: var(--admin-muted); }
+.admin-product-card .admin-priority-summary { flex: none; margin: 0; font-size: .78rem; font-weight: 700; }
+.admin-priority-star { color: #ffae35; }
+.admin-shell .admin-product-card__top .admin-product-links { gap: 2px; }
+.admin-shell .admin-product-card__top .admin-card-icon { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--admin-radius); background: none; color: var(--admin-muted); }
+.admin-shell .admin-product-card__top .admin-card-icon:hover { background: var(--admin-bg); color: var(--admin-text); }
+/* Section tabs and a small language switch share one row. */
+.admin-product-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.admin-product-toolbar .admin-product-sections { flex: 1 1 auto; margin: 0; }
+.admin-shell .admin-product-toolbar .admin-product-sections button { padding-inline: 8px; white-space: nowrap; }
+.admin-product-toolbar .admin-product-language { flex: none; width: auto; margin-inline-start: auto; }
+.admin-shell .admin-product-card .admin-product-toolbar .admin-product-language button { flex: none; min-width: 40px; padding-inline: 8px; }
+.admin-product-sections__count { color: inherit; opacity: .65; font-size: .7rem; }
+.admin-product-card__notes { display: grid; gap: 6px; }
+.admin-product-card__notes p { margin: 0; border-radius: var(--admin-radius); white-space: normal; }
+/* Photo tiles: three squares, each with its own tools underneath. */
+.admin-shell .admin-photos__strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.admin-shell .admin-photos__strip .admin-photos__slot { position: relative; display: flex; flex-direction: column; width: auto; min-width: 0; border: 1px solid var(--admin-border); border-radius: 12px; overflow: hidden; }
+.admin-shell .admin-photos__strip .admin-photos__slot.is-selected { border: 2px solid var(--admin-accent); }
+.admin-shell .admin-photos__strip .admin-photos__thumb { display: block; width: 100%; height: auto; aspect-ratio: 1; padding: 0; border: 0; border-radius: 0; background: #fff; }
+.admin-shell .admin-photos__strip .admin-photos__thumb img { width: 100%; height: 100%; object-fit: contain; }
+.admin-shell .admin-photos__strip .admin-photos__add { width: 100%; height: 100%; min-height: 110px; border: 0; }
+.admin-shell .admin-photos__strip .admin-photos__slot .admin-photos__badge { position: absolute; top: 4px; inset-inline-start: 4px; margin: 0; padding: 1px 6px; border-radius: 999px; background: rgba(16, 23, 20, .82); color: #fff; font-size: .6rem; }
+.admin-photos__tools { display: flex; }
+.admin-shell .admin-photos__tools button { flex: 1; min-width: 0; min-height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--admin-muted); }
+.admin-shell .admin-photos__tools .admin-icon { width: 16px; height: 16px; }
+.admin-shell .admin-photos__tools button.is-main { color: #ffae35; opacity: 1; }
+.admin-shell .admin-photos__tools button.is-main .admin-icon { fill: currentColor; }
+.admin-shell .admin-photos__tools button.admin-photos__remove { color: var(--admin-danger); }
+.admin-shell .admin-photos__actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; }
+.admin-care-templates__actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.admin-care-templates__filled { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: var(--admin-muted); font-size: .76rem; }
+.admin-shell .admin-product-panel .admin-photos__actions button { padding: 0 12px; border: 1px solid var(--admin-border-strong); border-radius: var(--admin-radius); background: none; color: var(--admin-text); font-size: .78rem; letter-spacing: 0; text-transform: none; text-decoration: none; }
+.admin-shell .admin-product-panel .admin-photos__actions button:disabled { color: var(--admin-muted); }
+@container (max-width: 340px) {
+  .admin-product-toolbar { flex-wrap: nowrap; gap: 4px; }
+  .admin-product-toolbar .admin-product-sections { flex: 1 1 0; min-width: 0; padding: 2px; }
+  .admin-shell .admin-product-toolbar .admin-product-sections button { padding-inline: 2px; font-size: .72rem; }
+  .admin-product-toolbar .admin-product-sections__count { display: none; }
+  .admin-product-toolbar .admin-product-language { padding: 2px; }
+  .admin-shell .admin-product-card .admin-product-toolbar .admin-product-language button { min-width: 30px; padding-inline: 4px; font-size: .7rem; }
+}
+.admin-shell .admin-care-templates__picker select { padding-inline: 8px; }

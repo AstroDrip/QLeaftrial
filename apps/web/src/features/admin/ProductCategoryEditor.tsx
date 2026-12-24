@@ -38,8 +38,12 @@ export function ProductCategoryEditor({ productId, label, sortOrder, ownerPriori
     } catch (error) { setFailed(true); setMessage(friendlyError(error, isArabic ? "ar" : "en")); } finally { setBusy(false); }
   }
   return <><details ref={disclosure} className="admin-product-category-quick" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>{label ?? (isArabic ? "التصنيف وترتيب العرض" : "Category and display order")}
-      {sortOrder != null ? <span className="admin-priority-summary">{isArabic ? "الترتيب: " : "Order: "}{sortOrder === 0 ? (isArabic ? "تلقائي (0)" : "Auto (0)") : sortOrder}{ownerPriority && sortOrder > 0 ? (isArabic ? " · أولوية المالك" : " · Owner priority") : ""}</span> : null}
+    <summary>
+      <span className="admin-category-pill"><bdi>{label ?? (isArabic ? "التصنيف وترتيب العرض" : "Category and display order")}</bdi></span>
+      {sortOrder != null ? <span className="admin-priority-summary" title={`${isArabic ? "الترتيب: " : "Order: "}${sortOrder}${ownerPriority && sortOrder > 0 ? (isArabic ? " · أولوية المالك" : " · Owner priority") : ""}`}>
+        <span aria-hidden="true">{sortOrder === 0 ? (isArabic ? "تلقائي" : "Auto") : `#${sortOrder}`}{ownerPriority && sortOrder > 0 ? <span className="admin-priority-star"> ★</span> : null}</span>
+        <span className="sr-only">{isArabic ? "الترتيب: " : "Order: "}{sortOrder === 0 ? (isArabic ? "تلقائي (0)" : "Auto (0)") : sortOrder}{ownerPriority && sortOrder > 0 ? (isArabic ? " · أولوية المالك" : " · Owner priority") : ""}</span>
+      </span> : null}
     </summary>
     {open ? <>
       {query.isError ? <p role="alert">{isArabic ? "تعذر تحميل التصنيف" : "Could not load category"}</p> : null}

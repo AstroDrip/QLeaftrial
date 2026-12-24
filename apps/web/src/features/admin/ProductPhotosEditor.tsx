@@ -8,6 +8,7 @@ import { useSiteLanguage } from "../../app/providers";
 import { MAX_PRODUCT_PHOTOS, adminApi, photoFingerprint, type AdminPhoto, type AdminProduct, type PhotoProgress } from "./admin-api";
 import { acceptedPhotoTypes, imageProblem } from "./product-photo-files";
 import { PhotoFramingEditor } from "./PhotoFramingEditor";
+import { AdminIcon } from "./adminIcons";
 import type { CatalogueCrop } from "../../../../api/src/lib/photo-framing";
 
 // A product's photographs in admin: up to three, the first is the main one. Choose a photo in the strip to see it
@@ -54,7 +55,8 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity, showD
   const [progress, setProgress] = useState<PhotoProgress | null>(null);
   const [problem, setProblem] = useState("");
   const [notice, setNotice] = useState("");
-  const [asking, setAsking] = useState(false);
+  // Which photo the "remove?" question is about, so choosing another photo withdraws it.
+  const [asking, setAsking] = useState<string | null>(null);
   const [framing, setFraming] = useState<AdminPhoto | null>(null);
   const [altText, setAltText] = useState(photos[0]?.altText ?? "");
   const [dragging, setDragging] = useState<number | null>(null);
@@ -66,7 +68,7 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity, showD
   // nearest surviving slot. Use the actual key, not only the length of the list.
   const currentIdentity = identityOf(current);
   useEffect(() => { setSelection(previous => previous.key === currentIdentity && previous.index === selected ? previous : { key: currentIdentity, index: selected }); }, [currentIdentity, selected]);
-  useEffect(() => { setAltText(current?.altText ?? ""); setAsking(false); }, [current?.key, current?.altText]);
+  useEffect(() => { setAltText(current?.altText ?? ""); }, [current?.key, current?.altText]);
 
   const run = useMutation({
     mutationFn: (action: Action) => {
@@ -144,53 +146,39 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity, showD
   const status = (choosing && !run.isPending) || progress?.step === "preparing" ? t.preparing : progress?.step === "uploading" ? t.uploading(progress.done, progress.total) : progress?.step === "saving" || saving ? t.saving : "";
   const editable = photos.length > 0 && Boolean(current?.key);
 
+  const frameLabel = isArabic ? "ضبط صورة البطاقة" : "Adjust card photo";
+
   return (
     <div className="admin-photos" data-testid="product-photos-editor">
-      <div className={`admin-photos__main${saving ? " is-busy" : ""}`}>
-        {current ? (
-          <FallbackImage className="admin-product-card__image" src={current.detailUrl ?? current.url} alt={current.altText ?? ""} />
-        ) : (
-          <ProductImagePlaceholder className="admin-product-card__image" />
-        )}
-        {status ? <span className="admin-photos__status" role="status">{status}</span> : null}
-      </div>
-
-      {photos.length > 0 ? (
-        <div className="admin-photos__navigation" role="group" aria-label={t.photos}>
-          <button type="button" disabled={busy || selected <= 0} aria-label={isArabic ? "الصورة السابقة" : "Previous photo"} onClick={() => select(Math.max(0, selected - 1))}>
-            <span aria-hidden="true">‹</span>
-          </button>
-          <span aria-live="polite">{t.photo(selected + 1, photos.length)}</span>
-          <button type="button" disabled={busy || selected >= photos.length - 1} aria-label={isArabic ? "الصورة التالية" : "Next photo"} onClick={() => select(Math.min(photos.length - 1, selected + 1))}>
-            <span aria-hidden="true">›</span>
-          </button>
-        </div>
-      ) : null}
-
-      <ol className="admin-photos__strip" aria-label={`${product.name}: ${t.photos}`}>
-        {photos.map((photo, index) => (
-          <li
-            key={photo.key || photo.url}
-            className={`admin-photos__slot${dragging === index ? " is-dragging" : ""}`}
-            draggable={editable && !busy && photos.length > 1}
-            onDragStart={() => setDragging(index)}
-            onDragEnd={() => setDragging(null)}
-            onDragOver={(event) => { if (dragging !== null) event.preventDefault(); }}
-            onDrop={(event) => onDrop(event, index)}
-          >
-            <button
-              type="button"
-              className="admin-photos__thumb"
-              disabled={busy}
-              aria-pressed={index === selected}
-              aria-label={`${t.photo(index + 1, photos.length)}${index === 0 ? ` (${t.main})` : ""}`}
-              onClick={() => select(index)}
+      {status ? <p className="admin-photos__status" role="status">{status}</p> : null}
+      <ol className={`admin-photos__strip${saving ? " is-busy" : ""}`} aria-label={`${product.name}: ${t.photos}`}>
+        {photos.map((photo, index) => {
+          // The chosen photo's tools carry the plain action names; the others add their number.
+          const name = (action: string) => index === selected ? action : `${action}: ${t.photo(index + 1, photos.length)}`;
+          return (
+            <li
+              key={photo.key || photo.url}
+              className={`admin-photos__slot${index === selected ? " is-selected" : ""}${dragging === index ? " is-dragging" : ""}`}
+              draggable={editable && !busy && photos.length > 1}
+              onDragStart={() => setDragging(index)}
+              onDragEnd={() => setDragging(null)}
+              onDragOver={(event) => { if (dragging !== null) event.preventDefault(); }}
+              onDrop={(event) => onDrop(event, index)}
             >
-              <img src={photo.url} alt="" width={64} height={64} loading="lazy" decoding="async" draggable={false} />
-            </button>
-            {index === 0 ? <span className="admin-photos__badge">{t.main}</span> : null}
-          </li>
-        ))}
+              <button type="button" className="admin-photos__thumb" disabled={busy} aria-pressed={index === selected} aria-label={`${t.photo(index + 1, photos.length)}${index === 0 ? ` (${t.main})` : ""}`} onClick={() => select(index)}>
+                <img src={photo.url} alt="" loading="lazy" decoding="async" draggable={false} />
+              </button>
+              {index === 0 ? <span className="admin-photos__badge">{t.main}</span> : null}
+              {photo.key ? (
+                <div className="admin-photos__tools">
+                  <button type="button" className={index === 0 ? "is-main" : ""} disabled={busy || index === 0} title={t.makeMain} aria-label={name(t.makeMain)} onClick={() => { select(index); move(index, 0); }}><AdminIcon name="star" /></button>
+                  <button type="button" disabled={busy} title={frameLabel} aria-label={name(frameLabel)} onClick={() => { select(index); setProblem(""); setFraming(photo); }}><AdminIcon name="crop" /></button>
+                  <button type="button" className="admin-photos__remove" title={t.remove} aria-label={name(t.remove)} disabled={busy || photos.length <= 1} onClick={() => { select(index); setAsking(photo.key); }}><AdminIcon name="trash" /></button>
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
         {Array.from({ length: Math.max(0, MAX_PRODUCT_PHOTOS - photos.length) }, (_, index) => (
           <li key={`empty-${index}`} className="admin-photos__slot">
             <button type="button" className="admin-photos__add" disabled={busy} onClick={() => addInput.current?.click()} aria-label={`${t.add} (${product.name})`}>
@@ -206,18 +194,17 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity, showD
       {editable ? (
         <>
           <div className="admin-photos__actions" role="group" aria-label={t.photo(selected + 1, photos.length)}>
-            <button type="button" disabled={busy} onClick={() => { setProblem(""); setFraming(current); }}>{isArabic ? "ضبط صورة البطاقة" : "Adjust card photo"}</button>
-            <button type="button" disabled={busy || selected === 0} title={t.makeMain} aria-label={t.makeMain} onClick={() => move(selected, 0)}><span aria-hidden="true">★</span></button>
-            <button type="button" disabled={busy || selected === 0} title={t.earlier} aria-label={t.earlier} onClick={() => move(selected, selected - 1)}><span aria-hidden="true">←</span></button>
-            <button type="button" disabled={busy || selected >= photos.length - 1} title={t.later} aria-label={t.later} onClick={() => move(selected, selected + 1)}><span aria-hidden="true">→</span></button>
-            <button type="button" disabled={busy} onClick={() => replaceInput.current?.click()}>{t.replace}</button>
-            <button type="button" className="admin-photos__remove" title={t.remove} aria-label={t.remove} disabled={busy || photos.length <= 1} onClick={() => setAsking(true)}><span aria-hidden="true">✕</span></button>
+            <button type="button" disabled={busy} title={t.replace} aria-label={t.replace} onClick={() => replaceInput.current?.click()}><AdminIcon name="replace" /><span>{t.replace}</span></button>
+            {photos.length > 1 ? <>
+            <button type="button" disabled={busy || selected === 0} title={t.earlier} aria-label={t.earlier} onClick={() => move(selected, selected - 1)}><AdminIcon name="left" /></button>
+            <button type="button" disabled={busy || selected >= photos.length - 1} title={t.later} aria-label={t.later} onClick={() => move(selected, selected + 1)}><AdminIcon name="right" /></button>
+            </> : null}
           </div>
-          {asking ? (
+          {asking === current.key ? (
             <div className="admin-photos__confirm" role="group" aria-label={t.removeAsk}>
               <span>{t.removeAsk}</span>
-              <button type="button" onClick={() => setAsking(false)}>{t.no}</button>
-              <button type="button" className="admin-photos__remove" disabled={busy} onClick={() => { setAsking(false); run.mutate({ kind: "remove", key: current.key }); }}>{t.yes}</button>
+              <button type="button" onClick={() => setAsking(null)}>{t.no}</button>
+              <button type="button" className="admin-photos__remove" disabled={busy} onClick={() => { setAsking(null); run.mutate({ kind: "remove", key: current.key }); }}>{t.yes}</button>
             </div>
           ) : null}
         </>
@@ -227,7 +214,7 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity, showD
         onSave={(crop, expectedCrop) => run.mutate({ kind: "frame", key: framing.key, crop, expectedCrop })} /> : null}
       {identity}
       {editable ? (
-          <details className="admin-photos__description-options" hidden={!showDescription}>
+          <details className="admin-photos__description-options" open hidden={!showDescription}>
             <summary>{isArabic ? "وصف الصورة وإمكانية الوصول" : "Photo accessibility"}</summary>
           <form
             className="admin-photos__describe"
