@@ -643,7 +643,7 @@ test.describe("admin", () => {
     await expect(card).toHaveCount(1);
     await card.locator(".admin-product-card__expand").click();
     await card.getByRole("spinbutton", { name: /price/i }).fill("90");
-    await card.getByRole("spinbutton", { name: /price/i }).blur();
+    await card.getByRole("button", { name: /^Save price for/ }).click();
     await expect(card.locator(".admin-product-save-status")).toContainText(/Saved/i, { timeout: 10_000 });
 
     const before = await (await request.get("/api/v1/products/e2e-care-fern")).json();

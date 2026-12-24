@@ -116,7 +116,7 @@ describe("AdminProductsPage", () => {
     expect(screen.getByRole("link", { name: "View product" })).toHaveAttribute("href", "/plants/monstera");
   });
 
-  it("autosaves integer QAR price edits", async () => {
+  it("saves a price only when its Save button is pressed", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
@@ -125,7 +125,9 @@ describe("AdminProductsPage", () => {
     const price = await screen.findByRole("spinbutton", { name: /monstera price/i });
     await user.clear(price);
     await user.type(price, "205");
-    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(adminApi.updateProduct).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Save price for Monstera" }));
 
     await waitFor(() => expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { priceQar: 205 }));
     expect(await screen.findByText("Saved", { exact: true })).toBeInTheDocument();
@@ -141,6 +143,8 @@ describe("AdminProductsPage", () => {
     await user.clear(price);
     await user.tab();
     await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    expect(adminApi.updateProduct).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Save price for Monstera" }));
     expect(adminApi.updateProduct).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(/must be a non-negative whole number/i);
   });
@@ -158,8 +162,8 @@ describe("AdminProductsPage", () => {
     render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
     await expandProduct();
     const price = await screen.findByRole("spinbutton", { name: /monstera price/i });
-    await user.clear(price); await user.type(price, "210");
-    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    await user.clear(price); await user.type(price, "210{Enter}");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
     expect(await screen.findByRole("alert")).toHaveTextContent(/price save failed/i);
     expect(price).toHaveValue(210);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Published"})); });
@@ -598,6 +602,10 @@ describe("AdminProductsPage", () => {
 
     const badge = await screen.findByRole("button", { name: "Published" });
     expect(badge).toHaveAttribute("aria-pressed", "true");
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(badge);
+    expect(adminApi.updateProduct).not.toHaveBeenCalled();
+    ask.mockReturnValue(true);
     await act(async () => { fireEvent.click(badge); });
 
     expect(adminApi.updateProduct).toHaveBeenCalledWith("plant-1", { published: false });
@@ -707,5 +715,30 @@ describe("care templates in the product editor", () => {
     expect(update).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Save details" }));
     expect(update).toHaveBeenCalledWith(product.id, { watering: "Once a week", wateringAr: "مرة أسبوعيا" });
+  });
+});
+
+describe("unsaved product edits", () => {
+  // This block sits outside the main suite, so clear whatever the block before left on screen.
+  beforeEach(() => { cleanup(); });
+  it("asks before closing the editor and before leaving the page, and keeps what was typed", async () => {
+    vi.mocked(adminApi.products).mockResolvedValue([product]);
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AdminProductsPage /></QueryClientProvider>);
+    await expandProduct("Monstera");
+    const closer = () => screen.getByRole("button", { name: "Collapse options for Monstera" });
+    const name = screen.getByRole("textbox", { name: /monstera english name/i });
+    await user.type(name, " Gold");
+    await user.click(closer());
+    expect(ask).toHaveBeenCalled();
+    expect(name).toBeVisible();
+    const leaving = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
+    ask.mockReturnValue(true);
+    await user.click(closer());
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(name).toHaveValue("Monstera Gold");
   });
 });

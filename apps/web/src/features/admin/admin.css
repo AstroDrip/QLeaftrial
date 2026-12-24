@@ -695,3 +695,41 @@ html[lang="ar"] .admin-location__title { letter-spacing: 0; }
   .admin-care-templates__actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-care-templates__editor { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Product cards: a large, uncropped photo on white, then only what is needed to identify and edit a plant. */
+.admin-product-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
+.admin-product-card { container-type: inline-size; border-radius: 16px; }
+.admin-product-card__media { position: relative; background: #fff; }
+.admin-product-card__media .admin-product-card__photo-shortcut { display: block; width: 100%; }
+.admin-product-card__media .admin-product-card__image { aspect-ratio: 4 / 3; border-radius: 0; padding: var(--a-2); }
+.admin-product-card__count { display: flex; gap: 8px; position: absolute; inset-inline-end: var(--a-2); bottom: var(--a-2); padding: 3px 10px; border-radius: 999px; background: rgba(16, 23, 20, .82); color: #fff; font-size: .72rem; font-weight: 600; }
+.admin-shell .admin-product-card__media button.admin-product-status-pill { position: absolute; inset-inline-start: var(--a-2); top: var(--a-2); min-height: 44px; background: rgba(16, 23, 20, .86); }
+.admin-product-card .admin-product-card__identity { display: grid; align-content: start; flex: 1; gap: var(--a-2); min-width: 0; padding: var(--a-3); }
+.admin-product-card__heading { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--a-2); }
+.admin-product-card__title { flex: 1 1 130px; min-width: 0; }
+.admin-product-card .admin-product-card__name { font-size: 1.05rem; line-height: 1.35; }
+.admin-shell .admin-product-card__name button { min-height: 44px; }
+.admin-product-card__price { display: grid; justify-items: end; gap: var(--a-2); margin-inline-start: auto; }
+.admin-product-card .admin-product-card__field { display: flex; align-items: center; gap: 6px; max-width: none; color: var(--admin-muted); font-weight: 700; }
+.admin-shell .admin-product-card__field input { width: 5.5rem; min-height: 44px; padding-inline: 8px; border-color: transparent; background: transparent; color: var(--admin-text); font-size: 1.05rem; font-weight: 700; text-align: end; }
+.admin-shell .admin-product-card__field input:hover, .admin-shell .admin-product-card__field input:focus-visible, .admin-shell .is-dirty input { border-color: var(--admin-border-strong); }
+.admin-shell .admin-product-card__identity .admin-product-inline-actions button, .admin-product-card__identity .admin-product-category-quick button { min-height: 44px; }
+.admin-product-card__identity .admin-product-category-quick > summary { min-height: 44px; }
+.admin-product-card__unsaved { color: var(--admin-accent); font-size: .8rem; font-weight: 700; }
+.admin-product-card .admin-product-card__top { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--a-2); margin: 0; padding: var(--a-2) var(--a-3); border-top: 1px solid var(--admin-border); }
+.admin-product-card__top .admin-product-links { flex: 1; min-width: 0; }
+.admin-product-card__menu { position: relative; }
+.admin-product-card__menu > summary { display: grid; place-items: center; min-width: 44px; min-height: 44px; list-style: none; border-radius: var(--admin-radius); color: var(--admin-muted); cursor: pointer; }
+.admin-product-card__menu > summary::-webkit-details-marker { display: none; }
+.admin-shell .admin-product-card__menu .admin-product-card__delete { position: absolute; inset-inline-end: 0; bottom: calc(100% + 4px); z-index: 5; justify-content: center; min-width: 150px; min-height: 44px; padding: 0 var(--a-3); border: 1px solid var(--admin-border-strong); border-radius: var(--admin-radius); background: var(--admin-surface); white-space: nowrap; }
+.admin-shell .admin-product-card__top button.admin-product-card__expand { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 var(--a-3); font-size: .8rem; font-weight: 700; }
+.admin-shell .admin-product-card .segmented--small button, .admin-shell .admin-product-form__care .segmented--small button { min-height: 44px; min-width: 48px; }
+.admin-product-card .admin-product-category-quick[open] { min-width: 0; }
+@container (max-width: 340px) {
+  .admin-product-card__expanded .admin-product-panel .admin-product-details-form { grid-template-columns: minmax(0, 1fr); }
+}
+.admin-shell .admin-product-card__top .admin-product-links { flex-wrap: nowrap; gap: var(--a-3); }
+.admin-shell .admin-product-card__top .admin-product-links :is(a, button) { min-height: 44px; margin: 0; padding: 0; white-space: nowrap; }
+.admin-shell .admin-product-card__field input { width: 4.5rem; }
+.admin-shell .admin-product-card__expanded button { min-height: 44px; }
+.admin-shell .admin-care-templates__picker select { height: 46px; padding-block: 0; }

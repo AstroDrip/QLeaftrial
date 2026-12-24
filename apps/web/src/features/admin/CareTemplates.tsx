@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { friendlyError } from "../../lib/friendly-error";
 import { adminApi, type CareTemplate, type CareTemplateInput } from "./admin-api";
@@ -33,13 +33,17 @@ export function templateValues(template: CareTemplate): CareValues {
 // These fields sit inside product forms, where Enter would otherwise save the product.
 const holdEnter = (event: KeyboardEvent) => { if (event.key === "Enter") event.preventDefault(); };
 
-export function CareTemplateBar({ values, onApply, isArabic }: { values: CareValues; onApply: (patch: CareValues) => void; isArabic: boolean }) {
+export function CareTemplateBar({ values, onApply, isArabic, language, onEditingChange }: { values: CareValues; onApply: (patch: CareValues) => void; isArabic: boolean; language?: "en" | "ar"; onEditingChange?: (editing: boolean) => void }) {
   const queryClient = useQueryClient();
   const templates = useQuery({ queryKey: ["admin", "care-templates"], queryFn: adminApi.careTemplates });
   const [selectedId, setSelectedId] = useState("");
   const [applied, setApplied] = useState<{ name: string; values: CareValues } | null>(null);
   const [editor, setEditor] = useState<{ id: string | null; name: string; values: CareValues } | null>(null);
   const [message, setMessage] = useState("");
+  // The template is filled in one language at a time; switching keeps both.
+  const [editorLanguage, setEditorLanguage] = useState<"en" | "ar">(language ?? (isArabic ? "ar" : "en"));
+  const editing = Boolean(editor);
+  useEffect(() => { onEditingChange?.(editing); }, [editing, onEditingChange]);
   const items = templates.data?.items ?? [];
   const selected = items.find((item) => item.id === selectedId);
   const t = isArabic
@@ -106,7 +110,11 @@ export function CareTemplateBar({ values, onApply, isArabic }: { values: CareVal
       {editor ? (
         <div className="admin-care-templates__editor" onKeyDown={holdEnter}>
           <label className="admin-care-templates__wide">{t.name}<input maxLength={80} value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} /></label>
-          {CARE_KEYS.map((key) => key === "careLevel" ? (
+          <div className="segmented segmented--small admin-care-templates__wide" role="group" aria-label={isArabic ? "لغة القالب" : "Template language"}>
+            <button type="button" aria-pressed={editorLanguage === "en"} onClick={() => setEditorLanguage("en")}>EN</button>
+            <button type="button" aria-pressed={editorLanguage === "ar"} onClick={() => setEditorLanguage("ar")} lang="ar">عربي</button>
+          </div>
+          {CARE_KEYS.filter((key) => key === "careLevel" || key.endsWith("Ar") === (editorLanguage === "ar")).map((key) => key === "careLevel" ? (
             <label key={key} className="admin-care-templates__wide">{careFieldLabel(key, isArabic)}<select aria-label={`${t.title}: ${careFieldLabel(key, isArabic)}`} value={editor.values[key] ?? ""} onChange={(event) => change(key, event.target.value)}><option value="">{t.none}</option>{LEVELS.map((level) => <option key={level} value={level}>{t.levels[level]}</option>)}</select></label>
           ) : (
             <label key={key}>{careFieldLabel(key, isArabic)}<input aria-label={`${t.title}: ${careFieldLabel(key, isArabic)}`} dir={key.endsWith("Ar") ? "rtl" : "ltr"} maxLength={MAX_LENGTH[key]} value={editor.values[key] ?? ""} onChange={(event) => change(key, event.target.value)} /></label>

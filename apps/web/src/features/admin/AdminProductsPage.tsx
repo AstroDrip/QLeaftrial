@@ -47,7 +47,7 @@ const sharedCare = ["careLevel", "needsReview", "reviewNote"] as const;
 // Draft overrides are keyed by the actual API field, not by the visible language.
 // Clean values follow the latest server record; switching languages or panels never
 // resets dirty values, and saving one panel cannot submit another panel's edits.
-function ProductDetailsEditor({ product, language, section }: { product: AdminProduct; language: SiteLanguage; section: Exclude<EditorSection, "media"> }) {
+function ProductDetailsEditor({ product, language, section, onDirtyChange }: { product: AdminProduct; language: SiteLanguage; section: Exclude<EditorSection, "media">; onDirtyChange: (dirty: boolean) => void }) {
   const { isArabic } = useSiteLanguage();
   const t = isArabic ? {
     name: "الاسم", description: "الوصف", light: "الإضاءة", watering: "الري", humidity: "الرطوبة", soil: "التربة", temperature: "درجة الحرارة", height: "الارتفاع مع الأصيص (سم)", sizeNote: "ملاحظة الحجم", handlingNote: "ملاحظة التوصيل والتعامل", scientific: "الاسم العلمي", care: "مستوى العناية", none: "غير محدد", careLevels: { easy: "سهل", moderate: "متوسط", demanding: "يحتاج عناية" }, featured: "منتج مميز (يظهر في الصفحة الرئيسية)", needsReview: "يحتاج إلى مراجعة قبل النشر", reviewNote: "ملاحظة المراجعة (للإدارة فقط)", aliases: "كلمات بحث إضافية", save: "حفظ التفاصيل", saving: "جارٍ الحفظ…", saved: "تم حفظ التفاصيل", nothing: "لا توجد تغييرات", cancel: "إلغاء", invalidHeight: "يجب أن يكون الارتفاع رقمًا صحيحًا بين 1 و1000", careHint: "اترك أي بند فارغًا إذا لم يكن مؤكدًا؛ البنود الفارغة لا تظهر للعملاء."
@@ -58,6 +58,10 @@ function ProductDetailsEditor({ product, language, section }: { product: AdminPr
   const [message, setMessage] = useState("");
   // Fields a template filled in the other language are saved with this one, or they would be left behind.
   const [templateKeys, setTemplateKeys] = useState<CareKey[]>([]);
+  const [templateEditing, setTemplateEditing] = useState(false);
+  const dirty = templateEditing || (Object.entries(draft) as Array<[DraftField, string | boolean]>).some(([key, value]) =>
+    typeof value === "boolean" ? value !== Boolean(product[key]) : value !== String(product[key] ?? ""));
+  useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   const applyUpdate = useProductCacheUpdate();
   const queryClient = useQueryClient();
   const arabic = language === "ar";
@@ -131,7 +135,7 @@ function ProductDetailsEditor({ product, language, section }: { product: AdminPr
     </> : <>
       <p className="admin-product-details-form__full admin-product-details-form__hint">{t.careHint}</p>
       <div className="admin-product-details-form__full">
-        <CareTemplateBar isArabic={isArabic} values={Object.fromEntries(CARE_KEYS.map(key => [key, String(draft[key] ?? product[key] ?? "")]))}
+        <CareTemplateBar isArabic={isArabic} language={language} onEditingChange={setTemplateEditing} values={Object.fromEntries(CARE_KEYS.map(key => [key, String(draft[key] ?? product[key] ?? "")]))}
           onApply={patch => { setDraft(current => ({ ...current, ...patch })); setTemplateKeys(Object.keys(patch) as CareKey[]); setMessage(""); }} />
       </div>
       <label>{t.care}<select aria-label={`${product.name} care level`} {...field("careLevel")}><option value="">{t.none}</option>{(Object.keys(t.careLevels) as Array<keyof typeof t.careLevels>).map(key => <option key={key} value={key}>{t.careLevels[key]}</option>)}</select></label>
@@ -153,7 +157,7 @@ function ProductDetailsEditor({ product, language, section }: { product: AdminPr
   </form>;
 }
 
-function ProductRow({ product, onHoldChange }: { product: AdminProduct; onHoldChange: (id: string, hold: boolean) => void }) {
+function ProductRow({ product, onHoldChange, onDirtyChange }: { product: AdminProduct; onHoldChange: (id: string, hold: boolean) => void; onDirtyChange: (id: string, dirty: boolean) => void }) {
   const { isArabic: adminIsArabic, language: adminLanguage } = useSiteLanguage();
   const t = adminIsArabic
     ? { price: "السعر (ر.ق)", invalid: "يجب أن يكون رقمًا صحيحًا غير سالب", priceFail: "فشل حفظ السعر", saving: "جارٍ الحفظ…", saved: "تم الحفظ", published: "منشور", draft: "غير منشور", publish: "انقر للنشر", unpublish: "انقر لإلغاء النشر", remove: "حذف", removing: "جارٍ الحذف…", removeFail: "فشل الحذف", hasOrders: "لا يمكن حذف هذا المنتج لأنه موجود في طلبات سابقة. ألغِ نشره بدلًا من ذلك.", cardLanguage: "لغة البطاقة", noArabic: "لا يوجد نص عربي بعد؛ يظهر النص الإنجليزي للعملاء.", confirmDelete: (name: string) => `حذف "${name}"؟ لا يمكن التراجع عن هذا الإجراء.` }
@@ -179,7 +183,16 @@ function ProductRow({ product, onHoldChange }: { product: AdminProduct; onHoldCh
   });
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<"priceQar" | "published", string>>>({});
   const [editorOpen, setEditorOpen] = useState(false);
-  const timers = useRef<Partial<Record<"priceQar", ReturnType<typeof setTimeout>>>>({});
+  const [categoryDirty, setCategoryDirty] = useState(false);
+  const [generalDirty, setGeneralDirty] = useState(false);
+  const [careDirty, setCareDirty] = useState(false);
+  // Follow a price changed elsewhere, unless this card holds an unsaved one.
+  const serverPrice = useRef(product.priceQar);
+  useEffect(() => {
+    const previous = String(serverPrice.current);
+    serverPrice.current = product.priceQar;
+    setPrice(current => current === previous ? String(product.priceQar) : current);
+  }, [product.priceQar]);
 
   useEffect(() => { setCardLanguage(adminLanguage); setEditingName(false); setNameError(""); }, [adminLanguage]);
 
@@ -205,31 +218,41 @@ function ProductRow({ product, onHoldChange }: { product: AdminProduct; onHoldCh
     },
   });
 
-  const hold = photoBusy || expanded || editorOpen || editingName || price !== String(product.priceQar) || save.isPending || nameSave.isPending || Boolean(fieldErrors.priceQar || fieldErrors.published);
+  const priceDirty = price !== String(product.priceQar);
+  const nameDirty = editingName && nameDraft !== ((cardLanguage === "ar" ? product.nameAr : product.name) ?? "");
+  const unsaved = priceDirty || nameDirty || categoryDirty || generalDirty || careDirty;
+  const hold = unsaved || photoBusy || expanded || editorOpen || editingName || save.isPending || nameSave.isPending || Boolean(fieldErrors.priceQar || fieldErrors.published);
+  useEffect(() => { onDirtyChange(product.id, unsaved); }, [product.id, unsaved, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(product.id, false), [product.id, onDirtyChange]);
   useEffect(() => { onHoldChange(product.id, hold); }, [product.id, hold, onHoldChange]);
   useEffect(() => () => onHoldChange(product.id, false), [product.id, onHoldChange]);
 
-  function persist(field: "priceQar", rawValue: string) {
-    const activeTimer = timers.current[field];
-    if (activeTimer) clearTimeout(activeTimer);
-    delete timers.current[field];
-    const label = t.price.replace(/\s*\(.*\)$/, "");
-    const value = Number(rawValue);
-    if (rawValue.trim() === "" || !Number.isInteger(value) || value < 0) {
-      setFieldErrors((errors) => ({ ...errors, [field]: `${label} ${t.invalid}` }));
+  // Nothing is written while typing: the price is saved only by its Save button or Enter.
+  function savePrice(event: FormEvent) {
+    event.preventDefault();
+    if (save.isPending || !priceDirty) return;
+    const value = Number(price);
+    if (price.trim() === "" || !Number.isInteger(value) || value < 0) {
+      setFieldErrors((errors) => ({ ...errors, priceQar: `${t.price.replace(/\s*\(.*\)$/, "")} ${t.invalid}` }));
       return;
     }
-    setFieldErrors((errors) => ({ ...errors, [field]: undefined }));
-    save.mutate({ [field]: value });
+    setFieldErrors((errors) => ({ ...errors, priceQar: undefined }));
+    save.mutate({ priceQar: value });
+  }
+  const resetPrice = () => { setPrice(String(product.priceQar)); setFieldErrors((errors) => ({ ...errors, priceQar: undefined })); };
+
+  function togglePublished() {
+    const question = isPublished
+      ? (adminIsArabic ? `إلغاء نشر "${product.name}"؟ لن يراه العملاء.` : `Unpublish "${product.name}"? Customers will no longer see it.`)
+      : (adminIsArabic ? `نشر "${product.name}"؟ سيراه العملاء.` : `Publish "${product.name}"? Customers will see it.`);
+    if (window.confirm(question)) save.mutate({ published: !isPublished });
   }
 
-  function schedule(field: "priceQar", rawValue: string) {
-    const activeTimer = timers.current[field];
-    if (activeTimer) clearTimeout(activeTimer);
-    timers.current[field] = setTimeout(() => persist(field, rawValue), 350);
+  // Closing keeps what was typed, but asks first so it is not forgotten.
+  function closeEditor() {
+    if (unsaved && !window.confirm(adminIsArabic ? "توجد تغييرات غير محفوظة. هل تريد الإغلاق؟ ستبقى على البطاقة دون حفظ." : "You have unsaved changes. Close anyway? They stay on this card, unsaved.")) return;
+    setExpanded(false);
   }
-
-  useEffect(() => () => { Object.values(timers.current).forEach((timer) => clearTimeout(timer)); }, []);
 
   function handleDelete() {
     if (!window.confirm(t.confirmDelete(product.name))) return;
@@ -265,55 +288,43 @@ function ProductRow({ product, onHoldChange }: { product: AdminProduct; onHoldCh
 
   return (
     <li className={`admin-product-card${isPublished ? "" : " is-draft"}`} onToggle={event => setEditorOpen(Boolean(event.currentTarget.querySelector("details[open]")))}>
-      <div className="admin-product-card__summary">
+      <div className="admin-product-card__media">
         <button type="button" className="admin-product-card__photo-shortcut" aria-label={`${adminIsArabic ? "إدارة الصور" : "Manage photos for"} ${product.name}`} onClick={() => openSection("media")}>
           {mainPhoto ? <FallbackImage className="admin-product-card__image" src={mainPhoto.url} alt={mainPhoto.altText} /> : <ProductImagePlaceholder className="admin-product-card__image" />}
-          <span>{photosShort ?? (adminIsArabic ? `${photoCount} من ${MAX_PRODUCT_PHOTOS} صور` : `${photoCount} of ${MAX_PRODUCT_PHOTOS} photos`)}</span>
-          {!mainPhoto ? <span>{adminIsArabic ? "إضافة صورة" : "Add photo"}</span> : null}
+          <span className="admin-product-card__count">
+            <span>{photosShort ?? (adminIsArabic ? `${photoCount} من ${MAX_PRODUCT_PHOTOS} صور` : `${photoCount} of ${MAX_PRODUCT_PHOTOS} photos`)}</span>
+            {!mainPhoto ? <span>{adminIsArabic ? "إضافة صورة" : "Add photo"}</span> : null}
+          </span>
         </button>
-        <div className="admin-product-card__details admin-product-card__identity" dir={isArabic ? "rtl" : "ltr"} lang={cardLanguage}>
-          {editingName ? <form className="admin-product-inline-name" onSubmit={event => { event.preventDefault(); const value = nameDraft.trim(); if (value.length < 2) return; nameSave.mutate(isArabic ? { nameAr: value } : { name: value }); }}>
-            <label><span className="sr-only">{adminIsArabic ? "اسم المنتج" : "Product name"}</span><input autoFocus required minLength={2} maxLength={120} value={nameDraft} onChange={event => setNameDraft(event.target.value)} /></label>
-            <div className="admin-product-inline-actions"><button type="submit" className="primary-button" disabled={nameSave.isPending}>{adminIsArabic ? "حفظ" : "Save"}</button><button type="button" className="primary-button primary-button--secondary" disabled={nameSave.isPending} onClick={() => { setEditingName(false); setNameError(""); }}>{adminIsArabic ? "إلغاء" : "Cancel"}</button></div>
-            {nameError ? <p role="alert">{nameError}</p> : null}
-          </form> : <h2 className="admin-product-card__name"><button type="button" className="admin-product-name-trigger" title={adminIsArabic ? "تعديل الاسم" : "Edit name"} onClick={() => { nameSave.reset(); setNameDraft(isArabic ? product.nameAr ?? "" : product.name); setEditingName(true); }}>{shownName}</button></h2>}
-          <ProductCategoryEditor productId={product.id} label={shownCategory} sortOrder={product.categorySortOrder} ownerPriority={product.categoryOwnerPriority} />
-          {missingArabic ? <p className="admin-product-card__hint">{t.noArabic}</p> : null}
-        <div className="admin-product-card__controls">
-
-          <label className="admin-product-card__field">
-            <span>{t.price}</span>
-            <input type="number" min="0" step="1" aria-label={`${product.name} price`} aria-invalid={Boolean(fieldErrors.priceQar)} value={price} onChange={(event) => { const value = event.target.value; setPrice(value); schedule("priceQar", value); }} onBlur={() => persist("priceQar", price)} />
-          </label>
-        </div>
-
-        <div aria-live="polite" className="admin-product-save-status">{statusText}</div>
-        {isPublished ? <div className="admin-product-links"><a href={productPath} target="_blank" rel="noopener noreferrer">{adminIsArabic ? "عرض المنتج" : "View product"}</a><button type="button" onClick={() => void copyLink()}>{adminIsArabic ? "نسخ الرابط" : "Copy link"}</button></div> : null}
-        {isPublished && linkMessage ? <p role="status" className="admin-product-link-status">{linkMessage}</p> : null}
-        <div className="admin-product-card__top">
-          <button type="button" className="admin-product-card__expand" disabled={photoBusy} aria-expanded={expanded} aria-controls={`product-controls-${product.id}`} aria-label={`${adminIsArabic ? (expanded ? "طي خيارات" : "توسيع خيارات") : (expanded ? "Collapse options for" : "Expand options for")} ${product.name}`} onClick={() => { if (expanded) setExpanded(false); else openSection("general"); }}>
-            <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="m4 7 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </button>
-          {/* The badge is the publish switch: Published ⇄ Unpublished. */}
-          <button
-            type="button"
-            className={`admin-product-status-pill admin-product-status-pill--${isPublished ? "published" : "draft"}`}
-            aria-pressed={isPublished}
-            title={isPublished ? t.unpublish : t.publish}
-            disabled={save.isPending}
-            onClick={() => save.mutate({ published: !isPublished })}
-          >
-            {isPublished ? t.published : t.draft}
-          </button>
-        </div>
-        </div>
+        {/* The badge is the publish switch: Published ⇄ Unpublished. */}
+        <button type="button" className={`admin-product-status-pill admin-product-status-pill--${isPublished ? "published" : "draft"}`} aria-pressed={isPublished} title={isPublished ? t.unpublish : t.publish} disabled={save.isPending} onClick={togglePublished}>
+          {isPublished ? t.published : t.draft}
+        </button>
       </div>
 
-      <div className="admin-product-card__body" hidden={!expanded}>
-        <div id={`product-controls-${product.id}`} className="admin-product-card__expanded" hidden={!expanded}>
-          <div className="segmented admin-product-sections" role="group" aria-label={adminIsArabic ? "أقسام تعديل المنتج" : "Product editor sections"}>
-            {(Object.keys(sectionLabels) as EditorSection[]).map(key => <button key={key} type="button" aria-pressed={section === key} disabled={photoBusy && key !== "media"} aria-controls={`product-${product.id}-${key}`} onClick={() => setSection(key)}>{sectionLabels[key]}</button>)}
+      <div className="admin-product-card__identity">
+        <div className="admin-product-card__heading">
+          <div className="admin-product-card__title" dir={isArabic ? "rtl" : "ltr"} lang={cardLanguage}>
+            {editingName ? <form className="admin-product-inline-name" onSubmit={event => { event.preventDefault(); const value = nameDraft.trim(); if (value.length < 2) return; nameSave.mutate(isArabic ? { nameAr: value } : { name: value }); }}>
+              <label><span className="sr-only">{adminIsArabic ? "اسم المنتج" : "Product name"}</span><input autoFocus required minLength={2} maxLength={120} value={nameDraft} onChange={event => setNameDraft(event.target.value)} /></label>
+              <div className="admin-product-inline-actions"><button type="submit" className="primary-button" disabled={nameSave.isPending}>{adminIsArabic ? "حفظ" : "Save"}</button><button type="button" className="primary-button primary-button--secondary" disabled={nameSave.isPending} onClick={() => { setEditingName(false); setNameError(""); }}>{adminIsArabic ? "إلغاء" : "Cancel"}</button></div>
+              {nameError ? <p role="alert">{nameError}</p> : null}
+            </form> : <h2 className="admin-product-card__name"><button type="button" className="admin-product-name-trigger" title={adminIsArabic ? "تعديل الاسم" : "Edit name"} onClick={() => { nameSave.reset(); setNameDraft(isArabic ? product.nameAr ?? "" : product.name); setEditingName(true); }}>{shownName}</button></h2>}
           </div>
+          <form className={`admin-product-card__price${priceDirty ? " is-dirty" : ""}`} onSubmit={savePrice}>
+            <label className="admin-product-card__field">
+              <span className="sr-only">{t.price}</span>
+              <input type="number" min="0" step="1" aria-label={`${product.name} price`} aria-invalid={Boolean(fieldErrors.priceQar)} value={price} onChange={(event) => { setPrice(event.target.value); setFieldErrors((errors) => ({ ...errors, priceQar: undefined })); }} onKeyDown={(event) => { if (event.key === "Escape") resetPrice(); }} />
+              <span aria-hidden="true">QAR</span>
+            </label>
+            {priceDirty ? <div className="admin-product-inline-actions">
+              <button type="submit" className="primary-button" aria-label={adminIsArabic ? `حفظ سعر ${product.name}` : `Save price for ${product.name}`} disabled={save.isPending}>{adminIsArabic ? "حفظ" : "Save"}</button>
+              <button type="button" className="primary-button primary-button--secondary" aria-label={adminIsArabic ? `إلغاء تغيير سعر ${product.name}` : `Cancel price change for ${product.name}`} disabled={save.isPending} onClick={resetPrice}>{adminIsArabic ? "إلغاء" : "Cancel"}</button>
+            </div> : null}
+          </form>
+        </div>
+        <ProductCategoryEditor productId={product.id} label={shownCategory} sortOrder={product.categorySortOrder} ownerPriority={product.categoryOwnerPriority} onDirtyChange={setCategoryDirty} />
+        {missingArabic ? <p className="admin-product-card__hint">{t.noArabic}</p> : null}
         {product.featured || product.needsReview || unpriced ? (
           <p className="admin-product-card__flags">
             {unpriced ? <span className="admin-flag admin-flag--warning" role="note">{unpricedText}</span> : null}
@@ -325,38 +336,57 @@ function ProductRow({ product, onHoldChange }: { product: AdminProduct; onHoldCh
             ) : null}
           </p>
         ) : null}
-
+        {unsaved ? <p className="admin-product-card__unsaved">{adminIsArabic ? "تغييرات غير محفوظة" : "Unsaved changes"}</p> : null}
+        <div aria-live="polite" className="admin-product-save-status">{statusText}</div>
         {remove.isError ? <p role="alert" className="admin-product-delete-error">{remove.error instanceof ApiClientError && remove.error.code === "PRODUCT_HAS_ORDERS" ? t.hasOrders : t.removeFail}</p> : null}
+        {isPublished && linkMessage ? <p role="status" className="admin-product-link-status">{linkMessage}</p> : null}
+      </div>
 
+      <div className="admin-product-card__top">
+        <div className="admin-product-links">
+          {isPublished ? <><a href={productPath} target="_blank" rel="noopener noreferrer">{adminIsArabic ? "عرض المنتج" : "View product"}</a><button type="button" onClick={() => void copyLink()}>{adminIsArabic ? "نسخ الرابط" : "Copy link"}</button></> : null}
+        </div>
+        <details className="admin-product-card__menu" onKeyDown={event => { if (event.key === "Escape") event.currentTarget.open = false; }}>
+          <summary aria-label={adminIsArabic ? `خيارات أخرى لـ ${product.name}` : `More options for ${product.name}`}>•••</summary>
+          <button type="button" className="admin-product-card__delete" disabled={remove.isPending || photoBusy} onClick={event => { const menu = event.currentTarget.closest("details"); if (menu) menu.open = false; handleDelete(); }}>
+            {remove.isPending ? t.removing : t.remove}
+          </button>
+        </details>
+        <button type="button" className="admin-product-card__expand" disabled={photoBusy} aria-expanded={expanded} aria-controls={`product-controls-${product.id}`} aria-label={`${adminIsArabic ? (expanded ? "طي خيارات" : "توسيع خيارات") : (expanded ? "Collapse options for" : "Expand options for")} ${product.name}`} onClick={() => { if (expanded) closeEditor(); else openSection("general"); }}>
+          <span>{adminIsArabic ? (expanded ? "إغلاق" : "تعديل") : (expanded ? "Close" : "Edit")}</span>
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="m4 7 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
+      </div>
+
+      <div className="admin-product-card__body" hidden={!expanded}>
+        <div id={`product-controls-${product.id}`} className="admin-product-card__expanded" hidden={!expanded}>
+          <div className="segmented admin-product-sections" role="group" aria-label={adminIsArabic ? "أقسام تعديل المنتج" : "Product editor sections"}>
+            {(Object.keys(sectionLabels) as EditorSection[]).map(key => <button key={key} type="button" aria-pressed={section === key} disabled={photoBusy && key !== "media"} aria-controls={`product-${product.id}-${key}`} onClick={() => setSection(key)}>{sectionLabels[key]}</button>)}
+          </div>
         {editorMounted ? <>
           <section id={`product-${product.id}-general`} className="admin-product-panel" aria-label={sectionLabels.general} hidden={section !== "general"}>
             {languageSelector}
-            <ProductDetailsEditor product={product} language={cardLanguage} section="general" />
+            <ProductDetailsEditor product={product} language={cardLanguage} section="general" onDirtyChange={setGeneralDirty} />
           </section>
           <section id={`product-${product.id}-media`} className="admin-product-panel" aria-label={sectionLabels.media} hidden={section !== "media"}>
             <ProductPhotosEditor product={product} onBusyChange={setPhotoBusy} onSaved={updated => { applyUpdate(updated); if (Boolean(product.image) !== Boolean(updated.image)) void queryClient.invalidateQueries({ queryKey: ["admin", "products", "page"] }); }} onStale={() => void queryClient.invalidateQueries({ queryKey: ["admin", "products"] })} />
           </section>
           <section id={`product-${product.id}-care`} className="admin-product-panel" aria-label={sectionLabels.care} hidden={section !== "care"}>
             {languageSelector}
-            <ProductDetailsEditor product={product} language={cardLanguage} section="care" />
+            <ProductDetailsEditor product={product} language={cardLanguage} section="care" onDirtyChange={setCareDirty} />
           </section>
         </> : null}
-        <div className="admin-product-card__footer">
-          <button type="button" className="admin-product-card__delete" disabled={remove.isPending || photoBusy} onClick={handleDelete}>
-            {remove.isPending ? t.removing : t.remove}
-          </button>
-        </div>
         </div>
       </div>
     </li>
   );
 }
 
-function NewPlantRouteGuard({ dirty, busy, isArabic }: { dirty: boolean; busy: boolean; isArabic: boolean }) {
+function NewPlantRouteGuard({ dirty, cards, busy, isArabic }: { dirty: boolean; cards: boolean; busy: boolean; isArabic: boolean }) {
   const blocker = useBlocker(dirty || busy);
   if (blocker.state !== "blocked") return null;
   return <div className="blog-editor__warning" role="alertdialog" aria-labelledby="new-plant-unsaved-title">
-    <h3 id="new-plant-unsaved-title">{isArabic ? "تغييرات نبات غير محفوظة" : "Unsaved new plant"}</h3>
+    <h3 id="new-plant-unsaved-title">{cards ? (isArabic ? "تغييرات غير محفوظة" : "Unsaved product changes") : isArabic ? "تغييرات نبات غير محفوظة" : "Unsaved new plant"}</h3>
     <p>{isArabic ? "يمكنك متابعة التعديل أو تجاهل المسودة. لا تغادر أثناء الرفع." : "Keep editing or discard the draft. Do not leave during an upload."}</p>
     <button type="button" autoFocus onClick={() => blocker.reset()}>{isArabic ? "متابعة التعديل" : "Keep editing"}</button>
     <button type="button" disabled={busy} onClick={() => blocker.proceed()}>{isArabic ? "تجاهل التغييرات" : "Discard changes"}</button>
@@ -369,6 +399,7 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState("");
   const [careOpened, setCareOpened] = useState(false);
+  const [careLanguage, setCareLanguage] = useState<SiteLanguage>(isArabic ? "ar" : "en");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Partial<ProductPageParams>>({});
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -386,6 +417,11 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
   const onHoldChange = useCallback((id: string, hold: boolean) => setHeldIds(current => {
     if (current.has(id) === hold) return current;
     const next = new Set(current); if (hold) next.add(id); else next.delete(id); return next;
+  }), []);
+  const [dirtyIds, setDirtyIds] = useState<Set<string>>(() => new Set());
+  const onCardDirty = useCallback((id: string, isDirty: boolean) => setDirtyIds(current => {
+    if (current.has(id) === isDirty) return current;
+    const next = new Set(current); if (isDirty) next.add(id); else next.delete(id); return next;
   }), []);
   const q = useDebounced(search.trim());
   const lastQuery = useRef(q);
@@ -499,12 +535,13 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
 
   // Closing the form retains its draft; protect browser reload/close while work is unfinished.
   const dirty = JSON.stringify(form) !== JSON.stringify(emptyForm) || imageFiles.length > 0 || readingPhotos || create.isPending;
+  const unsavedWork = dirty || dirtyIds.size > 0;
   useEffect(() => {
-    if (!dirty) return;
+    if (!unsavedWork) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [unsavedWork]);
 
   const listCopy = isArabic
     ? { search: "البحث في المنتجات", placeholder: "الاسم أو الرمز أو الاسم العلمي…", sort: "الترتيب", sorts: { name: "الاسم", newest: "الأحدث", "price-asc": "السعر: الأقل أولًا", "price-desc": "السعر: الأعلى أولًا" }, empty: "لا توجد منتجات مطابقة." }
@@ -538,7 +575,7 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
         <h1>{content.admin.products}</h1>
       </div>
 
-      {guardNavigation ? <NewPlantRouteGuard dirty={dirty} busy={readingPhotos || create.isPending} isArabic={isArabic} /> : null}
+      {guardNavigation ? <NewPlantRouteGuard dirty={dirty || dirtyIds.size > 0} cards={dirtyIds.size > 0} busy={readingPhotos || create.isPending} isArabic={isArabic} /> : null}
       <section className="admin-product-form-card">
         <button type="button" className="primary-button admin-product-form-card__toggle" disabled={create.isPending || framingIndex !== null} aria-expanded={formOpen} aria-controls="admin-new-plant" onClick={() => setFormOpen((open) => !open)}>
           {formOpen ? t.close : `+ ${t.newPlant}`}
@@ -563,8 +600,12 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
         <details className="admin-product-form__care" onToggle={event => { if (event.currentTarget.open) setCareOpened(true); }}><summary>{isArabic ? "العناية بالنبات (اختياري)" : "Plant care (optional)"}</summary>
           {careOpened ? <CareTemplateBar isArabic={isArabic} values={Object.fromEntries(CARE_KEYS.map(key => [key, form[key] ?? ""]))}
             onApply={patch => { setCreateNotice(""); setForm(current => ({ ...current, ...patch })); }} /> : null}
+          <div className="segmented segmented--small admin-product-language" role="group" aria-label={isArabic ? "لغة حقول العناية" : "Care fields language"}>
+            <button type="button" aria-pressed={careLanguage === "en"} onClick={() => setCareLanguage("en")}>EN</button>
+            <button type="button" aria-pressed={careLanguage === "ar"} onClick={() => setCareLanguage("ar")} lang="ar">عربي</button>
+          </div>
           <div className="admin-product-form__grid">
-            {CARE_KEYS.filter(key => key !== "light" && key !== "lightAr").map(key => key === "careLevel"
+            {CARE_KEYS.filter(key => key !== "light" && key !== "lightAr" && (key === "careLevel" || key.endsWith("Ar") === (careLanguage === "ar"))).map(key => key === "careLevel"
               ? <label key={key}>{careFieldLabel(key, isArabic)}<select value={form.careLevel ?? ""} onChange={event => updateField("careLevel", event.target.value)}><option value="">{isArabic ? "غير محدد" : "Not set"}</option><option value="easy">{isArabic ? "سهل" : "Easy"}</option><option value="moderate">{isArabic ? "متوسط" : "Moderate"}</option><option value="demanding">{isArabic ? "يحتاج عناية" : "Needs attention"}</option></select></label>
               : <label key={key}>{careFieldLabel(key, isArabic)}<input minLength={2} dir={key.endsWith("Ar") ? "rtl" : "ltr"} maxLength={key.startsWith("handlingNote") ? 300 : key.startsWith("watering") ? 250 : 200} value={form[key] ?? ""} onChange={event => updateField(key, event.target.value)} /></label>)}
           </div>
@@ -620,7 +661,7 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
 
         {retainedProducts.length ? <p role="status">{isArabic ? "تظل المنتجات قيد التعديل ظاهرة حتى تنتهي من تعديلها، ولا تُحتسب ضمن النتائج المطابقة." : "Products being edited remain visible until editing is finished; they are not included in the matching count."}</p> : null}
         <ul className="admin-product-list" aria-busy={products.isFetching || undefined}>
-          {filteredProducts.map((product) => <ProductRow key={product.id} product={product} onHoldChange={onHoldChange} />)}
+          {filteredProducts.map((product) => <ProductRow key={product.id} product={product} onHoldChange={onHoldChange} onDirtyChange={onCardDirty} />)}
         </ul>
         {products.isSuccess && filteredProducts.length === 0 ? <p className="admin-products-search__empty">{listCopy.empty}</p> : null}
         {products.data ? (

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSiteLanguage } from "../../app/providers";
 import { SHOP_CATEGORIES } from "../catalog/shop-categories";
@@ -9,7 +9,7 @@ import { updateCachedLists } from "./admin-list";
 import type { AdminProduct } from "./admin-api";
 
 type Assignment = { slug: string; ownerPriority: boolean; sortOrder: number; reviewRequired?: boolean; reviewNote?: string | null };
-export function ProductCategoryEditor({ productId, label, sortOrder, ownerPriority }: { productId: string; label?: string; sortOrder?: number | null; ownerPriority?: boolean | null }) {
+export function ProductCategoryEditor({ productId, label, sortOrder, ownerPriority, onDirtyChange }: { productId: string; label?: string; sortOrder?: number | null; ownerPriority?: boolean | null; onDirtyChange?: (dirty: boolean) => void }) {
   const { isArabic } = useSiteLanguage();
   const client = useQueryClient();
   const disclosure = useRef<HTMLDetailsElement>(null);
@@ -21,6 +21,9 @@ export function ProductCategoryEditor({ productId, label, sortOrder, ownerPriori
   const key = ["admin", "product-category", productId];
   const query = useQuery({ queryKey: key, queryFn: () => blogRequest<Assignment | null>(`/admin/product-category/${productId}`), enabled: open });
   const value = draft ?? query.data ?? { slug: "", ownerPriority: false, sortOrder: 0 };
+  const stored = query.data ?? { slug: "", ownerPriority: false, sortOrder: 0 };
+  const dirty = draft !== null && (draft.slug !== stored.slug || draft.ownerPriority !== stored.ownerPriority || draft.sortOrder !== stored.sortOrder);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   const change = (patch: Partial<Assignment>) => { setMessage(""); setFailed(false); setDraft({ ...value, ...patch }); };
   async function save() {
     if (busy) return;
@@ -51,6 +54,7 @@ export function ProductCategoryEditor({ productId, label, sortOrder, ownerPriori
         <label>{isArabic ? "ترتيب العرض" : "Display order"}<input type="number" min={0} max={2147483647} step={1} value={value.sortOrder} onChange={event => change({ sortOrder: Number(event.target.value) })} /></label>
         <p>{isArabic ? "الأولوية مستقلة عن اختيار المنتجات المميزة. الصفر يعني ترتيباً تلقائياً ثابتاً بعد المنتجات ذات الأرقام الموجبة، حتى عند تفعيل الأولوية." : "This priority is separate from Featured. Zero means a fixed automatic order after all positively numbered products, even when owner priority is enabled."}</p>
         <button type="button" disabled={busy || !value.slug || !Number.isInteger(value.sortOrder) || value.sortOrder < 0 || value.sortOrder > 2147483647} onClick={() => void save()}>{busy ? (isArabic ? "جارٍ الحفظ…" : "Saving…") : isArabic ? "حفظ التصنيف" : "Save category"}</button>
+        {dirty ? <button type="button" disabled={busy} onClick={() => { setDraft(null); setMessage(""); setFailed(false); }}>{isArabic ? "إلغاء تغيير التصنيف" : "Cancel category change"}</button> : null}
       </fieldset>
       {query.data?.reviewRequired ? <p role="note">{isArabic ? "يحتاج إلى تأكيد المالك: " : "Owner confirmation needed: "}{query.data.reviewNote}</p> : null}
     </> : null}
