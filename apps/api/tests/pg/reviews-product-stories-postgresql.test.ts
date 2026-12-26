@@ -154,6 +154,7 @@ describe("customer product reviews and Customer Stories moderation", () => {
     const order = await request(app).post("/api/v1/orders")
       .set("Idempotency-Key", `multi-story-${randomUUID()}`)
       .send(validOrder({ items: [{ productId: p1.id, quantity: 2 }, { productId: p2.id, quantity: 1 }] })).expect(201);
+    await admin.patch(`/api/v1/admin/orders/${order.body.id}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
     await admin.patch(`/api/v1/admin/orders/${order.body.id}/status`).send({ status: "DELIVERED" }).expect(200);
 
     const review = await fixtureWriteRow<ReviewRow>(

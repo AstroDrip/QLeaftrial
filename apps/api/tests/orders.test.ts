@@ -48,6 +48,7 @@ describe("orders and admin operations", () => {
     const agent = await loggedInAgent();
     const accepted = await agent.patch(`/api/v1/admin/orders/${created.body.id}/status`).send({ status: "accepted" });
     expect(accepted.body.status).toBe("CONFIRMED");
+    await agent.patch(`/api/v1/admin/orders/${created.body.id}/delivery-fee`).send({ deliveryFeeQar: 0 });
     const completed = await agent.patch(`/api/v1/admin/orders/${created.body.id}/status`).send({ status: "completed" });
     expect(completed.body.status).toBe("DELIVERED");
     const report = await agent.get("/api/v1/admin/sales");
@@ -60,6 +61,7 @@ describe("orders and admin operations", () => {
     const first = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }));
     const second = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({ items: [{ productId: product.id, quantity: 1 }] }));
     const agent = await loggedInAgent();
+    await agent.patch(`/api/v1/admin/orders/${first.body.id}/delivery-fee`).send({ deliveryFeeQar: 0 });
     await agent.patch(`/api/v1/admin/orders/${first.body.id}/status`).send({ status: "completed" });
 
     const rejected = await agent
@@ -211,6 +213,7 @@ describe("orders and admin operations", () => {
     const agent = await loggedInAgent();
 
     await agent.patch(`/api/v1/admin/orders/${first.body.id}/status`).send({ status: "declined" });
+    await agent.patch(`/api/v1/admin/orders/${second.body.id}/delivery-fee`).send({ deliveryFeeQar: 0 });
     await agent.patch(`/api/v1/admin/orders/${second.body.id}/status`).send({ status: "completed" });
 
     const rejected = await agent.post("/api/v1/admin/orders/bulk-delete").send({

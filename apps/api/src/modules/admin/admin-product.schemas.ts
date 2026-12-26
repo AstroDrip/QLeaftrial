@@ -108,6 +108,8 @@ function requireOneImageSource(
 const contentHash = z.string().regex(/^[0-9a-f]{64}$/, "Invalid photo fingerprint").optional();
 
 export const createAdminProductSchema = z.object({
+  // Chosen by the form for one new plant: sending it again returns that plant instead of making another.
+  requestId: z.string().uuid().optional(),
   name: z.string().trim().min(2).max(120).transform(capitalizeProductName),
   nameAr: optionalArabicText(2, 120),
   slug: z.string().trim().toLowerCase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Slug must contain lowercase letters, numbers, and hyphens").max(120).optional(),

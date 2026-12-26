@@ -327,9 +327,11 @@ const expectedTables = [
           ? { priceConfirmationPending: false }
           : { priceToConfirm: false, priceConfirmedAt: null, priceConfirmedBy: null });
         if (applied.includes(outdoorPriceSurchargesMigration) && table === "OrderItem") row.priceSurchargeQar = 0;
-        if (applied.includes(greenSpacesMigration) && table === "BlogArticle") Object.assign(row, { kind: "story", featured: false, project: null });
         return row;
       });
+    }
+    if (table === "BlogArticle" && applied.includes(greenSpacesMigration)) {
+      expected = old.data.map(value => ({ ...(value as Record<string, unknown>), kind: "story", featured: false, project: null }));
     }
     if (table === "ProductMedia" && applied.includes(framingMigration)) {
       expected = old.data.map(value => ({ ...(value as Record<string, unknown>), catalogueCrop: null }));

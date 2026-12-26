@@ -69,6 +69,7 @@ it("revokes old links on reopen and asks only about plants not yet reviewed", as
   const { app, links, status } = await deliveredBeforeUpgrade();
   await request(app).post("/api/v1/review-invitations/submit").send(review(links[0].token)).expect(201);
   await status("PENDING");
+  await execute(`UPDATE public."Order" SET "deliveryChargePending"=false`);
   await status("DELIVERED");
   await request(app).post("/api/v1/review-invitations/inspect").send({ token: links[1].token }).expect(410);
   expect(await rows(`SELECT 1 FROM public."OrderReviewInvitation" WHERE "revokedAt" IS NULL`)).toHaveLength(1);

@@ -111,9 +111,28 @@ blogRouter.put("/admin/blog/:id",async(request,response)=>{
     return readArticle(id,tx);
   });response.json(dto(result));
 });
+/** Removes stored photos whose database rows are already gone. A failure only leaves an unused file, so it is logged. */
+async function removeStoredPhotos(sources: string[]) {
+  for (const source of sources.filter(value => value.startsWith("blog/"))) {
+    try {
+      if (await first('SELECT "id" FROM public."BlogImage" WHERE "source"=$1', [source])) continue;
+      const config = await privateStorage();
+      const removed = await fetch(objectPathUrl(config.baseUrl, config.bucket, source), { method: "DELETE", headers: config.headers, signal: AbortSignal.timeout(10000) });
+      if (!removed.ok && removed.status !== 404) throw new Error(`Storage returned ${removed.status}`);
+    } catch (error) {
+      console.error(JSON.stringify({ level: "error", event: "blog-image-cleanup-failed", path: source, errorType: error instanceof Error ? error.name : typeof error }));
+    }
+  }
+}
 blogRouter.delete("/admin/blog/:id",async(request,response)=>{
-  // Database cascade removes image access. Private objects remain for audited cleanup.
-  await execute('DELETE FROM public."BlogArticle" WHERE "id"=$1',[String(request.params.id)]);response.status(204).end();
+  const id = String(request.params.id);
+  const sources = await transaction(async tx => {
+    const found = await rows<{ source: string }>('SELECT "source" FROM public."BlogImage" WHERE "articleId"=$1', [id], tx);
+    await execute('DELETE FROM public."BlogArticle" WHERE "id"=$1',[id],tx);
+    return found.map(image => image.source);
+  });
+  await removeStoredPhotos(sources);
+  response.status(204).end();
 });
 
 async function privateStorage() {
@@ -139,16 +158,19 @@ blogRouter.post("/admin/blog/:id/images", async (request, response) => {
     if (!upload.ok) throw new ApiError(502, "IMAGE_UPLOAD_FAILED", "Blog image could not be stored");
   }
   // Local Storage mode follows the existing product-image development fallback; production stores only private object paths.
-  const image=await transaction(async tx=>{
+  const save=transaction(async tx=>{
     if(!await first('SELECT "id" FROM public."BlogArticle" WHERE "id"=$1 FOR UPDATE',[article.id],tx))throw missing();
     const count=await first<{count:string}>('SELECT count(*) AS count FROM public."BlogImage" WHERE "articleId"=$1',[article.id],tx);
     if(safeDbInteger(count?.count??0)>=30)throw new ApiError(400,"VALIDATION_ERROR","An article can have at most 30 images");
     return first<Pick<BlogImageRow,"id"|"alt">>('INSERT INTO public."BlogImage" ("id","articleId","source","mimeType","alt") VALUES ($1,$2,$3,$4,$5) RETURNING "id","alt"',[randomUUID(),article.id,source,parsed.mimeType,data.alt],tx);
-  });response.status(201).json(image);
+  });
+  // The file was stored first; if its row cannot be saved, do not leave it behind.
+  const image=await save.catch(async (error: unknown)=>{ await removeStoredPhotos([source]); throw error; });
+  response.status(201).json(image);
 });
 // A photo still used by the saved entry cannot be removed, so a published page never loses a picture.
 blogRouter.delete("/admin/blog/:id/images/:imageId", async (request, response) => {
-  await transaction(async tx => {
+  const source = await transaction(async tx => {
     const article = await first<BlogArticleRow>('SELECT * FROM public."BlogArticle" WHERE "id"=$1 FOR UPDATE', [String(request.params.id)], tx);
     if (!article) throw missing();
     const imageId = String(request.params.imageId), saved = dto(article);
@@ -156,8 +178,11 @@ blogRouter.delete("/admin/blog/:id/images/:imageId", async (request, response) =
       || (saved.content as { type: string; imageId?: string }[]).some(part => part.imageId === imageId)) {
       throw new ApiError(409, "IMAGE_IN_USE", "This photo is used by the entry. Take it out, save, then delete it");
     }
-    if (await execute('DELETE FROM public."BlogImage" WHERE "id"=$1 AND "articleId"=$2', [imageId, article.id], tx) !== 1) throw new ApiError(404, "NOT_FOUND", "Photo not found");
+    const image = await first<{ source: string }>('DELETE FROM public."BlogImage" WHERE "id"=$1 AND "articleId"=$2 RETURNING "source"', [imageId, article.id], tx);
+    if (!image) throw new ApiError(404, "NOT_FOUND", "Photo not found");
+    return image.source;
   });
+  await removeStoredPhotos([source]);
   response.status(204).end();
 });
 async function sendImage(id: string, admin: boolean, response: import("express").Response) {

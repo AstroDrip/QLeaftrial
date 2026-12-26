@@ -128,6 +128,7 @@ describe("the outbox worker", () => {
       await settleBackgroundWork();
       // Completing an order is the change that makes the worker contact Google.
       const started = Date.now();
+      await admin.patch(`/api/v1/admin/orders/${placed.body.id}/delivery-fee`).send({ deliveryFeeQar: 0 });
       await admin.patch(`/api/v1/admin/orders/${placed.body.id}/status`).send({ status: "completed" }).expect(200);
       expect(Date.now() - started).toBeLessThan(2_000);
       // Google really was being asked, and had not answered, when the admin got their answer.

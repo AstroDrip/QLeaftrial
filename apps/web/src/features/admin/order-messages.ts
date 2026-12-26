@@ -111,9 +111,12 @@ export function whatsappText({ order, language, origin, pending }: MessageInput)
   const priceNote = order.priceConfirmationPending
     ? (ar ? "أسعار النباتات الخارجية أعلاه هي أسعار البداية. سنؤكد معك الطول المتوفر والسعر النهائي." : "Outdoor plant prices above are starting prices. We will confirm the available height and final price with you.")
     : null;
+  // While an outdoor price is open, no figure may read as the final total.
   const amount = order.deliveryChargePending
     ? (ar ? `قيمة المنتجات ${order.subtotalQar} ر.ق. التوصيل متاح.` : `Product subtotal: ${order.subtotalQar} QAR. Delivery available.`)
-    : (ar ? `إجمالي الطلب: ${total} ر.ق` : `Order total: ${total} QAR`);
+    : order.priceConfirmationPending
+      ? (ar ? `الإجمالي المبدئي: ${total} ر.ق (ليس نهائيًا)` : `Starting total: ${total} QAR (not final)`)
+      : (ar ? `إجمالي الطلب: ${total} ر.ق` : `Order total: ${total} QAR`);
 
   if (order.status === "CANCELLED") {
     const outcome = paid
@@ -124,12 +127,13 @@ export function whatsappText({ order, language, origin, pending }: MessageInput)
 
   if (order.status === "PENDING") {
     if (!pending?.changes.length) {
-      const received = order.deliveryChargePending
+      const open = order.deliveryChargePending || order.priceConfirmationPending;
+      const received = open
         ? (ar ? `مرحبًا ${order.customerName}، استلمنا طلبك ${order.orderNumber} وسنؤكده قريبًا.` : `Hello ${order.customerName}, we have received your order ${order.orderNumber} and will confirm it shortly.`)
         : t.received(order.customerName, order.orderNumber, total);
-      return [received, ...(order.deliveryChargePending ? [amount] : []), ...(priceNote ? [priceNote] : []), paymentLine].join("\n");
+      return [received, ...(open ? [amount] : []), ...(priceNote ? [priceNote] : []), paymentLine].join("\n");
     }
-    return [t.updating(order.customerName, order.orderNumber), ...bullets(pending.changes), t.newTotal(pending.total + order.deliveryFeeQar), ...(priceNote ? [priceNote] : []), "", t.confirmReply].join("\n");
+    return [t.updating(order.customerName, order.orderNumber), ...bullets(pending.changes), ...(order.priceConfirmationPending ? [] : [t.newTotal(pending.total + order.deliveryFeeQar)]), ...(priceNote ? [priceNote] : []), "", t.confirmReply].join("\n");
   }
 
   const status = order.status === "DELIVERED"

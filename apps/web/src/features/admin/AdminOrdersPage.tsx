@@ -346,10 +346,12 @@ function OrderCard({
             <button
               type="button"
               className="primary-button"
+              disabled={Boolean(order.priceConfirmationPending)}
               onClick={() => onStatusChange(order.id, "CONFIRMED")}
             >
               {expanded && !isPaid ? (isArabic ? "قبول الطلب بالكامل" : "Accept full order") : t.accept}
             </button>
+            {order.priceConfirmationPending ? <p className="admin-order-note">{isArabic ? "أكد الرسوم الإضافية للنباتات الخارجية قبل قبول الطلب." : "Confirm the outdoor plant price before accepting this order."}</p> : null}
             <button
               type="button"
               className="primary-button primary-button--secondary"
@@ -362,19 +364,25 @@ function OrderCard({
 
         {isAccepted ? (() => {
           const deliveryBlockedByPrices = Boolean(order.priceConfirmationPending) || order.items.some((item) => item.priceToConfirm && !item.priceConfirmedAt);
+          const deliveryBlockedByFee = Boolean(order.deliveryChargePending);
           return (
             <>
               <button type="button" className="primary-button primary-button--secondary" onClick={() => onStatusChange(order.id, "PENDING")}>{isArabic ? "إعادة إلى المعلق" : "Back to Pending"}</button>
               <button
                 type="button"
                 className="primary-button"
-                disabled={deliveryBlockedByPrices}
-                title={deliveryBlockedByPrices ? (isArabic ? "أكد الرسوم الإضافية للنباتات الخارجية أولاً" : "Confirm outdoor plant surcharges first") : undefined}
+                disabled={deliveryBlockedByPrices || deliveryBlockedByFee}
+                title={deliveryBlockedByPrices ? (isArabic ? "أكد الرسوم الإضافية للنباتات الخارجية أولاً" : "Confirm outdoor plant surcharges first") : deliveryBlockedByFee ? (isArabic ? "أكد رسوم التوصيل أولاً" : "Confirm delivery charge first") : undefined}
                 onClick={() => onStatusChange(order.id, "DELIVERED")}
               >{isArabic ? "تحديد الطلب كمُسلَّم" : "Mark delivered"}</button>
               {deliveryBlockedByPrices ? (
                 <p className="admin-order-note">
                   {isArabic ? "أكد الرسوم الإضافية للنباتات الخارجية قبل تحديد الطلب كمُسلَّم." : "Confirm all outdoor plant surcharges before marking this order delivered."}
+                </p>
+              ) : null}
+              {deliveryBlockedByFee ? (
+                <p className="admin-order-note">
+                  {isArabic ? "أكد رسوم التوصيل قبل تحديد الطلب كمُسلَّم." : "Confirm the delivery charge before marking this order delivered."}
                 </p>
               ) : null}
             </>
@@ -442,7 +450,7 @@ function OrderCard({
               if (!currentPhone) throw new Error("Missing phone");
               let message = whatsappText({ order: current, language, origin: window.location.origin });
               if (current.paymentMethod === "FAWRAN" && current.paymentStatus === "PENDING" &&
-                  current.deliveryFeeConfirmedAt && !current.deliveryChargePending && current.status !== "CANCELLED" &&
+                  current.deliveryFeeConfirmedAt && !current.deliveryChargePending && !current.priceConfirmationPending && current.status !== "CANCELLED" &&
                   current.status !== "DELIVERED" && !current.transactionReference) {
                 const recipient = (await adminApi.storefrontSettings()).fawran;
                 if (recipient) {
@@ -534,7 +542,9 @@ export function AdminOrdersPage() {
       updateCachedLists<AdminOrder>(queryClient, ["admin", "orders"], (current) =>
         current.map((order) => order.id === updated.id ? updated : order),
       );
-      setActionNotice(isArabic ? "تم حفظ تعديل الطلب" : "Order edits saved");
+      setActionNotice(updated.status === "PENDING"
+        ? (isArabic ? "حُفظت التعديلات. أكد سعر النبات الخارجي ثم اقبل الطلب." : "Changes saved. Confirm the outdoor plant price, then accept the order.")
+        : (isArabic ? "تم حفظ تعديل الطلب" : "Order edits saved"));
     },
     onSettled: reconcileCommerceData,
   });

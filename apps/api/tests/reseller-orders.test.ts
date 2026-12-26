@@ -47,6 +47,7 @@ describe("reseller order lifecycle", () => {
     const agent = await loggedInAgent();
     const path = `/api/v1/admin/orders/${placed.body.id}`;
     await agent.patch(`${path}/status`).send({ status: "CONFIRMED" }).expect(200);
+    await agent.patch(`${path}/delivery-fee`).send({ deliveryFeeQar: 0 });
     await agent.patch(`${path}/status`).send({ status: "DELIVERED" }).expect(200);
     await agent.patch(`${path}/status`).send({ status: "DELIVERED" }).expect(200);
   });

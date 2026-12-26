@@ -174,6 +174,7 @@ describe("order money and state integrity", () => {
     const admin = await loggedInAgent();
     await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "accepted" }).expect(200);
     await admin.patch(`/api/v1/admin/orders/${order.id}/payment`).send({ paymentStatus: "PAID" }).expect(200);
+    await admin.patch(`/api/v1/admin/orders/${order.id}/delivery-fee`).send({ deliveryFeeQar: 0 });
     await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "completed" }).expect(200);
     await admin.delete(`/api/v1/admin/orders/${order.id}`).expect(409);
     const entries = await audit(order.id);
@@ -224,6 +225,7 @@ describe("order money and state integrity", () => {
     await admin.patch(`/api/v1/admin/orders/${confirmed.id}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
     for (const order of [confirmed, provisional]) {
       await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "accepted" }).expect(200);
+      await admin.patch(`/api/v1/admin/orders/${order.id}/delivery-fee`).send({ deliveryFeeQar: 0 });
       await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "completed" }).expect(200);
     }
     await admin.patch(`/api/v1/admin/orders/${confirmed.id}/payment`).send({ paymentStatus: "PAID" }).expect(200);

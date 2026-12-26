@@ -85,7 +85,8 @@ it("validates surcharges and blocks Paid until confirmed", async () => {
 
 it("blocks DELIVERED and completed alias until outdoor surcharges are confirmed, without creating review invitations", async () => {
   const { admin, url, placed, outdoorLine } = await place();
-  await admin.patch(`${url}/status`).send({ status: "CONFIRMED" }).expect(200);
+  // An order accepted before acceptance was gated on the surcharge.
+  await execute(`UPDATE public."Order" SET "status"='CONFIRMED' WHERE "id"=$1`, [placed.id]);
 
   for (const statusValue of ["DELIVERED", "completed"]) {
     const blocked = await admin.patch(`${url}/status`).send({ status: statusValue }).expect(409);
@@ -96,6 +97,7 @@ it("blocks DELIVERED and completed alias until outdoor surcharges are confirmed,
   }
 
   await admin.patch(`${url}/prices`).send({ items: [{ orderItemId: outdoorLine.id, surchargeQar: 80 }] }).expect(200);
+  await admin.patch(`${url}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
   const delivered = await admin.patch(`${url}/status`).send({ status: "DELIVERED" }).expect(200);
   expect(delivered.body).toMatchObject({ status: "DELIVERED", subtotalQar: 835 });
   expect(await rows(`SELECT 1 FROM public."OrderReviewInvitation" WHERE "orderId"=$1`, [placed.id])).toHaveLength(1);

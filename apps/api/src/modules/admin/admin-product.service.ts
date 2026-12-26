@@ -221,7 +221,20 @@ function mediaRows(
     }));
 }
 
-export async function createAdminProduct(input: CreateAdminProductInput, actor: Actor = { id: null, name: "Admin" }): Promise<AdminProduct> {
+/** A repeated request brought fresh staged uploads that will never be used. Only staging paths are removed. */
+async function discardStaged(input: CreateAdminProductInput) {
+  const paths = (input.stagedImages ?? []).map((image) => image.stagingPath).filter((path) => path.startsWith("products/staging/"));
+  if (paths.length) await Promise.allSettled([removeProductImagePaths(paths)]);
+}
+
+export async function createAdminProduct(input: CreateAdminProductInput, actor: Actor = { id: null, name: "Admin" }): Promise<AdminProduct & { alreadyCreated?: boolean }> {
+  if (input.requestId) {
+    const existing = await transaction(tx => readAdminProduct(input.requestId!, tx));
+    if (existing) {
+      await discardStaged(input);
+      return { ...toAdminProduct(existing), alreadyCreated: true };
+    }
+  }
   // A product without a confirmed price (0 QAR) is kept as an unpublished draft instead of being refused; it can be
   // published once it has a price.
   const generated = newProductIdentity(input.name);
@@ -247,7 +260,7 @@ export async function createAdminProduct(input: CreateAdminProductInput, actor: 
   try {
     const product=await transaction(async tx=>{
       // Only whitelisted scalar fields are read by insertProduct; upload fields are not persisted.
-      const id=await insertProduct(tx,{...input,slug,sku,name,published});
+      const id=await insertProduct(tx,{...input,slug,sku,name,published},input.requestId);
       for(const row of mediaRows(finalizedImages,legacyImage,input.imageAltText??name,input.contentHash,input.catalogueCrop))await insertMedia(tx,id,row);
       if(isAssignableCategory(input.category)){
         const ids=await ensureCategoryTree(tx);
@@ -285,6 +298,10 @@ export async function createAdminProduct(input: CreateAdminProductInput, actor: 
           errorType: cleanupError instanceof Error ? cleanupError.name : typeof cleanupError,
         }));
       }
+    }
+    if (input.requestId && isConstraintViolation(error,"23505","Product_pkey")) {
+      const existing = await transaction(tx => readAdminProduct(input.requestId!, tx));
+      if (existing) return { ...toAdminProduct(existing), alreadyCreated: true };
     }
     if (isConstraintViolation(error,"23505","Product_slug_key") || isConstraintViolation(error,"23505","Product_sku_key")) throw new ApiError(409, "PRODUCT_IDENTITY_CONFLICT", "A product already uses this identifier. Please try again");
     throw error;

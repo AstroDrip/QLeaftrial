@@ -39,6 +39,7 @@ async function createDeliveredPurchase(options?: { count?: number; email?: strin
     .send(payload);
   expect(created.status).toBe(201);
   const admin = await loggedInAgent();
+  await admin.patch(`/api/v1/admin/orders/${created.body.id}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
   await admin.patch(`/api/v1/admin/orders/${created.body.id}/status`).send({ status: "DELIVERED" }).expect(200);
   const invite = await first<{ id: string; orderId: string; tokenHash: string; tokenCipher: string; expiresAt: Date; submittedAt: Date | null; revokedAt: Date | null }>(
     `SELECT * FROM public."OrderReviewInvitation" WHERE "orderId"=$1 AND "revokedAt" IS NULL`,
@@ -71,6 +72,7 @@ describe("order-level review invitations", () => {
     expect(await first<{ count: string }>(`SELECT count(*)::text AS count FROM public."OrderReviewInvitation"`)).toMatchObject({ count: "0" });
 
     const admin = await loggedInAgent();
+    await admin.patch(`/api/v1/admin/orders/${created.body.id}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
     await admin.patch(`/api/v1/admin/orders/${created.body.id}/status`).send({ status: "DELIVERED" }).expect(200);
     expect(await first<{ count: string }>(`SELECT count(*)::text AS count FROM public."OrderReviewInvitation"`)).toMatchObject({ count: "1" });
     expect(await rows(`SELECT "eventType","status" FROM public."NotificationOutbox" WHERE "eventType"='REVIEW_INVITE'`)).toEqual([
@@ -141,6 +143,7 @@ describe("order-level review invitations", () => {
     expect(revoked?.revokedAt).toBeInstanceOf(Date);
     await request(purchase.app).post("/api/v1/review-invitations/inspect").send({ token: firstToken }).expect(410);
 
+    await purchase.admin.patch(`/api/v1/admin/orders/${purchase.orderId}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
     await purchase.admin.patch(`/api/v1/admin/orders/${purchase.orderId}/status`).send({ status: "DELIVERED" }).expect(200);
     const secondInvite = await first<{ id: string; tokenCipher: string }>(
       `SELECT "id","tokenCipher" FROM public."OrderReviewInvitation" WHERE "orderId"=$1 AND "revokedAt" IS NULL`,
@@ -173,6 +176,7 @@ describe("order-level review invitations", () => {
     }).expect(201);
 
     await purchase.admin.patch(`/api/v1/admin/orders/${purchase.orderId}/status`).send({ status: "PENDING" }).expect(200);
+    await purchase.admin.patch(`/api/v1/admin/orders/${purchase.orderId}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
     await purchase.admin.patch(`/api/v1/admin/orders/${purchase.orderId}/status`).send({ status: "DELIVERED" }).expect(200);
     expect(await first<{ count: string }>(`SELECT count(*)::text AS count FROM public."OrderReviewInvitation" WHERE "orderId"=$1`, [purchase.orderId])).toMatchObject({ count: "2" });
   });

@@ -302,6 +302,12 @@ export async function updateOrderStatus(id: string, status: OrderStatusInput, ac
     if (persistedStatus === "DELIVERED" && (order.priceConfirmationPending || order.items.some((item) => item.priceToConfirm && !item.priceConfirmedAt))) {
       throw new ApiError(409, "PRICE_CONFIRMATION_PENDING", "Confirm all outdoor plant surcharges before marking this order delivered");
     }
+    if (persistedStatus === "CONFIRMED" && order.priceConfirmationPending) {
+      throw new ApiError(409, "PRICE_CONFIRMATION_PENDING", "Confirm all outdoor plant surcharges before accepting this order");
+    }
+    if (persistedStatus === "DELIVERED" && order.deliveryChargePending) {
+      throw new ApiError(409, "DELIVERY_CHARGE_PENDING", "Confirm the delivery charge before marking this order delivered");
+    }
 
     // Parent row is locked before reading state and financial history. All writes use the same transaction.
     await updateLockedOrder(tx,id,{status:persistedStatus,...(restore?(keepPayment?{refundRequiredAt:null}:{paymentStatus:"PENDING",transactionReference:null,paymentVerifiedAt:null,paymentVerifiedBy:null}):{})});
@@ -408,9 +414,15 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
       if(line.keptId)await execute('UPDATE public."OrderItem" SET "quantity"=$1 WHERE "id"=$2',[line.quantity,line.keptId],tx);
       else await insertOrderItem(tx,id,line);
     }
-    await insertAudit(tx,auditRow(actor,"order.edit",order,{status:{from:"PENDING",to:"CONFIRMED"},subtotalQar:{from:order.subtotalQar,to:subtotalQar},changes:changes.length}));
+    // A swapped-in outdoor plant can only be priced once it is on the order, so the edit is saved and the
+    // order stays Pending until the surcharge is confirmed and it is accepted.
+    const priceOpen = resultingLines.some(line=>line.priceUnconfirmed);
+    const status = priceOpen ? "PENDING" : "CONFIRMED";
+    // Changes saved earlier while the order waited stay in the customer's summary.
+    const allChanges = [...(order.editSummary ? JSON.parse(order.editSummary) as OrderChange[] : []), ...changes];
+    await insertAudit(tx,auditRow(actor,"order.edit",order,{status:{from:"PENDING",to:status},subtotalQar:{from:order.subtotalQar,to:subtotalQar},changes:changes.length}));
     await requestSheetSync(tx,id);
-    await updateLockedOrder(tx,id,{status:"CONFIRMED",subtotalQar,priceConfirmationPending:resultingLines.some(line=>line.priceUnconfirmed),editSummary:changes.length?JSON.stringify(changes):null,...(order.deliveryFeeConfirmedAt?{}:{deliveryChargePending:deliveryChargeToConfirm(subtotalQar)})});
+    await updateLockedOrder(tx,id,{status,subtotalQar,priceConfirmationPending:priceOpen,editSummary:allChanges.length?JSON.stringify(allChanges):null,...(order.deliveryFeeConfirmedAt?{}:{deliveryChargePending:deliveryChargeToConfirm(subtotalQar)})});
     return requireAdminOrder(id,tx);
   });
 }

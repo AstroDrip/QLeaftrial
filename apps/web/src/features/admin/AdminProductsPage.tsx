@@ -409,6 +409,8 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState("");
   const [careOpened, setCareOpened] = useState(false);
+  // One ID for the plant being entered, kept across retries so a lost reply cannot create it twice.
+  const requestId = useRef<string>("");
   const [careLanguage, setCareLanguage] = useState<SiteLanguage>(isArabic ? "ar" : "en");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Partial<ProductPageParams>>({});
@@ -459,38 +461,54 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
   // The product is made with its first photo; the others are then added one at a time. If an extra photo fails, the
   // product stays (it is complete with one photo) and the owner is told to add the rest from its card.
   const create = useMutation({
-    mutationFn: async ({ input, files, framing }: { input: CreateAdminProductFields; files: File[]; framing: Record<number, CatalogueCrop | null> }) => {
+    mutationFn: async ({ input: fields, files, framing }: { input: CreateAdminProductFields; files: File[]; framing: Record<number, CatalogueCrop | null> }) => {
+      requestId.current ||= crypto.randomUUID();
+      const input = { ...fields, requestId: requestId.current };
+      // The earlier try saved a plant under another name: this may be a different plant, so keep the form.
+      const otherPlant = (product: AdminProduct & { alreadyCreated?: boolean }) => Boolean(product.alreadyCreated) && product.name.trim().toLowerCase() !== fields.name.trim().toLowerCase();
       if (files.length === 0) {
-        return { product: await adminApi.createProduct(input), partial: false };
+        const product = await adminApi.createProduct(input);
+        return { product, partial: false, kept: otherPlant(product), repeated: Boolean((product as { alreadyCreated?: boolean }).alreadyCreated) };
       }
       const progress = (n: number) => (step: PhotoProgress) => { if (step.step !== "saving") setCreateStep(t.step(n, files.length)); };
       let product = framing[0]
         ? await adminApi.createProductWithImage(input, files[0], undefined, progress(1), framing[0])
         : await adminApi.createProductWithImage(input, files[0], undefined, progress(1));
       putInList(product);
+      const repeated = Boolean((product as { alreadyCreated?: boolean }).alreadyCreated);
+      if (otherPlant(product)) return { product, partial: false, kept: true, repeated };
+      // On a repeat, only the photos the saved plant does not have yet are added.
+      const have = repeated ? Math.max(1, product.photos?.length ?? 1) : 1;
       for (const [index, file] of files.slice(1).entries()) {
+        if (index + 1 < have) continue;
         try {
           product = framing[index + 1]
             ? await adminApi.addPhoto(product.id, file, input.imageAltText?.trim() || product.name, progress(index + 2), undefined, framing[index + 1])
             : await adminApi.addPhoto(product.id, file, input.imageAltText?.trim() || product.name, progress(index + 2));
           putInList(product);
         } catch {
-          return { product, partial: true };
+          return { product, partial: true, kept: false, repeated };
         }
       }
-      return { product, partial: false };
+      return { product, partial: false, kept: false, repeated };
     },
-    onSuccess: ({ partial }) => {
+    onSuccess: ({ partial, kept, repeated, product }) => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "products"] });
       void queryClient.invalidateQueries({ queryKey: ["catalogue"] });
       void queryClient.invalidateQueries({ queryKey: ["catalog-filters"] });
       void queryClient.invalidateQueries({ queryKey: ["products"] });
+      requestId.current = "";
+      if (kept) {
+        setCreateNotice("");
+        setFormError(isArabic ? `سبق حفظ «${product.name}» في المحاولة السابقة. بقي النموذج كما هو؛ اضغط «إضافة نبات» مرة أخرى فقط إذا كان هذا نباتًا مختلفًا.` : `“${product.name}” was already saved by your earlier try. Your form is kept; press Add plant again only if this is a different plant.`);
+        return;
+      }
       setForm(emptyForm);
       setImageFiles([]);
       setImagePreviews([]); setCrops({}); setFramingIndex(null);
       if (imageInput.current) imageInput.current.value = "";
       setFormError(partial ? t.partial : "");
-      setCreateNotice(partial ? "" : (isArabic ? "تم إضافة النبات" : "Plant added successfully"));
+      setCreateNotice(partial ? "" : repeated ? (isArabic ? "سبق حفظ هذا النبات في المحاولة الأولى. أي تعديل بعدها لم يُطبّق؛ راجع بطاقته." : "This plant was already saved on your first try. Later changes to the form were not applied; check its card.") : (isArabic ? "تم إضافة النبات" : "Plant added successfully"));
     },
     onError: (error) => setFormError(friendlyError(error, isArabic ? "ar" : "en")),
     onSettled: () => setCreateStep(""),

@@ -76,6 +76,7 @@ export interface CareTemplateInput {
 export type CareTemplate = Required<CareTemplateInput> & { id: string };
 
 export interface CreateAdminProductFields {
+  requestId?: string;
   watering?: string; wateringAr?: string;
   humidity?: string; humidityAr?: string;
   soil?: string; soilAr?: string;
