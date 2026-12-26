@@ -235,6 +235,7 @@ const careTemplateMigration = "9p_care_templates";
 const optionalOrderEmailMigration = "9q_optional_order_email";
 const orderLevelReviewsMigration = "9r_order_level_reviews";
 const outdoorPriceSurchargesMigration = "9s_outdoor_price_surcharges";
+const greenSpacesMigration = "9t_green_spaces_projects";
 
 const reviewedUpgrades = new Set([
   inventoryRemoval,
@@ -247,7 +248,8 @@ const reviewedUpgrades = new Set([
   careTemplateMigration,
   optionalOrderEmailMigration,
   orderLevelReviewsMigration,
-  outdoorPriceSurchargesMigration
+  outdoorPriceSurchargesMigration,
+  greenSpacesMigration
 ]);
 
 /** No other schema changes are authorized by this local-copy operation. */
@@ -325,6 +327,7 @@ const expectedTables = [
           ? { priceConfirmationPending: false }
           : { priceToConfirm: false, priceConfirmedAt: null, priceConfirmedBy: null });
         if (applied.includes(outdoorPriceSurchargesMigration) && table === "OrderItem") row.priceSurchargeQar = 0;
+        if (applied.includes(greenSpacesMigration) && table === "BlogArticle") Object.assign(row, { kind: "story", featured: false, project: null });
         return row;
       });
     }

@@ -23,6 +23,7 @@ const careTemplates = "9p_care_templates";
 const optionalOrderEmail = "9q_optional_order_email";
 const orderLevelReviews = "9r_order_level_reviews";
 const outdoorPriceSurcharges = "9s_outdoor_price_surcharges";
+const greenSpaces = "9t_green_spaces_projects";
 // PostgreSQL timestamp-without-time-zone columns store UTC; pg otherwise interprets them
 // in the Windows process timezone and changes the instant during JSON comparison.
 pg.types.setTypeParser(1114, value => new Date(value.replace(' ', 'T') + 'Z'));
@@ -87,13 +88,13 @@ describe("catalogue recovery transaction", () => {
 
   it("restores a pre-removal backup exactly and then migrates without changing catalogue contents", async () => {
     const inspection = await inspectRelease(db, "pre-inventory");
-    expect(inspection.pending).toEqual([removal, archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail, orderLevelReviews, outdoorPriceSurcharges]);
+    expect(inspection.pending).toEqual([removal, archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail, orderLevelReviews, outdoorPriceSurcharges, greenSpaces]);
     expect(inspection.counts.Product).toBe(manifest.counts.Product);
     await expect(inspectRelease(db, "post")).rejects.toThrow(/Unexpected pending migration/);
     const backup = await exportBackup(historicalUrl);
     const prefix = backupMigrations(backup);
     expect(prefix).not.toContain(removal);
-    expect(localCopyMigrations(backup)).toEqual([removal, archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail, orderLevelReviews, outdoorPriceSurcharges]);
+    expect(localCopyMigrations(backup)).toEqual([removal, archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail, orderLevelReviews, outdoorPriceSurcharges, greenSpaces]);
     expect(backup.tables.Inventory.rows).toBe(manifest.counts.Inventory);
     const admin = new pg.Client({ connectionString: PG_TEST_URL });
     await admin.connect();
@@ -118,7 +119,7 @@ describe("catalogue recovery transaction", () => {
         const beforeArchive = await exportBackup(restoreUrl);
         const intermediate = new pg.Client({ connectionString: restoreUrl });
         await intermediate.connect();
-        try { expect((await inspectRelease(intermediate, "pre")).pending).toEqual([archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail, orderLevelReviews, outdoorPriceSurcharges]); }
+        try { expect((await inspectRelease(intermediate, "pre")).pending).toEqual([archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail, orderLevelReviews, outdoorPriceSurcharges, greenSpaces]); }
         finally { await intermediate.end(); }
         // Include an actual historical paid delivered order in the additive migration rehearsal.
         const oldDb = new pg.Client({ connectionString: restoreUrl });
@@ -130,17 +131,17 @@ describe("catalogue recovery transaction", () => {
         await migrateRestoreSchema(restoreUrl, repositoryMigrations().slice(0, repositoryMigrations().indexOf(framing)));
         const beforeFraming = await exportBackup(restoreUrl);
         assertLocalUpgrade(paidBefore, beforeFraming);
-        expect(localCopyMigrations(beforeFraming)).toEqual([framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail, orderLevelReviews, outdoorPriceSurcharges]);
+        expect(localCopyMigrations(beforeFraming)).toEqual([framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail, orderLevelReviews, outdoorPriceSurcharges, greenSpaces]);
         const framingDb = new pg.Client({ connectionString: restoreUrl });
         await framingDb.connect();
-        try { expect((await inspectRelease(framingDb, "pre-framing")).pending).toEqual([framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail, orderLevelReviews, outdoorPriceSurcharges]); }
+        try { expect((await inspectRelease(framingDb, "pre-framing")).pending).toEqual([framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail, orderLevelReviews, outdoorPriceSurcharges, greenSpaces]); }
         finally { await framingDb.end(); }
         await migrateRestoreSchema(restoreUrl, repositoryMigrations().slice(0, repositoryMigrations().indexOf(cleanup)));
         const beforeCleanup = await exportBackup(restoreUrl);
         assertLocalUpgrade(beforeFraming, beforeCleanup);
         const cleanupBoundary = new pg.Client({ connectionString: restoreUrl });
         await cleanupBoundary.connect();
-        try { expect((await inspectRelease(cleanupBoundary, "pre-cleanup")).pending).toEqual([cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail, orderLevelReviews, outdoorPriceSurcharges]); }
+        try { expect((await inspectRelease(cleanupBoundary, "pre-cleanup")).pending).toEqual([cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail, orderLevelReviews, outdoorPriceSurcharges, greenSpaces]); }
         finally { await cleanupBoundary.end(); }
         await migrateRestoreSchema(restoreUrl, repositoryMigrations());
         const paidAfter = await exportBackup(restoreUrl);
@@ -152,7 +153,7 @@ describe("catalogue recovery transaction", () => {
         const cleanupDb = new pg.Client({ connectionString: restoreUrl });
         await cleanupDb.connect();
         try { await cleanupDb.query(`delete from "Order" where id='archive-fixture'`); } finally { await cleanupDb.end(); }
-        expect(localCopyMigrations(beforeArchive)).toEqual([archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail, orderLevelReviews, outdoorPriceSurcharges]);
+        expect(localCopyMigrations(beforeArchive)).toEqual([archive, framing, cleanup, reviews, reviewSecurity, priceConfirmation, careTemplates, optionalOrderEmail, orderLevelReviews, outdoorPriceSurcharges, greenSpaces]);
         const postDb = new pg.Client({ connectionString: restoreUrl });
         await postDb.connect();
         try {

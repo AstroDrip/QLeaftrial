@@ -22,7 +22,7 @@ function setup(items: BlogArticle[] = []) {
 describe("blog content management", () => {
   it("shows the article library and identifies the selected article", async () => {
     setup([article, { ...article, id: "published", title: "Published story", published: true }]);
-    expect(await screen.findByRole("heading", { name: "Articles" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Projects and stories" })).toBeInTheDocument();
     const item = await screen.findByRole("button", { name: "Fixture article · Draft" });
     expect(screen.getByRole("button", { name: "Published story · Published" })).toBeInTheDocument();
     await userEvent.click(item);
@@ -31,8 +31,9 @@ describe("blog content management", () => {
   });
   it("creates a draft with no invented publication metadata", async () => {
     const fetchMock = setup();
-    await userEvent.click(screen.getByRole("button", { name: "New article" }));
+    await userEvent.click(screen.getByRole("button", { name: "New story" }));
     await userEvent.type(screen.getByLabelText("Title"), "New fixture");
+    await userEvent.clear(screen.getByLabelText("URL slug"));
     await userEvent.type(screen.getByLabelText("URL slug"), "new-fixture");
     await userEvent.click(screen.getByRole("button", { name: "Save article" }));
     await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
@@ -56,11 +57,11 @@ describe("blog content management", () => {
     setup([article]);
     await userEvent.click(await screen.findByRole("button", { name: "Fixture article · Draft" }));
     await userEvent.type(screen.getByLabelText("Title"), " changed");
-    await userEvent.click(screen.getByRole("button", { name: "New article" }));
+    await userEvent.click(screen.getByRole("button", { name: "New story" }));
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Keep editing" }));
     expect(screen.getByLabelText("Title")).toHaveValue("Fixture article changed");
-    await userEvent.click(screen.getByRole("button", { name: "New article" }));
+    await userEvent.click(screen.getByRole("button", { name: "New story" }));
     await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(screen.getByLabelText("Title")).toHaveValue("");
     expect(screen.getByRole("checkbox", { name: /Publish/ })).not.toBeChecked();

@@ -15,9 +15,9 @@ const pages: Record<string, Record<PublicLanguage, PublicPageSeo>> = {
     en: { title: "Office plant maintenance in Qatar", description: "Care for your office plants in Qatar, from watering and pruning to leaf cleaning and fertilizing." },
     ar: { title: "العناية بنباتات المكاتب في قطر", description: "العناية بنباتات مكتبك في قطر، من الري والتقليم إلى تنظيف الأوراق والتسميد." },
   },
-  "/blog": {
-    en: { title: "The journal", description: "Plant stories and growing notes from QLeaves." },
-    ar: { title: "المدونة", description: "مقالات QLeaves عن النباتات." },
+  "/green-spaces": {
+    en: { title: "Green Spaces", description: "Offices, homes and venues greened by QLeaves in Qatar, with plant stories and growing notes." },
+    ar: { title: "مساحات خضراء", description: "مكاتب ومنازل ومرافق زيّنتها QLeaves بالنباتات في قطر، مع مقالات عن العناية." },
   },
   "/privacy": {
     en: { title: "Privacy Policy", description: "How QLeaves collects, uses, shares and protects personal data under Qatar's Law No. 13 of 2016 on Personal Data Privacy Protection." },

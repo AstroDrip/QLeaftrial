@@ -86,6 +86,9 @@ export interface ProductCategoryRow {
   reviewNote: string | null;
 }
 export interface BlogArticleRow {
+  kind: "story" | "project";
+  featured: boolean;
+  project: string | null;
   id: string;
   slug: string;
   title: string;

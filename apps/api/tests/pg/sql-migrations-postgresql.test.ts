@@ -67,7 +67,7 @@ describe("SQL migration engine on disposable PostgreSQL", () => {
       try {
         expect(schemaDifferences(await readSchemaManifest(legacy), await readSchemaManifest(fresh))).toEqual([]);
         const history = await readMigrationHistory(fresh);
-        expect(appliedPrefix(readSqlMigrations(), history!)).toBe(29);
+        expect(appliedPrefix(readSqlMigrations(), history!)).toBe(30);
       } finally { await fresh.end(); }
     });
   }, 180_000);
@@ -76,9 +76,9 @@ describe("SQL migration engine on disposable PostgreSQL", () => {
     await temporaryDatabase(async (client, _url, database) => {
       const identity = { dataDirectory, port: PG_TEST_PORT, database };
       expect(await applyDisposableMigrations(client, identity, 18)).toEqual({ applied: 18, total: 18 });
-      expect(await applyDisposableMigrations(client, identity)).toEqual({ applied: 11, total: 29 });
+      expect(await applyDisposableMigrations(client, identity)).toEqual({ applied: 12, total: 30 });
       const history = await client.query('SELECT * FROM public."qleaves_schema_migrations" ORDER BY migration_name');
-      expect(await applyDisposableMigrations(client, identity)).toEqual({ applied: 0, total: 29 });
+      expect(await applyDisposableMigrations(client, identity)).toEqual({ applied: 0, total: 30 });
       expect((await client.query('SELECT * FROM public."qleaves_schema_migrations" ORDER BY migration_name')).rows).toEqual(history.rows);
       await expect(applyDisposableMigrations(client, { ...identity, database: "qleaves_wrong" })).rejects.toThrow(/Wrong disposable/);
     });

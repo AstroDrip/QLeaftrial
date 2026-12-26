@@ -48,12 +48,12 @@ describe("dynamic sitemap", () => {
     expect(response.text).toContain("https://qleaves.qa/plants/fern&amp;fig");
     expect(response.text).toContain("https://qleaves.qa/plants/zebra-plant");
     expect(response.text).not.toContain("draft-plant");
-    for (const path of ["/about", "/services", "/blog", "/blog/plant-care", "/shop?category=outdoor", "/shop?category=trees"]) expect(response.text).toContain(`<loc>https://qleaves.qa${path}</loc>`);
+    for (const path of ["/about", "/services", "/green-spaces", "/green-spaces/plant-care", "/shop?category=outdoor", "/shop?category=trees"]) expect(response.text).toContain(`<loc>https://qleaves.qa${path}</loc>`);
     expect(response.text).toContain("xmlns:xhtml=\"http://www.w3.org/1999/xhtml\"");
     expect(response.text).toContain("<loc>https://qleaves.qa/plants/zebra-plant?lang=ar</loc>");
     expect(response.text).toContain('hreflang="ar-QA" href="https://qleaves.qa/shop?category=trees&amp;lang=ar"');
     expect(response.text).not.toContain("fern&amp;fig?lang=ar");
-    expect(response.text).not.toContain("/blog/plant-care?lang=ar");
+    expect(response.text).not.toContain("/green-spaces/plant-care?lang=ar");
     expect(response.text).not.toContain("draft-care");
     expect(response.text).not.toContain("test-test");
     expect(response.text).not.toContain("/shop?category=gift-plants");
@@ -120,7 +120,7 @@ describe("dynamic sitemap", () => {
     const services = await request(app).get("/services");
     expect(services.text).toContain("Office plant maintenance in Qatar | QLeaves");
     expect(services.text).toContain('"@type":"Service"');
-    const testArticle = await request(app).get("/blog/test-test");
+    const testArticle = await request(app).get("/green-spaces/test-test");
     expect(testArticle.text).toContain('content="noindex, follow"');
     expect(testArticle.text).not.toContain('"@type":"BlogPosting"');
     const blogList = await request(app).get("/api/v1/blog?language=en");
@@ -129,7 +129,7 @@ describe("dynamic sitemap", () => {
     expect(missing.status).toBe(404);
     expect(missing.text).toContain('content="noindex, follow"');
     expect(missing.text).not.toContain("secret-draft in Qatar");
-    expect((await request(app).get("/blog/missing")).status).toBe(404);
+    expect((await request(app).get("/green-spaces/missing")).status).toBe(404);
     failSqlOnce(sql=>sql.includes('FROM public."Product"'),new Error("database secret details"));
     const unavailable = await request(app).get("/plants/safe-plant");
     expect(unavailable.status).toBe(503);

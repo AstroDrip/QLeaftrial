@@ -37,7 +37,7 @@ export async function buildSitemap(): Promise<string> {
     ...STABLE_PAGES.flatMap(path => entries(path, undefined, true)),
     ...collections.flatMap(category => entries(`/shop?category=${encodeURIComponent(category.slug)}`, undefined, true)),
     ...products.flatMap(product => entries(`/plants/${product.slug}`, product.updatedAt, hasArabicProductCopy(product))),
-    ...articles.map(article => entry(`/blog/${article.slug}`, article.updatedAt)),
+    ...articles.map(article => entry(`/green-spaces/${article.slug}`, article.updatedAt)),
     "</urlset>", "",
   ].join("\n");
 }

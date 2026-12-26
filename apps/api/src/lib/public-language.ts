@@ -1,6 +1,6 @@
 export type PublicLanguage = "en" | "ar";
 export const SITE_URL = "https://qleaves.qa";
-export const LOCALIZED_PAGES = ["/", "/shop", "/about", "/services", "/blog", "/privacy", "/terms", "/shipping-returns"] as const;
+export const LOCALIZED_PAGES = ["/", "/shop", "/about", "/services", "/green-spaces", "/privacy", "/terms", "/shipping-returns"] as const;
 export function isLocalizedPath(pathname: string): boolean {
   return (LOCALIZED_PAGES as readonly string[]).includes(pathname) || /^\/plants\/[^/]+$/.test(pathname);
 }

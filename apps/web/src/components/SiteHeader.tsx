@@ -158,7 +158,7 @@ export function SiteHeader() {
         </Link>
         <nav aria-label={content.aria.primaryNavigation} className="site-header__nav" data-testid="primary-nav">
           <ShopMenu label={t.shop} categories={categories} />
-          <NavLink to="/blog" className="nav-link">{isArabic ? "المدونة" : "Blog"}</NavLink>
+          <NavLink to="/green-spaces" className="nav-link">{isArabic ? "مساحات خضراء" : "Green Spaces"}</NavLink>
           <NavLink to="/services" className="nav-link">{isArabic ? "خدماتنا" : "Services"}</NavLink>
           <NavLink to="/about" className="nav-link" onMouseEnter={() => prefetchRoute("/about")} onFocus={() => prefetchRoute("/about")}>{t.about}</NavLink>
         </nav>
@@ -217,7 +217,7 @@ export function SiteHeader() {
               </ul>
             ) : null}
           </li>
-          <li><NavLink to="/blog" className="site-menu__link">{isArabic ? "المدونة" : "Blog"}</NavLink></li>
+          <li><NavLink to="/green-spaces" className="site-menu__link">{isArabic ? "مساحات خضراء" : "Green Spaces"}</NavLink></li>
           <li><NavLink to="/services" className="site-menu__link">{isArabic ? "خدماتنا" : "Services"}</NavLink></li>
           <li><NavLink to="/about" className="site-menu__link" onMouseEnter={() => prefetchRoute("/about")}>{t.about}</NavLink></li>
         </ul>

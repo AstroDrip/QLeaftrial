@@ -95,7 +95,7 @@ if (!fn || typeof fn.maxDuration !== "number" || !fn.includeFiles) {
   problems.push("api/index.ts must declare maxDuration and includeFiles for the HTML shell and geography assets");
 }
 
-for (const source of ["/shop", "/plants/:slug", "/blog/:slug"]) {
+for (const source of ["/shop", "/plants/:slug", "/green-spaces/:slug"]) {
   const index = rewrites.findIndex(route => route.source === source && route.destination === "/api/index");
   if (index < 0 || index >= spaRewrite) problems.push(`Missing public metadata rewrite before SPA fallback: ${source}`);
 }

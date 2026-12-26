@@ -83,7 +83,7 @@ async function withDeadline<T>(task: Promise<T>): Promise<T> {
 /** Mounted only in the deployment entry point. The test can inject a shell without production credentials. */
 export function createPageMetadataRouter(loadShell: () => Promise<string>) {
   const router = Router();
-  router.get(["/", "/about", "/services", "/privacy", "/terms", "/shipping-returns", "/blog", "/shop", "/plants/:slug", "/blog/:slug"], async (request, response) => {
+  router.get(["/", "/about", "/services", "/privacy", "/terms", "/shipping-returns", "/green-spaces", "/shop", "/plants/:slug", "/green-spaces/:slug"], async (request, response) => {
     response.setHeader("Cache-Control", "no-store");
     const language: PublicLanguage = request.query.lang === "ar" ? "ar" : "en";
     let shell: string;
@@ -134,7 +134,7 @@ export function createPageMetadataRouter(loadShell: () => Promise<string>) {
       const article = await withDeadline(first<{slug:string;title:string;excerpt:string;language:string;author:string;coverId:string|null;publishedAt:Date|null}>('SELECT "slug","title","excerpt","language","author","coverId","publishedAt" FROM public."BlogArticle" WHERE "slug"=$1 AND "published"',[slug]));
       if (!article) { missing(); return; }
       const articleLanguage = article.language === "ar" ? "ar" : "en";
-      const articlePath = `/blog/${encodeURIComponent(article.slug)}`;
+      const articlePath = `/green-spaces/${encodeURIComponent(article.slug)}`;
       const noIndex = article.slug === "test-test";
       send(200, { title: article.title, description: article.excerpt, path: articlePath, language: articleLanguage, image: article.coverId ? `/api/v1/blog/images/${encodeURIComponent(article.coverId)}` : undefined, type: "article", noIndex,
         structuredData: noIndex ? [] : [{ "@context": "https://schema.org", "@type": "BlogPosting", "@id": `${SITE_URL}${articlePath}#article`, headline: article.title, description: article.excerpt, inLanguage: articleLanguage, author: { "@type": "Person", name: article.author }, publisher: { "@id": `${SITE_URL}/#organization` }, mainEntityOfPage: `${SITE_URL}${articlePath}`, ...(article.publishedAt ? { datePublished: article.publishedAt.toISOString() } : {}), ...(article.coverId ? { image: `${SITE_URL}/api/v1/blog/images/${encodeURIComponent(article.coverId)}` } : {}) }] });

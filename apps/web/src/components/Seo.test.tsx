@@ -16,9 +16,9 @@ describe("Seo", () => {
   });
 
   it("uses the article locale and removes generic share dimensions for a custom photo", async () => {
-    const { rerender } = render(<Seo title="Journal" description="Plant care" path="/blog" />);
+    const { rerender } = render(<Seo title="Journal" description="Plant care" path="/green-spaces" />);
     expect(document.head.querySelector('meta[property="og:image:width"]')).toHaveAttribute("content", "1200");
-    rerender(<Seo title="Article" description="Plant care" path="/blog/article" pageLanguage="ar" image="/media/example.webp" structuredData={{ "@type": "BlogPosting" }} />);
+    rerender(<Seo title="Article" description="Plant care" path="/green-spaces/article" pageLanguage="ar" image="/media/example.webp" structuredData={{ "@type": "BlogPosting" }} />);
     await waitFor(() => expect(document.head.querySelector('meta[property="og:locale"]')).toHaveAttribute("content", "ar_QA"));
     expect(document.head.querySelector('meta[property="og:type"]')).toHaveAttribute("content", "article");
     expect(document.head.querySelector('meta[property="og:image:width"]')).toBeNull();

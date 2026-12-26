@@ -12,6 +12,8 @@
     }
   },
   "redirects": [
+    { "source": "/blog", "destination": "/green-spaces", "permanent": true },
+    { "source": "/blog/:slug", "destination": "/green-spaces/:slug", "permanent": true },
     {
       "source": "/",
       "has": [{ "type": "host", "value": "www.qleaves.qa" }],
@@ -69,10 +71,10 @@
     { "source": "/privacy", "destination": "/api/index" },
     { "source": "/terms", "destination": "/api/index" },
     { "source": "/shipping-returns", "destination": "/api/index" },
-    { "source": "/blog", "destination": "/api/index" },
+    { "source": "/green-spaces", "destination": "/api/index" },
     { "source": "/shop", "destination": "/api/index" },
     { "source": "/plants/:slug", "destination": "/api/index" },
-    { "source": "/blog/:slug", "destination": "/api/index" },
+    { "source": "/green-spaces/:slug", "destination": "/api/index" },
     {
       "source": "/((?!api/|assets/|.*\\.[a-zA-Z0-9]+$).*)",
       "destination": "/index.html"

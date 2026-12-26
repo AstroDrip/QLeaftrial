@@ -22,7 +22,7 @@ describe("direct PostgreSQL operational tooling",()=>{
         await db.connect();
         await expect(seedBrowserFixtures(db,{...cluster.identity,database:"qleaves_wrong"},"test-fixture-password")).rejects.toThrow();
         expect(await seedBrowserFixtures(db,cluster.identity,"test-fixture-password")).toEqual({products:sampleProducts.length+e2eProducts().length,orders:30});
-        expect(await migrationStatus(db)).toEqual({applied:29,total:29,pending:[]});
+        expect(await migrationStatus(db)).toEqual({applied:30,total:30,pending:[]});
         const admins=(await db.query<{passwordHash:string}>('SELECT "passwordHash" FROM public."AdminUser"')).rows;
         expect(admins).toHaveLength(1);
         expect(await argon2.verify(admins[0].passwordHash,"test-fixture-password")).toBe(true);
@@ -52,7 +52,7 @@ describe("direct PostgreSQL operational tooling",()=>{
         await want.connect();await actual.connect();
         const original=await readSchemaManifest(actual);
         expect(schemaDifferences(await readSchemaManifest(want),original)).toEqual([]);
-        expect(await migrationStatus(actual)).toEqual({applied:29,total:29,pending:[]});
+        expect(await migrationStatus(actual)).toEqual({applied:30,total:30,pending:[]});
         expect(await readSchemaManifest(actual)).toEqual(original);
         await want.query('CREATE TABLE public."SchemaDriftFixture" (id integer)');
         expect(schemaDifferences(await readSchemaManifest(want),original).some(x=>x.includes("SchemaDriftFixture"))).toBe(true);

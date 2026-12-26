@@ -135,7 +135,7 @@ for (const lang of ["en", "ar"] as const) {
     await page.goto("/admin/blog");
     const blog = page.getByTestId("admin-blog-page");
     await expect(blog.locator(".admin-blog__library")).toBeVisible();
-    await blog.locator(".admin-blog__header button").click();
+    await blog.locator(".admin-blog__header button").first().click();
     await expect(blog.locator("fieldset.blog-editor")).toBeVisible();
     await noOverflow(page);
     await page.setViewportSize(info.project.name !== "desktop" ? { width: 390, height: 844 } : { width: 1280, height: 900 });
@@ -203,7 +203,7 @@ for (const lang of ["en", "ar"] as const) {
     await expectReadableSelect(page, ".invoice-filters select", "dark");
     await expect(page.locator('.invoice-filters input[type="date"]').first()).toHaveCSS("color-scheme", "dark");
     await page.goto("/admin/blog");
-    await page.locator(".admin-blog__header button").click();
+    await page.locator(".admin-blog__header button").first().click();
     await expectReadableSelect(page, ".blog-editor select", "dark");
     await noOverflow(page);
   });

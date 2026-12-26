@@ -19,7 +19,7 @@ export async function requiredSchemaState(): Promise<SchemaState> {
       rows('SELECT "id","dedupeKey","leaseExpiresAt" FROM public."NotificationOutbox" LIMIT 0'),
       rows('SELECT "id" FROM public."AdminAuditLog" LIMIT 0'),
       rows('SELECT "id","productId","quantity","priceToConfirm","priceSurchargeQar","priceConfirmedAt","priceConfirmedBy" FROM public."OrderItem" LIMIT 0'),
-      rows('SELECT "id","published" FROM public."BlogArticle" LIMIT 0'),
+      rows('SELECT "id","published","kind","featured","project" FROM public."BlogArticle" LIMIT 0'),
       rows('SELECT "id","source" FROM public."BlogImage" LIMIT 0'),
       rows('SELECT "id","parentId" FROM public."Category" LIMIT 0'),
       rows('SELECT "productId","categoryId","ownerPriority","sortOrder" FROM public."ProductCategory" LIMIT 0'),

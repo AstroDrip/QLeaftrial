@@ -29,7 +29,7 @@ describe("blog formatting and private preview", () => {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/blog/missing"]}><Routes><Route path="/blog/:slug" element={<BlogArticlePage />} /></Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByRole("heading", { name: "Article unavailable" });
     expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute("content", robots);
-    expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/blog/missing");
+    expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute("href", "https://qleaves.qa/green-spaces/missing");
   });
   it("recovers a failed public list without requiring a page reload", async () => {
     const fetchMock = vi.fn().mockRejectedValueOnce(new Error("Offline")).mockResolvedValue({ ok: true, json: async () => ({ items: [article] }) });
@@ -38,6 +38,6 @@ describe("blog formatting and private preview", () => {
     render(<QueryClientProvider client={client}><MemoryRouter><BlogPage /></MemoryRouter></QueryClientProvider>);
     expect(await screen.findByRole("alert")).toHaveTextContent("Articles could not be loaded.");
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("link", { name: "Fixture article" })).toHaveAttribute("href", "/blog/fixture");
+    expect(await screen.findByRole("link", { name: "Fixture article" })).toHaveAttribute("href", "/green-spaces/fixture");
   });
 });

@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from "react-router-dom";
+import { createBrowserRouter, Navigate, useLocation } from "react-router-dom";
 import { lazy, Suspense, type ReactNode } from "react";
 import { Layout } from "../components/Layout";
 import { NotFoundPage } from "../components/NotFoundPage";
@@ -28,6 +28,11 @@ const ShippingReturnsPage = lazy(() => loadLegal().then((module) => ({ default: 
 const PublicInvoicePage = lazy(() => import("../features/invoice/PublicInvoicePage").then((module) => ({ default: module.PublicInvoicePage })));
 const AboutPage = lazy(() => loadLegal().then((module) => ({ default: module.AboutPage })));
 const ServicesPage = lazy(() => import("../features/legal/ServicesPage").then((module) => ({ default: module.ServicesPage })));
+/** Sends an old /blog address to the same entry under Green Spaces, keeping the language. */
+function OldBlogLink() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate replace to={`${pathname.replace(/^\/blog/, "/green-spaces")}${search}${hash}`} />;
+}
 const BlogPage = lazy(() => import("../features/blog/BlogPages").then((module) => ({ default: module.BlogPage })));
 const BlogArticlePage = lazy(() => import("../features/blog/BlogPages").then((module) => ({ default: module.BlogArticlePage })));
 const AdminBlogPage = lazy(() => import("../features/admin/AdminBlogPage").then((module) => ({ default: module.AdminBlogPage })));
@@ -67,8 +72,11 @@ export const router = createBrowserRouter([
       { path: "shipping-returns", element: deferred(<ShippingReturnsPage />) },
       { path: "about", element: deferred(<AboutPage />) },
       { path: "services", element: deferred(<ServicesPage />) },
-      { path: "blog", element: deferred(<BlogPage />) },
-      { path: "blog/:slug", element: deferred(<BlogArticlePage />) },
+      { path: "green-spaces", element: deferred(<BlogPage />) },
+      { path: "green-spaces/:slug", element: deferred(<BlogArticlePage />) },
+      // Old links keep working.
+      { path: "blog", element: <OldBlogLink /> },
+      { path: "blog/:slug", element: <OldBlogLink /> },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

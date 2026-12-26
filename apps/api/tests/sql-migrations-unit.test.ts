@@ -10,8 +10,8 @@ const history: HistoryRow[] = migrations.map(m => ({
 }));
 
 describe("historical SQL migration register", () => {
-  it("pins all 29 scripts and removes only the reviewed outer wrappers", () => {
-    expect(migrations).toHaveLength(29);
+  it("pins all 30 scripts and removes only the reviewed outer wrappers", () => {
+    expect(migrations).toHaveLength(30);
 
     const inventory = migrations.find(m => m.name === "9i_remove_reseller_inventory")!;
     expect(inventory.sql).toContain("DO $$\nBEGIN");
@@ -37,7 +37,7 @@ describe("historical SQL migration register", () => {
     expect(appliedPrefix(migrations, [])).toBe(0);
     expect(appliedPrefix(migrations, history.slice(0, 18))).toBe(18);
     expect(appliedPrefix(migrations, history.slice(0, 23))).toBe(23);
-    expect(appliedPrefix(migrations, history)).toBe(29);
+    expect(appliedPrefix(migrations, history)).toBe(30);
 
     expect(
       appliedPrefix(
@@ -47,14 +47,14 @@ describe("historical SQL migration register", () => {
           checksum: migrations[i].accepted.at(-1)!
         }))
       )
-    ).toBe(29);
+    ).toBe(30);
 
     expect(
       appliedPrefix(migrations, [
         { ...history[0], finished_at: null, rolled_back_at: "rolled back" },
         ...history
       ])
-    ).toBe(29);
+    ).toBe(30);
   });
 
   it("refuses unknown, incomplete, out-of-order, duplicate or changed entries", () => {
