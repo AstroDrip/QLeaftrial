@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { adminApi, type AdminOrder } from "./admin-api";
+import { ApiClientError } from "../../lib/api-error";
+import { friendlyError } from "../../lib/friendly-error";
+import { whatsappPhone } from "./order-messages";
 
 // The owner-confirmed delivery charge and the order's Google Sheets status.
 export function OrderDeliveryAndSheet({ order, isArabic }: { order: AdminOrder; isArabic: boolean }) {
@@ -39,11 +42,13 @@ export function OrderDeliveryAndSheet({ order, isArabic }: { order: AdminOrder; 
   const sheetWaiting = sheetJob?.status === "PENDING" || sheetJob?.status === "SENDING";
   const showSheet = Boolean(order.sheetSyncError) || Boolean(order.sheetSyncedAt) || (sheetEligible && sheetWaiting);
   const showPrices = (order.items ?? []).some((item) => item.priceToConfirm);
-  if (!showDelivery && !showSheet && !email && !showPrices) return null;
+  const showReviewLink = order.status === "DELIVERED";
+  if (!showDelivery && !showSheet && !email && !showPrices && !showReviewLink) return null;
 
   return (
     <div className="admin-order-extras">
       {showPrices && order.status !== "CANCELLED" ? <PriceConfirmation order={order} isArabic={isArabic} onSaved={refresh} /> : null}
+      {showReviewLink ? <ReviewLink order={order} isArabic={isArabic} /> : null}
       {order.deliveryChargePending && order.status !== "CANCELLED" ? (
         <form className="admin-order-delivery" onSubmit={submit} data-testid="delivery-charge-form">
           <p className="admin-order-delivery__note" role="note">{t.pending}</p>
@@ -81,6 +86,49 @@ export function OrderDeliveryAndSheet({ order, isArabic }: { order: AdminOrder; 
       ) : null}
     </div>
   );
+}
+
+function ReviewLink({ order, isArabic }: { order: AdminOrder; isArabic: boolean }) {
+  const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const t = isArabic
+    ? { generate: "إنشاء رابط تقييم", loading: "جارٍ تجهيز الرابط…", copy: "نسخ الرابط", copied: "تم نسخ الرابط", copyFailed: "تعذر النسخ تلقائيًا. حدّد الرابط وانسخه يدويًا.", reviewed: "تم إرسال تقييم لهذا الطلب بالفعل.", expires: "صالح حتى", whatsapp: "إرسال الرابط عبر واتساب", linkLabel: "رابط التقييم" }
+    : { generate: "Get review link", loading: "Preparing link…", copy: "Copy link", copied: "Link copied", copyFailed: "Automatic copying failed. Select and copy the link below.", reviewed: "A review has already been submitted for this order.", expires: "Valid until", whatsapp: "Open WhatsApp message", linkLabel: "Review link" };
+  const phone = whatsappPhone(order.phone || "");
+  const validPhone = /^\d{8,15}$/.test(phone);
+  const message = isArabic
+    ? `مرحبًا ${order.customerName}، شكرًا لاختياركم QLeaves. يسعدنا سماع رأيكم عن طلبكم ${order.orderNumber}: ${link?.url ?? ""}`
+    : `Hello ${order.customerName}, thank you for choosing QLeaves. We'd love to hear your feedback about order ${order.orderNumber}: ${link?.url ?? ""}`;
+  async function generate() {
+    setLoading(true); setError(null);
+    try { setLink(await adminApi.reviewLink(order.id)); setCopyFailed(false); }
+    catch (cause) {
+      setLink(null);
+      setError(cause instanceof ApiClientError && cause.code === "REVIEW_ALREADY_SUBMITTED" ? t.reviewed : friendlyError(cause, isArabic ? "ar" : "en"));
+    } finally { setLoading(false); }
+  }
+  async function copyLink() {
+    if (!link) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(link.url);
+      setCopied(true); setCopyFailed(false);
+    } catch { setCopied(false); setCopyFailed(true); }
+  }
+  return <section className="admin-order-delivery" data-testid="review-link-control">
+    {!link ? <button type="button" className="admin-order-extras__button" onClick={() => void generate()} disabled={loading}>{loading ? t.loading : t.generate}</button> : <>
+      <p>{t.expires}: {new Intl.DateTimeFormat(isArabic ? "ar-QA" : "en-GB", { dateStyle: "medium" }).format(new Date(link.expiresAt))}</p>
+      <div className="admin-order-delivery__row">
+        <button type="button" className="admin-order-extras__button" onClick={() => void copyLink()}>{copied ? t.copied : t.copy}</button>
+        {validPhone ? <a className="admin-order-extras__button" href={`https://wa.me/${phone}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">{t.whatsapp}</a> : null}
+      </div>
+      {copyFailed ? <label><span>{t.linkLabel}</span><input readOnly value={link.url} onFocus={(event) => event.currentTarget.select()} /></label> : null}
+    </>}
+    {error ? <p className="admin-order-extras__error" role="alert">{error}</p> : null}
+  </section>;
 }
 
 // Plants sold at a starting price: the admin records an additional surcharge per unit on top of the base price.

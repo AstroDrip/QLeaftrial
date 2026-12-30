@@ -29,6 +29,7 @@ import { actorFrom, listAudit } from "../admin/audit.js";
 import { deliverForOrder, processOutbox } from "../notifications/outbox.js";
 import { afterResponse } from "../../lib/after-response.js";
 import { getAdminOrder, invoicePageSchema, listInvoicesPage, listOrdersPage, orderIdsInTab, orderPageSchema } from "./order-lists.js";
+import { adminReviewLink } from "../reviews/review-invitations.service.js";
 
 export const orderRouter = Router();
 
@@ -177,6 +178,11 @@ orderRouter.patch("/admin/orders/:id/delivery-fee", async (req, res) => {
   const order = await confirmDeliveryFee(req.params.id, parsed.data.deliveryFeeQar, actorFrom(res.locals));
   res.json(toAdminOrder(order));
   afterResponse("order-changed", () => deliverForOrder(order.id));
+});
+
+orderRouter.post("/admin/orders/:id/review-link", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json(await adminReviewLink(req.params.id));
 });
 
 orderRouter.patch("/admin/orders/:id/prices", async (req, res) => {

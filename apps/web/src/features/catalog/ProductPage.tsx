@@ -7,12 +7,11 @@ import { localizeProduct } from "./localize-product";
 import { categoryName, findShopCategory } from "./shop-categories";
 import { AddToCartButton } from "../cart/AddToCartButton";
 import { ProductCard } from "./ProductCard";
-import { whatsappLink } from "../../content/contact";
 import { PlantCare, careRows } from "./PlantCare";
 import { ProductReviewsSection } from "../reviews/ProductReviewsSection";
 import { reviewApi } from "../reviews/review-api";
 import { sizeFacts } from "./size-facts";
-import { WhatsAppIcon } from "../../components/icons";
+import { PlantEnquiry } from "./PlantEnquiry";
 import { Seo } from "../../components/Seo";
 import { ProductImage } from "../../components/ProductImage";
 import "./product-detail.css";
@@ -230,9 +229,8 @@ export function ProductPage() {
           ))}
         </ul>
         {orderingEnabled && forSale(product) ? <AddToCartButton product={product} className="product-detail__cart" /> : null}
-        <a className="product-detail__ask" href={whatsappLink(isArabic ? `مرحبًا، أود الاستفسار عن ${localized.name}` : `Hi, I'd like to ask about ${product.name}`)} target="_blank" rel="noreferrer">
-          <WhatsAppIcon /> {isArabic ? "اسأل عن هذا النبات" : "Ask about this plant"}
-        </a>
+        <PlantEnquiry product={product} isArabic={isArabic} name={localized.name} category={localized.category}
+          url={`${window.location.origin}${localizedPath(productPath, translated ? language : "en")}`} />
       </div>
       </div>
 

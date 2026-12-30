@@ -4,8 +4,9 @@ import { LocalizedLink as Link } from "../../app/localized-links";
 import { useSiteLanguage, useStoreSettings } from "../../app/providers";
 import { BagIcon } from "../../components/icons";
 import { cartSubtotal, useCartStore } from "./cart-store";
+import { useFooterPlacement } from "../../hooks/use-footer-placement";
 
-const HIDDEN_ON = /^\/(cart|checkout|order\/|invoice\/)/;
+const HIDDEN_ON = /^\/(?:cart|checkout|order\/[^/]+|invoice\/[^/]+)\/?$/;
 
 export type FloatingCartPlacement = { docked: boolean; footerHeight: number };
 
@@ -15,25 +16,6 @@ export function floatingCartStyle(placement: FloatingCartPlacement): { className
   return placement.docked
     ? { className: "floating-cart floating-cart--docked", footerHeight: `${placement.footerHeight}px` }
     : { className: "floating-cart" };
-}
-
-function useFooterPlacement(footer: RefObject<HTMLElement | null>, active: boolean): FloatingCartPlacement {
-  const [placement, setPlacement] = useState<FloatingCartPlacement>({ docked: false, footerHeight: 0 });
-  useEffect(() => {
-    const element = footer.current;
-    if (!active || !element) return;
-    const measure = () => setPlacement((current) => ({ ...current, footerHeight: element.offsetHeight }));
-    measure();
-    // Without IntersectionObserver the bar simply stays fixed.
-    const visibility = typeof IntersectionObserver === "undefined"
-      ? null
-      : new IntersectionObserver(([entry]) => setPlacement({ docked: entry.isIntersecting, footerHeight: element.offsetHeight }));
-    visibility?.observe(element);
-    const size = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    size?.observe(element);
-    return () => { visibility?.disconnect(); size?.disconnect(); };
-  }, [footer, active]);
-  return placement;
 }
 
 // How long the customer can browse without changing the cart before the banner folds into its mini form.

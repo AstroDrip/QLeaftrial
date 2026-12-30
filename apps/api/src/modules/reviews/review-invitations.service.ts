@@ -348,3 +348,37 @@ function escapeHtml(value: string): string {
 }
 
 export { listProductReviews };
+
+/** Return or create the existing order-level invitation for an administrator to share manually. */
+export async function adminReviewLink(orderId: string): Promise<{ url: string; expiresAt: string }> {
+  return transaction(async (tx) => {
+    const order = await first<{ id: string; status: string }>(
+      `SELECT "id","status" FROM public."Order" WHERE "id"=$1 FOR UPDATE`, [orderId], tx,
+    );
+    if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
+    if (order.status !== "DELIVERED") throw new ApiError(409, "ORDER_NOT_DELIVERED", "A review link is available after delivery");
+    const submitted = await first<{ id: string }>(`SELECT "id" FROM public."Review" WHERE "orderId"=$1 LIMIT 1`, [orderId], tx);
+    if (submitted) throw new ApiError(409, "REVIEW_ALREADY_SUBMITTED", "A review has already been submitted for this purchase");
+
+    const existing = await first<OrderInvitationRecord>(
+      `SELECT "id","orderId","tokenHash","tokenCipher","expiresAt","submittedAt","revokedAt","sentAt",'' AS "orderStatus",'' AS "customerName",NULL::text AS "customerEmail"
+       FROM public."OrderReviewInvitation" WHERE "orderId"=$1 AND "revokedAt" IS NULL FOR UPDATE`, [orderId], tx,
+    );
+    const now = new Date();
+    if (existing && new Date(existing.expiresAt).getTime() > now.getTime()) {
+      const token = readToken(existing);
+      if (token) return { url: `${siteUrl()}/review#token=${encodeURIComponent(token)}`, expiresAt: new Date(existing.expiresAt).toISOString() };
+    }
+    if (existing) await execute(`UPDATE public."OrderReviewInvitation" SET "revokedAt"=$1,"updatedAt"=$1 WHERE "id"=$2 AND "submittedAt" IS NULL`, [now, existing.id], tx);
+
+    const token = randomBytes(32).toString("base64url");
+    const expiresAt = new Date(now.getTime() + INVITATION_LIFETIME_DAYS * 24 * 60 * 60 * 1000);
+    const inserted = await first<{ id: string }>(
+      `INSERT INTO public."OrderReviewInvitation" ("id","orderId","tokenHash","tokenCipher","expiresAt","createdAt","updatedAt")
+       VALUES ($1,$2,$3,$4,$5,$6,$6) RETURNING "id"`,
+      [randomUUID(), orderId, tokenDigest(token), encryptToken(token), expiresAt, now], tx,
+    );
+    if (!inserted) throw new Error("Review invitation insert returned no row");
+    return { url: `${siteUrl()}/review#token=${encodeURIComponent(token)}`, expiresAt: expiresAt.toISOString() };
+  });
+}

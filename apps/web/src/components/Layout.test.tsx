@@ -48,7 +48,7 @@ describe("Layout", () => {
     expect(screen.getByRole("link", { name: /^Cart, \d+ items?$/ })).toHaveAttribute("href", "/cart");
     expect(screen.getByText("Founded in 2018")).toBeInTheDocument();
     for (const link of screen.getAllByRole("link", { name: /instagram/i })) expect(link).toHaveAttribute("href", "https://www.instagram.com/qleaves.qa");
-    for (const link of screen.getAllByRole("link", { name: /whatsapp/i })) expect(link).toHaveAttribute("href", "https://wa.me/97452040988");
+    for (const link of screen.getAllByRole("link", { name: /whatsapp/i })) expect(link.getAttribute("href")).toMatch(/^https:\/\/wa\.me\/97452040988(?:\?|$)/);
     expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
     expect(screen.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms");
     expect(screen.getByRole("link", { name: "Shipping & Returns" })).toHaveAttribute("href", "/shipping-returns");

@@ -65,3 +65,5 @@ html[lang="ar"] .plant-care__item dt, [dir="rtl"] .plant-care__item dt { font-si
   .plant-care__list { columns: 2; }
 }
 .product-detail__saved { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: 1rem; color: var(--text-muted); }
+.product-enquiry { margin-top: 1.25rem; padding: 1rem; border: 1px solid var(--line, #d9dfd2); border-radius: 14px; background: var(--surface-soft, #f5f7f2); }
+.product-enquiry p { margin: 0 0 .75rem; }

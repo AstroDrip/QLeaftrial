@@ -227,6 +227,8 @@ export interface AdminOrder {
   invoiceToken: string;
 }
 
+export interface AdminReviewLink { url: string; expiresAt: string }
+
 export interface EditedOrderLine {
   orderItemId: string;
   included: boolean;
@@ -501,6 +503,8 @@ export const adminApi = {
       method: "PATCH",
       body: JSON.stringify({ deliveryFeeQar }),
     }),
+  reviewLink: (id: string): Promise<AdminReviewLink> =>
+    request(`/admin/orders/${encodeURIComponent(id)}/review-link`, { method: "POST" }),
   confirmPrices: (id: string, items: Array<{ orderItemId: string; surchargeQar: number }>) =>
     request<AdminOrder>(`/admin/orders/${id}/prices`, {
       method: "PATCH",
