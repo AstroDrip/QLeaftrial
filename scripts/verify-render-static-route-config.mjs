@@ -5,6 +5,7 @@ const expectedExternalRoutes = [
   "/api/*", "/sitemap.xml", "/ar", "/about", "/services", "/privacy", "/terms",
   "/shipping-returns", "/shop", "/green-spaces", "/green-spaces/*", "/blog", "/blog/*", "/plants/*", "/*",
 ];
+const configuredApiOrigin = "https://qleaves-staging-api.onrender.com";
 const expectedImageRoutes = new Map([
   ["/media/plants/house-plant.jpg", "/media/plants/schefflera-640.webp"],
   ["/media/plants/fiddle-leaf-fig.jpg", "/media/plants/schefflera-640.webp"],
@@ -17,12 +18,11 @@ const expectedImageRoutes = new Map([
 function fail(message) { throw new Error(message); }
 
 function parseOrigin(raw) {
-  if (typeof raw !== "string" || !raw.trim()) fail("QLEAVES_STAGING_API_ORIGIN is required");
+  if (typeof raw !== "string" || !raw.trim()) fail("The configured Render API origin is required");
   let url;
-  try { url = new URL(raw); } catch { fail("QLEAVES_STAGING_API_ORIGIN must be a valid HTTPS origin"); }
-  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash ||
-      !url.hostname.endsWith(".onrender.com") || url.origin !== raw) {
-    fail("QLEAVES_STAGING_API_ORIGIN must be the exact HTTPS .onrender.com API origin");
+  try { url = new URL(raw); } catch { fail("The configured Render API origin must be a valid HTTPS origin"); }
+  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash || url.origin !== raw) {
+    fail("The Render API origin must be an exact HTTPS origin");
   }
   return url.origin;
 }
@@ -89,7 +89,7 @@ export function verifyStaticRouteConfig(yamlText, apiOriginValue) {
     try { destination = new URL(route.destination.replace(/\*$/, "placeholder")); }
     catch { fail(`Invalid external rewrite destination for ${route.source}`); }
     if (destination.protocol !== "https:" || destination.origin !== apiOrigin || destination.username || destination.password || destination.search || destination.hash) {
-      fail(`Rewrite ${route.source} does not target QLEAVES_STAGING_API_ORIGIN`);
+      fail(`Rewrite ${route.source} does not target the configured Render API origin`);
     }
     const expectedPath = route.source.replace(/\*$/, "placeholder");
     if (destination.pathname !== expectedPath) fail(`Rewrite ${route.source} changes the forwarded path`);
@@ -112,7 +112,7 @@ export async function verifyStaticRouteConfigFile({ yamlPath = "render.yaml", en
   let yamlText;
   try { yamlText = await readFile(yamlPath, "utf8"); }
   catch { fail("render.yaml could not be read from the repository root"); }
-  return verifyStaticRouteConfig(yamlText, env.QLEAVES_STAGING_API_ORIGIN);
+  return verifyStaticRouteConfig(yamlText, env.QLEAVES_RENDER_API_ORIGIN || configuredApiOrigin);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

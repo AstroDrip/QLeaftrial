@@ -18,7 +18,7 @@ function entries(path: string, updatedAt?: Date, translated = false): string[] {
 export async function buildSitemap(): Promise<string> {
   const [products, articles, categoryRows] = await Promise.all([
     rows<{slug:string;nameAr:string|null;descriptionAr:string|null;updatedAt:Date;categorySlugs:string[]}>(`SELECT p."slug",p."nameAr",p."descriptionAr",p."updatedAt",ARRAY(SELECT c."slug" FROM public."ProductCategory" pc JOIN public."Category" c ON c."id"=pc."categoryId" WHERE pc."productId"=p."id") AS "categorySlugs" FROM public."Product" p WHERE p."published" ORDER BY p."slug"`),
-    rows<{slug:string;updatedAt:Date}>('SELECT "slug","updatedAt" FROM public."BlogArticle" WHERE "published" AND "slug"<>$1 ORDER BY "slug"', ["test-test"]),
+    rows<{slug:string;updatedAt:Date;kind:string}>('SELECT "slug","updatedAt","kind" FROM public."BlogArticle" WHERE "published" AND "slug"<>$1 ORDER BY "slug"', ["test-test"]),
     rows<{slug:string;parentSlug:string|null}>('SELECT c."slug",parent."slug" AS "parentSlug" FROM public."Category" c LEFT JOIN public."Category" parent ON parent."id"=c."parentId" WHERE c."isActive"=true'),
   ]);
   const activeCategories = new Set(categoryRows.map(category => category.slug));
@@ -37,7 +37,7 @@ export async function buildSitemap(): Promise<string> {
     ...STABLE_PAGES.flatMap(path => entries(path, undefined, true)),
     ...collections.flatMap(category => entries(`/shop?category=${encodeURIComponent(category.slug)}`, undefined, true)),
     ...products.flatMap(product => entries(`/plants/${product.slug}`, product.updatedAt, hasArabicProductCopy(product))),
-    ...articles.map(article => entry(`/green-spaces/${article.slug}`, article.updatedAt)),
+    ...articles.flatMap(article => entries(`/green-spaces/${article.slug}`, article.updatedAt, article.kind === "project")),
     "</urlset>", "",
   ].join("\n");
 }

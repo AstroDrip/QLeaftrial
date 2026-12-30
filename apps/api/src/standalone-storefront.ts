@@ -23,7 +23,6 @@ export function setStandaloneHeaders(app: Express) {
   app.disable("x-powered-by");
   app.use((req, res, next) => {
     res.set(headers);
-    if (process.env.QLEAVES_STAGING === "1") res.setHeader("X-Robots-Tag", "noindex, nofollow");
     if (req.secure) res.setHeader("Strict-Transport-Security", "max-age=31536000");
     next();
   });

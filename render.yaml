@@ -4,8 +4,11 @@ services:
     name: qleaves-staging-web
     runtime: static
     autoDeployTrigger: "off"
-    buildCommand: node scripts/verify-render-staging.mjs --static && node scripts/verify-render-static-route-config.mjs && npm ci --include=dev && node apps/api/scripts/check-migrations.mjs && npm run typecheck && npm run catalog:generate:release -w @qleaves/api && npm run build && node --test scripts/prepare-render-static-homepage.test.mjs scripts/verify-render-static-fallback.test.mjs scripts/verify-render-static-headers.test.mjs scripts/verify-render-static-build-parity.test.mjs scripts/verify-render-build-artifacts.test.mjs scripts/verify-render-static-catalogue.test.mjs scripts/verify-render-static-catalogue.integration.test.mjs scripts/verify-render-static-route-config.test.mjs && node scripts/prepare-render-static-homepage.mjs && node scripts/verify-render-build-artifacts.mjs
+    buildCommand: node scripts/verify-render-production.mjs --static && node scripts/verify-render-static-route-config.mjs && npm ci --include=dev && node apps/api/scripts/check-migrations.mjs && npm run typecheck && npm run catalog:generate:release -w @qleaves/api && npm run build && node --test scripts/prepare-render-static-homepage.test.mjs scripts/verify-render-static-fallback.test.mjs scripts/verify-render-static-headers.test.mjs scripts/verify-render-static-build-parity.test.mjs scripts/verify-render-build-artifacts.test.mjs scripts/verify-render-static-catalogue.test.mjs scripts/verify-render-static-catalogue.integration.test.mjs scripts/verify-render-static-route-config.test.mjs && node scripts/prepare-render-static-homepage.mjs && node scripts/verify-render-build-artifacts.mjs
     staticPublishPath: ./apps/web/dist
+    domains:
+      - qleaves.qa
+      - www.qleaves.qa
     routes:
       - type: rewrite
         source: /api/*
@@ -79,18 +82,10 @@ services:
         value: "true"
       - key: NODE_VERSION
         value: 24.23.0
+      - key: NODE_ENV
+        value: production
       - key: QLEAVES_DATABASE_PROVIDER
         value: postgresql
-      - key: QLEAVES_STAGING
-        value: "1"
-      - key: QLEAVES_STAGING_ORIGIN
-        sync: false
-      - key: QLEAVES_STAGING_API_ORIGIN
-        sync: false
-      - key: QLEAVES_STAGING_PROJECT_REF
-        sync: false
-      - key: QLEAVES_LIVE_PROJECT_REF
-        sync: false
       - key: QLEAVES_REQUIRE_CATALOGUE
         value: "1"
       - key: QLEAVES_DATABASE_CA
@@ -102,13 +97,10 @@ services:
       - key: DIRECT_URL
         sync: false
       - key: PUBLIC_SITE_URL
-        sync: false
+        value: https://qleaves.qa
       - key: ALLOWED_ORIGINS
-        sync: false
+        value: https://qleaves.qa
     headers:
-      - path: /*
-        name: X-Robots-Tag
-        value: noindex, nofollow
       - path: /*
         name: X-Content-Type-Options
         value: nosniff
@@ -155,8 +147,8 @@ services:
     plan: 0.5c-512mb
     autoDeployTrigger: "off"
     healthCheckPath: /api/v1/ready
-    buildCommand: node scripts/verify-render-staging.mjs --api && npm ci --include=dev && node apps/api/scripts/check-migrations.mjs && npm run typecheck && npm run catalog:generate:release -w @qleaves/api && npm run build && node scripts/verify-render-build-artifacts.mjs
-    startCommand: node scripts/verify-render-staging.mjs --api && node apps/api/dist/server.js
+    buildCommand: node scripts/verify-render-production.mjs --api && npm ci --include=dev && node apps/api/scripts/check-migrations.mjs && npm run typecheck && npm run catalog:generate:release -w @qleaves/api && npm run build && node scripts/verify-render-build-artifacts.mjs
+    startCommand: node scripts/verify-render-production.mjs --api && node apps/api/dist/server.js
     envVars:
       - key: SKIP_INSTALL_DEPS
         value: "true"
@@ -168,16 +160,6 @@ services:
         value: postgresql
       - key: QLEAVES_WEB_DIST
         value: apps/web/dist
-      - key: QLEAVES_STAGING
-        value: "1"
-      - key: QLEAVES_STAGING_ORIGIN
-        sync: false
-      - key: QLEAVES_STAGING_API_ORIGIN
-        sync: false
-      - key: QLEAVES_STAGING_PROJECT_REF
-        sync: false
-      - key: QLEAVES_LIVE_PROJECT_REF
-        sync: false
       - key: QLEAVES_REQUIRE_CATALOGUE
         value: "1"
       - key: QLEAVES_DATABASE_CA
@@ -195,16 +177,12 @@ services:
       - key: DIRECT_URL
         sync: false
       - key: PUBLIC_SITE_URL
-        sync: false
+        value: https://qleaves.qa
       - key: ALLOWED_ORIGINS
-        sync: false
+        value: https://qleaves.qa
       - key: RATE_LIMIT_SALT
-        generateValue: true
+        sync: false
       - key: GOOGLE_SHEETS_ID
-        sync: false
-      - key: QLEAVES_STAGING_SHEET_ID
-        sync: false
-      - key: QLEAVES_LIVE_SHEET_ID
         sync: false
       - key: GOOGLE_SERVICE_ACCOUNT_EMAIL
         sync: false
@@ -223,5 +201,4 @@ services:
       - key: FAWRAN_RECIPIENT_IDENTIFIER
         sync: false
 
-  # Scheduled workers are intentionally not provisioned by Patch 01.
-  # Enable the outbox only after the separate staging API has passed its end-to-end checks.
+  # Keep the existing Vercel scheduled worker as the only production executor during the host transition.

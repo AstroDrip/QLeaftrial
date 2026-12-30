@@ -62,7 +62,14 @@ type Article = BlogArticleRow & {images:{id:string;alt:string}[]};
 const images = `COALESCE((SELECT jsonb_agg(jsonb_build_object('id',i."id",'alt',i."alt") ORDER BY i."id") FROM public."BlogImage" i WHERE i."articleId"=a."id"),'[]'::jsonb) AS images`;
 const articleFields = 'a."id",a."slug",a."title",a."excerpt",a."author",a."topic",a."language",a."coverId",a."publishedAt",a."kind",a."featured",a."project"';
 type Project = z.infer<typeof projectInput>;
-const readProject = (value: string | null): Project | null => value ? JSON.parse(value) as Project : null;
+const readProject = (value: string | null): Project | null => {
+  if (!value) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    const result = projectInput.safeParse(parsed);
+    return result.success ? result.data : null;
+  } catch { return null; }
+};
 function dto<T extends { content: string; project: string | null }>(article: T) { return { ...article, content: JSON.parse(article.content), project: readProject(article.project) }; }
 /** The shop plants a project used, in the order chosen. Unpublished or deleted plants are left out. */
 async function plantsUsed(ids: string[]) {

@@ -32,6 +32,7 @@ function resetRouteHead() {
     "og:title": "QLeaves", "og:description": description, "og:type": "website", "og:url": url.href,
     "og:image": SITE_URL + "/brand/qleaves-share.png", "og:image:width": "1200", "og:image:height": "630",
     "og:locale": params.get("lang") === "ar" ? "ar_QA" : "en_QA",
+    "twitter:card": "summary_large_image", "twitter:title": "QLeaves", "twitter:description": description, "twitter:image": SITE_URL + "/brand/qleaves-share.png", "twitter:url": url.href,
   })) upsertMeta('meta[property="' + property + '"]', { property, content });
   document.head.querySelectorAll('link[data-qleaves-seo][rel="alternate"][hreflang]').forEach(node => node.remove());
   let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
@@ -87,6 +88,11 @@ export function Seo({ title, description, path, image = "/brand/qleaves-share.pn
     upsertMeta('meta[property="og:url"]', { property: "og:url", content: canonicalUrl });
     upsertMeta('meta[property="og:image"]', { property: "og:image", content: imageUrl });
     upsertMeta('meta[property="og:locale"]', { property: "og:locale", content: (pageLanguage ?? language) === "ar" ? "ar_QA" : "en_QA" });
+    upsertMeta('meta[name="twitter:card"]', { name: "twitter:card", content: "summary_large_image" });
+    upsertMeta('meta[name="twitter:title"]', { name: "twitter:title", content: document.title });
+    upsertMeta('meta[name="twitter:description"]', { name: "twitter:description", content: description });
+    upsertMeta('meta[name="twitter:image"]', { name: "twitter:image", content: imageUrl });
+    upsertMeta('meta[name="twitter:url"]', { name: "twitter:url", content: canonicalUrl });
     // The default share image dimensions must not describe every product/article photograph.
     for (const [property, value] of [["og:image:width", "1200"], ["og:image:height", "630"]]) {
       if (image === "/brand/qleaves-share.png") upsertMeta(`meta[property="${property}"]`, { property, content: value });

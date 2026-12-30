@@ -1,6 +1,6 @@
 import { DirectionArrow } from "../../components/DirectionArrow";
 import { Fragment, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link as RouterLink, useParams } from "react-router-dom";
 import { LocalizedLink as Link } from "../../app/localized-links";
 import { useQuery } from "@tanstack/react-query";
 import { useSiteLanguage } from "../../app/providers";
@@ -58,17 +58,18 @@ function EntryCard({ article, isArabic, language, spotlight }: { article: BlogAr
   const project = article.kind === "project" ? article.project : null;
   const { title, excerpt } = wording(article, isArabic);
   const to = `/green-spaces/${article.slug}`;
+  const CardLink = article.kind === "project" ? Link : RouterLink;
   return <article className={`blog-card${project ? " blog-card--project" : ""}${spotlight ? " blog-card--spotlight" : ""}`}>
     {article.coverId ? <div className="blog-card__photo">
-      <Link to={to} tabIndex={-1} aria-hidden="true"><img src={blogImageUrl(article.coverId)} alt="" loading={spotlight ? "eager" : "lazy"} /></Link>
+      <CardLink to={to} tabIndex={-1} aria-hidden="true"><img src={blogImageUrl(article.coverId)} alt="" loading={spotlight ? "eager" : "lazy"} /></CardLink>
       {project?.plantCount ? <span className="plant-tag">{plantCountLabel(project.plantCount, isArabic)}</span> : null}
     </div> : null}
     <div>
       <p className="eyebrow">{project ? [sectorName(project.sector, isArabic), project.location].filter(Boolean).join(" · ") : article.topic || (isArabic ? "من المدونة" : "Journal")}</p>
-      <h2><Link to={to}>{title}</Link></h2>
+      <h2><CardLink to={to}>{title}</CardLink></h2>
       {!project && article.publishedAt ? <time dateTime={article.publishedAt}>{new Date(article.publishedAt).toLocaleDateString(language, { dateStyle: "medium" })}</time> : null}
       <p>{excerpt}</p>
-      <Link to={to}>{project ? (isArabic ? "شاهد المشروع" : "See the space") : (isArabic ? "اقرأ المقال" : "Read the story")} <DirectionArrow rtl={isArabic} /></Link>
+      <CardLink to={to}>{project ? (isArabic ? "شاهد المشروع" : "See the space") : (isArabic ? "اقرأ المقال" : "Read the story")} <DirectionArrow rtl={isArabic} /></CardLink>
     </div>
   </article>;
 }
@@ -103,10 +104,10 @@ export function BlogArticlePage() {
   const { slug } = useParams();
   const { isArabic, language } = useSiteLanguage();
   const query = useQuery({ queryKey: ["blog-article", slug], queryFn: () => blogRequest<BlogArticle>(`/blog/${encodeURIComponent(slug ?? "")}`), staleTime: 0, gcTime: 0, retry: false });
-  return <section className="page-shell blog-page"><nav aria-label={isArabic ? "التنقل" : "Green Spaces navigation"}><Link to="/green-spaces">{isArabic ? "العودة إلى مساحات خضراء" : "Back to Green Spaces"}</Link></nav>{query.isPending ? <p role="status">{isArabic ? "جارٍ التحميل…" : "Loading article…"}</p> : query.isError ? <><Seo title={isArabic ? "المقال غير متاح" : "Article unavailable"} description={isArabic ? "المقال غير متاح الآن." : "This article is currently unavailable."} path={`/green-spaces/${encodeURIComponent(slug ?? "")}`} noIndex={query.error instanceof ApiClientError && query.error.status === 404} /><h1>{isArabic ? "المقال غير متاح" : "Article unavailable"}</h1><p>{isArabic ? "قد يكون المقال غير منشور، أو تعذر تحميله. يمكنك المحاولة مرة أخرى." : "This article may be unpublished, or it could not be loaded. You can try again."}</p><button type="button" onClick={() => void query.refetch()}>{isArabic ? "حاول مرة أخرى" : "Try again"}</button></> : <><Seo title={wording(query.data, isArabic).title} description={wording(query.data, isArabic).excerpt} path={`/green-spaces/${query.data.slug}`} pageLanguage={query.data.kind === "project" ? language : query.data.language} noIndex={query.data.slug === "test-test"}
+  return <section className="page-shell blog-page"><nav aria-label={isArabic ? "التنقل" : "Green Spaces navigation"}><Link to="/green-spaces">{isArabic ? "العودة إلى مساحات خضراء" : "Back to Green Spaces"}</Link></nav>{query.isPending ? <p role="status">{isArabic ? "جارٍ التحميل…" : "Loading article…"}</p> : query.isError ? <><Seo title={isArabic ? "المقال غير متاح" : "Article unavailable"} description={isArabic ? "المقال غير متاح الآن." : "This article is currently unavailable."} path={`/green-spaces/${encodeURIComponent(slug ?? "")}`} noIndex={query.error instanceof ApiClientError && query.error.status === 404} /><h1>{isArabic ? "المقال غير متاح" : "Article unavailable"}</h1><p>{isArabic ? "قد يكون المقال غير منشور، أو تعذر تحميله. يمكنك المحاولة مرة أخرى." : "This article may be unpublished, or it could not be loaded. You can try again."}</p><button type="button" onClick={() => void query.refetch()}>{isArabic ? "حاول مرة أخرى" : "Try again"}</button></> : <><Seo title={wording(query.data, isArabic).title} description={wording(query.data, isArabic).excerpt} path={`/green-spaces/${query.data.slug}`} pageLanguage={query.data.kind === "project" ? language : query.data.language} translated={query.data.kind === "project"} noIndex={query.data.slug === "test-test"}
       image={query.data.coverId ? blogImageUrl(query.data.coverId) : undefined}
-      structuredData={query.data.slug === "test-test" ? undefined : { "@context": "https://schema.org", "@type": "BlogPosting", "@id": `https://qleaves.qa/green-spaces/${query.data.slug}#article`, headline: query.data.title, description: query.data.excerpt,
-        inLanguage: query.data.language, author: { name: query.data.author }, publisher: { "@id": "https://qleaves.qa/#organization" },
+      structuredData={query.data.slug === "test-test" ? undefined : { "@context": "https://schema.org", "@type": query.data.kind === "project" ? "Article" : "BlogPosting", "@id": `https://qleaves.qa/green-spaces/${query.data.slug}#article`, headline: wording(query.data, isArabic).title, description: wording(query.data, isArabic).excerpt,
+        inLanguage: query.data.kind === "project" ? language : query.data.language, author: { name: query.data.author }, publisher: { "@id": "https://qleaves.qa/#organization" },
         mainEntityOfPage: `https://qleaves.qa/green-spaces/${query.data.slug}`,
         ...(query.data.publishedAt ? { datePublished: query.data.publishedAt } : {}),
         ...(query.data.coverId ? { image: `https://qleaves.qa${blogImageUrl(query.data.coverId)}` } : {}) }} /><ArticleBody article={query.data} readerLanguage={language} />{query.data.kind === "project" ? <GreenMySpace title={wording(query.data, isArabic).title} isArabic={isArabic} /> : <Advice />}</>}</section>;

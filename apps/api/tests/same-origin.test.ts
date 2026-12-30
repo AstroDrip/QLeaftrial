@@ -10,7 +10,6 @@ import { loggedInAgent, resetDatabase, seededProduct } from "./helpers";
 describe("same-origin check on admin and sign-in changes", () => {
   const originalEnvironment = {
     NODE_ENV: process.env.NODE_ENV,
-    QLEAVES_STAGING: process.env.QLEAVES_STAGING,
     ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS,
   };
   beforeEach(resetDatabase);
@@ -53,16 +52,15 @@ describe("same-origin check on admin and sign-in changes", () => {
     expect(ownHost.status).not.toBe(403);
   });
 
-  it("does not implicitly trust production origins from Render staging", async () => {
+  it("keeps only the production site origins trusted", async () => {
     process.env.NODE_ENV = "production";
-    process.env.QLEAVES_STAGING = "1";
-    process.env.ALLOWED_ORIGINS = "https://qleaves-staging-web.onrender.com";
+    process.env.ALLOWED_ORIGINS = "";
     const app = createApp();
-    const path = "/api/v1/auth/staging-origin-probe";
-    const staging = await request(app).post(path).set("Origin", "https://qleaves-staging-web.onrender.com");
+    const path = "/api/v1/auth/production-origin-probe";
+    const foreign = await request(app).post(path).set("Origin", "https://preview.example");
     const production = await request(app).post(path).set("Origin", "https://qleaves.qa");
-    expect(staging.status).not.toBe(403);
-    expect(production.status).toBe(403);
+    expect(foreign.status).toBe(403);
+    expect(production.status).not.toBe(403);
   });
 
   it("leaves reading and public routes alone", async () => {

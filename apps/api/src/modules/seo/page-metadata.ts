@@ -17,6 +17,17 @@ const shareImage = SITE_URL + "/brand/qleaves-share.png";
 function publicImage(value?: string | null) {
   try { const url = new URL(value || shareImage, SITE_URL); return ["https:", "http:"].includes(url.protocol) ? url.href : shareImage; } catch { return shareImage; }
 }
+function projectArabicCopy(value: string | null): { title?: string; excerpt?: string } {
+  if (!value) return {};
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const project = parsed as Record<string, unknown>;
+    const title = typeof project.titleAr === "string" && project.titleAr ? project.titleAr : undefined;
+    const excerpt = typeof project.excerptAr === "string" && project.excerptAr ? project.excerptAr : undefined;
+    return { title, excerpt };
+  } catch { return {}; }
+}
 
 /** Only the initial document head is changed; the React app, bootstrap and hashed assets stay intact. */
 export function renderPageShell(shell: string, metadata: PageMetadata, route?: string): string {
@@ -35,11 +46,16 @@ export function renderPageShell(shell: string, metadata: PageMetadata, route?: s
   meta("property", "og:title", title); meta("property", "og:description", metadata.description);
   meta("property", "og:type", metadata.type ?? "website"); meta("property", "og:image", image);
   meta("property", "og:locale", metadata.language === "ar" ? "ar_QA" : "en_QA");
+  meta("name", "twitter:card", "summary_large_image");
+  meta("name", "twitter:title", title);
+  meta("name", "twitter:description", metadata.description);
+  meta("name", "twitter:image", image);
   if (image !== shareImage) html = html.replace(/<meta property="og:image:(?:width|height)"[^>]*>/gi, "");
   // The shared shell intentionally has no canonical. Remove a legacy tag defensively.
   html = html.replace(/<link rel="canonical"[^>]*>/gi, "").replace(/<link rel="alternate"[^>]*hreflang[^>]*>/gi, "");
   if (canonical) {
     meta("property", "og:url", canonical);
+    meta("name", "twitter:url", canonical);
     const links = [`<link rel="canonical" href="${escape(canonical)}" data-qleaves-seo="true" />`];
     if (metadata.translated && !metadata.noIndex && metadata.path) {
       for (const [code, language] of [["en-QA", "en"], ["ar-QA", "ar"], ["x-default", "en"]] as const) {
@@ -47,7 +63,7 @@ export function renderPageShell(shell: string, metadata: PageMetadata, route?: s
       }
     }
     html = html.replace("</head>", () => links.join("\n") + "\n</head>");
-  } else html = html.replace(/<meta property="og:url"[^>]*>/gi, "");
+  } else html = html.replace(/<meta property="og:url"[^>]*>/gi, "").replace(/<meta name="twitter:url"[^>]*>/gi, "");
   const jsonLd = `<script type="application/ld+json" data-qleaves-seo="true">${serializeSchemaGraph(metadata.structuredData ?? [])}</script>`;
   const schemaPattern = /<script type="application\/ld\+json" data-qleaves-seo="true">[\s\S]*?<\/script>/i;
   html = schemaPattern.test(html) ? html.replace(schemaPattern, () => jsonLd) : html.replace("</head>", `${jsonLd}\n</head>`);
@@ -144,13 +160,17 @@ export function createPageMetadataRouter(loadShell: () => Promise<string>) {
         send(200, { title: `${name} ${language === "ar" ? "في قطر" : "in Qatar"}`, description, path: productPath, language, translated, image: product.media[0]?.url ?? undefined, type: "product", structuredData: [productSchema, { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: breadcrumbItems }] });
         return;
       }
-      const article = await withDeadline(first<{slug:string;title:string;excerpt:string;language:string;author:string;coverId:string|null;publishedAt:Date|null}>('SELECT "slug","title","excerpt","language","author","coverId","publishedAt" FROM public."BlogArticle" WHERE "slug"=$1 AND "published"',[slug]));
+      const article = await withDeadline(first<{slug:string;title:string;excerpt:string;language:string;author:string;coverId:string|null;publishedAt:Date|null;kind:string;project:string|null}>('SELECT "slug","title","excerpt","language","author","coverId","publishedAt","kind","project" FROM public."BlogArticle" WHERE "slug"=$1 AND "published"',[slug]));
       if (!article) { missing(); return; }
-      const articleLanguage = article.language === "ar" ? "ar" : "en";
+      const isProject = article.kind === "project";
+      const articleLanguage = isProject ? language : article.language === "ar" ? "ar" : "en";
+      const projectCopy = isProject && language === "ar" ? projectArabicCopy(article.project) : {};
+      const title = projectCopy.title ?? article.title;
+      const description = projectCopy.excerpt ?? article.excerpt;
       const articlePath = `/green-spaces/${encodeURIComponent(article.slug)}`;
       const noIndex = article.slug === "test-test";
-      send(200, { title: article.title, description: article.excerpt, path: articlePath, language: articleLanguage, image: article.coverId ? `/api/v1/blog/images/${encodeURIComponent(article.coverId)}` : undefined, type: "article", noIndex,
-        structuredData: noIndex ? [] : [{ "@context": "https://schema.org", "@type": "BlogPosting", "@id": `${SITE_URL}${articlePath}#article`, headline: article.title, description: article.excerpt, inLanguage: articleLanguage, author: { "@type": "Person", name: article.author }, publisher: { "@id": `${SITE_URL}/#organization` }, mainEntityOfPage: `${SITE_URL}${articlePath}`, ...(article.publishedAt ? { datePublished: article.publishedAt.toISOString() } : {}), ...(article.coverId ? { image: `${SITE_URL}/api/v1/blog/images/${encodeURIComponent(article.coverId)}` } : {}) }] });
+      send(200, { title, description, path: articlePath, language: articleLanguage, translated: isProject, image: article.coverId ? `/api/v1/blog/images/${encodeURIComponent(article.coverId)}` : undefined, type: "article", noIndex,
+        structuredData: noIndex ? [] : [{ "@context": "https://schema.org", "@type": isProject ? "Article" : "BlogPosting", "@id": `${SITE_URL}${articlePath}#article`, headline: title, description, inLanguage: articleLanguage, author: { "@type": "Person", name: article.author }, publisher: { "@id": `${SITE_URL}/#organization` }, mainEntityOfPage: `${SITE_URL}${articlePath}`, ...(article.publishedAt ? { datePublished: article.publishedAt.toISOString() } : {}), ...(article.coverId ? { image: `${SITE_URL}/api/v1/blog/images/${encodeURIComponent(article.coverId)}` } : {}) }] });
     } catch {
       // An outage is not an absent product. The SPA shell still permits existing saved-catalogue recovery.
       response.setHeader("Retry-After", "5");

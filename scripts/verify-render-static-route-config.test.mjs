@@ -31,7 +31,7 @@ test("accepts the complete reviewed route table when all external rewrites match
 
 test("rejects any API, SEO or catch-all rewrite that points to a different origin", () => {
   const wrong = routeRows.map(([source, destination]) => source === "/shop" ? [source, destination.replace("qleaves-staging-api", "other-api")] : [source, destination]);
-  assert.throws(() => verifyStaticRouteConfig(yaml(wrong), apiOrigin), /does not target QLEAVES_STAGING_API_ORIGIN/);
+  assert.throws(() => verifyStaticRouteConfig(yaml(wrong), apiOrigin), /does not target the configured Render API origin/);
 });
 
 test("rejects a missing, reordered, duplicated or unexpected external rewrite", () => {

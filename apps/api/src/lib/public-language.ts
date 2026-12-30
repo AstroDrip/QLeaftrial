@@ -3,7 +3,7 @@ export const SITE_URL = "https://qleaves.qa";
 export const LOCALIZED_PAGES = ["/", "/shop", "/about", "/services", "/green-spaces", "/privacy", "/terms", "/shipping-returns"] as const;
 export function isLocalizedPath(pathname: string): boolean {
   const normalized = pathname.replace(/\/+$/, "") || "/";
-  return normalized === "/ar" || (LOCALIZED_PAGES as readonly string[]).includes(normalized) || /^\/plants\/[^/]+$/.test(normalized);
+  return normalized === "/ar" || (LOCALIZED_PAGES as readonly string[]).includes(normalized) || /^\/plants\/[^/]+$/.test(normalized) || /^\/green-spaces\/[^/]+$/.test(normalized);
 }
 export function localizedPath(path: string, language: PublicLanguage): string {
   if (!path.startsWith("/") || path.startsWith("//")) return path;

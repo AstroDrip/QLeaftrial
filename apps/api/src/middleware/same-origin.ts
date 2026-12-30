@@ -10,9 +10,7 @@ const PROTECTED = /^\/(admin|auth)(\/|$)/;
 
 function allowedOrigins(): Set<string> {
   const configured = (process.env.ALLOWED_ORIGINS ?? "").split(",").map((value) => value.trim()).filter(Boolean);
-  // Staging must not inherit the production allowlist. Its exact static-site origin is supplied explicitly.
-  const production = process.env.QLEAVES_STAGING === "1" ? [] : ["https://qleaves.qa", "https://www.qleaves.qa"];
-  return new Set([...production, ...configured]);
+  return new Set(["https://qleaves.qa", "https://www.qleaves.qa", ...configured]);
 }
 
 function originOf(request: Request): string | null {
