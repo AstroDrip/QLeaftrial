@@ -65,6 +65,7 @@
       "source": "/sitemap.xml",
       "destination": "/api/index"
     },
+    { "source": "/ar", "destination": "/api/index" },
     { "source": "/", "destination": "/api/index" },
     { "source": "/about", "destination": "/api/index" },
     { "source": "/services", "destination": "/api/index" },

@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 
 const expectedExternalRoutes = [
   "/api/*", "/sitemap.xml", "/ar", "/about", "/services", "/privacy", "/terms",
-  "/shipping-returns", "/shop", "/blog", "/blog/*", "/plants/*", "/*",
+  "/shipping-returns", "/shop", "/green-spaces", "/green-spaces/*", "/blog", "/blog/*", "/plants/*", "/*",
 ];
 const expectedImageRoutes = new Map([
   ["/media/plants/house-plant.jpg", "/media/plants/schefflera-640.webp"],

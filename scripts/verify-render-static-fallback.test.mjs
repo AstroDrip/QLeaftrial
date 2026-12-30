@@ -20,6 +20,13 @@ test("Static Site fallback is last and proxies unmatched paths to the API shell"
   assert.ok(routes.indexOf("source: /api/*") < fallbackIndex, "API rewrite must be evaluated before the catch-all");
   assert.ok(routes.indexOf("source: /plants/*") < fallbackIndex, "SEO page rewrites must be evaluated before the catch-all");
   assert.ok(routes.indexOf("source: /ar") < fallbackIndex, "Arabic homepage SEO rewrite must be evaluated before the catch-all");
+  assert.ok(routes.indexOf("source: /green-spaces") < fallbackIndex, "Green Spaces landing page must be explicitly rewritten before the catch-all");
+  assert.ok(routes.indexOf("source: /green-spaces/*") < fallbackIndex, "Green Spaces articles must be explicitly rewritten before the catch-all");
+});
+
+test("both Render services skip automatic dependency installation when their build commands run npm ci", () => {
+  assert.equal((yaml.match(/key: SKIP_INSTALL_DEPS/g) ?? []).length, 2);
+  assert.equal((yaml.match(/npm ci --include=dev/g) ?? []).length, 2);
 });
 
 test("all six legacy plant image URLs rewrite to existing WebP assets on the Static Site", () => {

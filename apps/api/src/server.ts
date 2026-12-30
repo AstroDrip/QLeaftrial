@@ -21,7 +21,7 @@ if (webDirectory) {
   // request-specific SEO metadata; the Static Site remains the sole owner of frontend assets.
   const { access, readFile } = await import("node:fs/promises");
   const { resolve } = await import("node:path");
-  const { setStandaloneHeaders } = await import("./standalone-storefront.js");
+  const { setStandaloneHeaders, mountLegacyBlogRedirects } = await import("./standalone-storefront.js");
   const { createPageMetadataRouter } = await import("./modules/seo/page-metadata.js");
   const shellPath = resolve(process.cwd(), webDirectory, "index.html");
   await access(shellPath);
@@ -39,6 +39,7 @@ if (webDirectory) {
 
   beforeRoutes = application => {
     setStandaloneHeaders(application);
+    mountLegacyBlogRedirects(application);
     application.use(createPageMetadataRouter(loadShell));
   };
 }

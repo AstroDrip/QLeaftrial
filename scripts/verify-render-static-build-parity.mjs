@@ -71,10 +71,11 @@ export async function verifyDeployment(originValue = process.env.QLEAVES_STAGING
     fail("QLEAVES_STAGING_ORIGIN must be the exact HTTPS onrender.com Static Site origin without a path");
   }
   const origin = url.origin;
-  const [staticHtml, arabicHtml, arabicShopHtml] = await Promise.all([
+  const [staticHtml, arabicHtml, arabicShopHtml, greenSpacesHtml] = await Promise.all([
     readHtml(origin, "/", fetchImplementation),
     readHtml(origin, "/ar", fetchImplementation),
     readHtml(origin, "/shop?lang=ar", fetchImplementation),
+    readHtml(origin, "/green-spaces", fetchImplementation),
   ]);
   if (languageOf(staticHtml) !== "en" || canonicalOf(staticHtml) !== "https://qleaves.qa/") {
     fail("The CDN homepage does not have the expected English language and canonical metadata");
@@ -84,6 +85,9 @@ export async function verifyDeployment(originValue = process.env.QLEAVES_STAGING
   }
   if (languageOf(arabicShopHtml) !== "ar" || canonicalOf(arabicShopHtml) !== "https://qleaves.qa/shop?lang=ar") {
     fail("The /shop rewrite did not preserve ?lang=ar through to the API metadata router");
+  }
+  if (languageOf(greenSpacesHtml) !== "en" || canonicalOf(greenSpacesHtml) !== "https://qleaves.qa/green-spaces") {
+    fail("The current Green Spaces landing page did not receive server-rendered metadata");
   }
 
   const parity = assertStaticShellParity(staticHtml, arabicHtml);
@@ -101,6 +105,19 @@ export async function verifyDeployment(originValue = process.env.QLEAVES_STAGING
   }
   const health = await healthResponse.json();
   if (health?.status !== "ok") fail("The rewritten API health endpoint did not return status=ok");
+
+  const missingApi = await fetchImplementation(new URL("/api/v1/render-verification-missing-route", origin), { headers: { Accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(15000) });
+  if (missingApi.status !== 404 || !(missingApi.headers.get("content-type") ?? "").includes("application/json")) {
+    fail("An unknown /api route did not return a JSON 404");
+  }
+  const missingAsset = await fetchImplementation(new URL("/assets/render-verification-missing.js", origin), { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(15000) });
+  if (missingAsset.status !== 404) fail("A missing static JavaScript asset did not return a real 404");
+  for (const [legacy, destination] of [["/blog", "/green-spaces"], ["/blog/render-verification-article?lang=ar", "/green-spaces/render-verification-article?lang=ar"]]) {
+    const redirected = await fetchImplementation(new URL(legacy, origin), { headers: { Accept: "text/html" }, redirect: "manual", signal: AbortSignal.timeout(15000) });
+    if (redirected.status !== 308 || redirected.headers.get("location") !== destination) {
+      fail(`Legacy route ${legacy} did not permanently redirect to ${destination}`);
+    }
+  }
 
   for (const asset of parity.assets) {
     const response = await fetchImplementation(new URL(asset, origin), { method: "HEAD", signal: AbortSignal.timeout(15000) });

@@ -25,14 +25,42 @@ function stagingOrigin(raw, label) {
 
 function selectTarget(target) {
   // Keep the historical boolean argument working for any existing script/test callers.
-  if (typeof target === 'boolean') return target ? 'worker' : 'api';
-  return target ?? 'api';
+  if (typeof target === "boolean") return target ? "worker" : "api";
+  return target ?? "api";
+}
+
+const SERVER_ONLY_VARIABLES = [
+  "DATABASE_URL", "DIRECT_URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY",
+  "SUPABASE_PRODUCT_IMAGE_BUCKET", "SUPABASE_BLOG_IMAGE_BUCKET",
+  "GOOGLE_PRIVATE_KEY", "GOOGLE_SERVICE_ACCOUNT_EMAIL", "GOOGLE_SHEETS_ID", "RATE_LIMIT_SALT",
+  "QLEAVES_ADMIN_SEED_PASSWORD", "QLEAVES_ROTATION_PASSWORD", "EMAIL_PROVIDER_API_KEY",
+  "ORDER_NOTIFICATION_EMAIL", "EMAIL_FROM", "CRON_SECRET", "QLEAVES_DATABASE_CA",
+  "FAWRAN_RECIPIENT_NAME", "FAWRAN_RECIPIENT_IDENTIFIER",
+];
+const STATIC_FORBIDDEN_VARIABLES = [
+  "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_PRODUCT_IMAGE_BUCKET", "SUPABASE_BLOG_IMAGE_BUCKET",
+  "GOOGLE_PRIVATE_KEY", "GOOGLE_SERVICE_ACCOUNT_EMAIL", "GOOGLE_SHEETS_ID", "RATE_LIMIT_SALT", "CRON_SECRET",
+  "QLEAVES_ADMIN_SEED_PASSWORD", "QLEAVES_ROTATION_PASSWORD", "EMAIL_PROVIDER_API_KEY",
+  "ORDER_NOTIFICATION_EMAIL", "EMAIL_FROM", "FAWRAN_RECIPIENT_NAME", "FAWRAN_RECIPIENT_IDENTIFIER",
+];
+
+function verifyEnvironmentSeparation(env, target) {
+  const exposed = SERVER_ONLY_VARIABLES.filter(name => typeof env[`VITE_${name}`] === "string" && env[`VITE_${name}`].trim());
+  if (exposed.length) throw new Error(`Server-only variables must not use the VITE_ prefix: ${exposed.map(name => `VITE_${name}`).join(", ")}`);
+  if (target === "static") {
+    const configured = STATIC_FORBIDDEN_VARIABLES.filter(name => typeof env[name] === "string" && env[name].trim());
+    if (configured.length) throw new Error(`Static Site must not receive API-only secrets or integrations: ${configured.join(", ")}`);
+  }
+  if (target === "api" && (!env.SUPABASE_PRODUCT_IMAGE_BUCKET?.trim() || !env.SUPABASE_BLOG_IMAGE_BUCKET?.trim() || (!env.SUPABASE_SECRET_KEY?.trim() && !env.SUPABASE_SERVICE_ROLE_KEY?.trim()))) {
+    throw new Error("The API service requires a Supabase server key plus product-image and private blog-image bucket names");
+  }
 }
 
 export function verifyStaging(env, requestedTarget = 'api') {
   const target = selectTarget(requestedTarget);
-  if (!['static', 'api', 'worker'].includes(target)) throw new Error('Target must be static, api or worker');
-  if (env.QLEAVES_STAGING !== '1') throw new Error('QLEAVES_STAGING must be 1');
+  if (!["static", "api", "worker"].includes(target)) throw new Error("Target must be static, api or worker");
+  verifyEnvironmentSeparation(env, target);
+  if (env.QLEAVES_STAGING !== "1") throw new Error("QLEAVES_STAGING must be 1");
 
   const siteOrigin = stagingOrigin(env.QLEAVES_STAGING_ORIGIN, 'QLEAVES_STAGING_ORIGIN');
   const apiOrigin = stagingOrigin(env.QLEAVES_STAGING_API_ORIGIN, 'QLEAVES_STAGING_API_ORIGIN');

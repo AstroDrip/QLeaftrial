@@ -29,6 +29,13 @@ export function setStandaloneHeaders(app: Express) {
   });
 }
 
+export function mountLegacyBlogRedirects(app: Express) {
+  app.get(["/blog", "/blog/:slug"], (request, response) => {
+    const destination = request.originalUrl.replace(/^\/blog(?=\/|$)/, "/green-spaces");
+    response.redirect(308, destination);
+  });
+}
+
 export function mountStandaloneStorefront(app: Express, directory: string) {
   const root = resolve(directory);
   const index = resolve(root, "index.html");
@@ -74,6 +81,7 @@ const standaloneSpaPaths = new Set([
   "/about",
   "/services",
   "/blog",
+  "/green-spaces",
   "/admin/login",
   "/admin",
   "/admin/products",
@@ -88,7 +96,7 @@ function isKnownStandaloneSpaPath(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (standaloneSpaPaths.has(path)) return true;
   if (/^\/admin(?:\/.*)?$/.test(path)) return true; // The React admin wildcard redirects to /admin.
-  return /^\/(?:plants|blog|order|invoice)\/[^/]+$/.test(path);
+  return /^\/(?:plants|blog|green-spaces|order|invoice)\/[^/]+$/.test(path);
 }
 
 export function mountStandaloneShellFallback(app: Express, directory: string) {

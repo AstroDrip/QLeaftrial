@@ -7,7 +7,9 @@ const routeRows = [
   ["/api/*", `${apiOrigin}/api/*`], ["/sitemap.xml", `${apiOrigin}/sitemap.xml`],
   ["/ar", `${apiOrigin}/ar`], ["/about", `${apiOrigin}/about`], ["/services", `${apiOrigin}/services`],
   ["/privacy", `${apiOrigin}/privacy`], ["/terms", `${apiOrigin}/terms`], ["/shipping-returns", `${apiOrigin}/shipping-returns`],
-  ["/shop", `${apiOrigin}/shop`], ["/blog", `${apiOrigin}/blog`], ["/blog/*", `${apiOrigin}/blog/*`],
+  ["/shop", `${apiOrigin}/shop`],
+  ["/green-spaces", `${apiOrigin}/green-spaces`], ["/green-spaces/*", `${apiOrigin}/green-spaces/*`],
+  ["/blog", `${apiOrigin}/blog`], ["/blog/*", `${apiOrigin}/blog/*`],
   ["/plants/*", `${apiOrigin}/plants/*`],
   ["/media/plants/house-plant.jpg", "/media/plants/schefflera-640.webp"],
   ["/media/plants/fiddle-leaf-fig.jpg", "/media/plants/schefflera-640.webp"],
@@ -23,7 +25,7 @@ function yaml(rows = routeRows) {
 
 test("accepts the complete reviewed route table when all external rewrites match the configured API origin", () => {
   assert.deepEqual(verifyStaticRouteConfig(yaml(), apiOrigin), {
-    apiOrigin, externalRewriteCount: 13, imageAliasCount: 6, routeCount: 19,
+    apiOrigin, externalRewriteCount: 15, imageAliasCount: 6, routeCount: 21,
   });
 });
 

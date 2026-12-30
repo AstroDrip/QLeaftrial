@@ -4,7 +4,13 @@ import { join } from "node:path";
 import request from "supertest";
 import { expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { mountStandaloneShellFallback, mountStandaloneStorefront, setStandaloneHeaders } from "../src/standalone-storefront";
+import { mountLegacyBlogRedirects, mountStandaloneShellFallback, mountStandaloneStorefront, setStandaloneHeaders } from "../src/standalone-storefront";
+
+it("permanently redirects legacy Blog URLs to Green Spaces and preserves query strings", async () => {
+  const app = createApp({ beforeRoutes: mountLegacyBlogRedirects });
+  await request(app).get("/blog").expect(308).expect("Location", "/green-spaces");
+  await request(app).get("/blog/example-article?lang=ar").expect(308).expect("Location", "/green-spaces/example-article?lang=ar");
+});
 
 it("serves direct SPA routes and static assets alongside the API", async () => {
   const directory = mkdtempSync(join(tmpdir(), "qleaves-standalone-"));

@@ -13,7 +13,7 @@ const catalogue = {
   version, generatedAt, productCount: 1,
   products: [{ id: "p1", slug: "p1", name: "Plant 1", category: "indoor", priceQar: 0, featured: false, description: "", media: [], image: null }],
 };
-function makeResponse(body, { status = 200, contentType = "text/html; charset=utf-8", cacheControl = null, robots = "noindex, nofollow" } = {}) {
+function makeResponse(body, { status = 200, contentType = "text/html; charset=utf-8", cacheControl = null, robots = "noindex, nofollow", location = null } = {}) {
   return {
     ok: status >= 200 && status < 300,
     status,
@@ -21,6 +21,7 @@ function makeResponse(body, { status = 200, contentType = "text/html; charset=ut
       "content-type": contentType,
       "x-robots-tag": robots,
       "cache-control": cacheControl,
+      location,
     }[name.toLowerCase()] ?? null) },
     text: async () => body,
     json: async () => body,
@@ -38,6 +39,11 @@ function makeFetch({ catalogueResponse } = {}) {
     if (url.pathname === "/" && (options.method ?? "GET") === "GET") return makeResponse(shell());
     if (url.pathname === "/ar") return makeResponse(shell({ language: "ar", canonical: "https://qleaves.qa/ar" }));
     if (url.pathname === "/shop") return makeResponse(shell({ language: "ar", canonical: "https://qleaves.qa/shop?lang=ar" }));
+    if (url.pathname === "/green-spaces") return makeResponse(shell({ canonical: "https://qleaves.qa/green-spaces" }));
+    if (url.pathname === "/blog") return makeResponse("", { status: 308, location: "/green-spaces" });
+    if (url.pathname === "/blog/render-verification-article") return makeResponse("", { status: 308, location: "/green-spaces/render-verification-article?lang=ar" });
+    if (url.pathname === "/api/v1/render-verification-missing-route") return makeResponse({ error: { code: "NOT_FOUND" } }, { status: 404, contentType: "application/json; charset=utf-8" });
+    if (url.pathname === "/assets/render-verification-missing.js") return makeResponse("", { status: 404 });
     if (url.pathname === "/catalogue/catalogue.json") return catalogueResponse ?? makeResponse(catalogue, { contentType: "application/json; charset=utf-8", cacheControl: "public, max-age=60, stale-while-revalidate=86400" });
     if (url.pathname === "/api/v1/health") return makeResponse({ status: "ok" }, { contentType: "application/json; charset=utf-8" });
     if (url.pathname === "/assets/app.js") return makeResponse("", { contentType: "application/javascript" });
