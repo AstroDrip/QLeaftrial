@@ -108,7 +108,7 @@ describe("dynamic sitemap", () => {
     expect(structuredProduct).not.toHaveProperty("offers");
     const home = await request(app).get("/?lang=ar");
     expect(home.text).toContain("نباتات داخلية وخارجية في قطر | QLeaves");
-    expect(home.text).toContain('rel="canonical" href="https://qleaves.qa/?lang=ar"');
+    expect(home.text).toContain('rel="canonical" href="https://qleaves.qa/ar"');
     const about = await request(app).get("/about?lang=ar");
     expect(about.text).toContain("من نحن | QLeaves");
     expect(about.text).toContain('rel="canonical" href="https://qleaves.qa/about?lang=ar"');

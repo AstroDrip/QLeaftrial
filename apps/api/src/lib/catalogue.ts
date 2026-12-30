@@ -4,6 +4,7 @@ import { publicCategoryFields, type CategoryRelation } from "./category-hierarch
 import { ownerCategoryOrder } from "./shop-categories.js";
 import { readPublicProducts, categoryOrderRows, catalogueUpdatedAt } from "../modules/products/public-product.repository.js";
 import { buildHomeBootstrap, isHomeBootstrap } from "./home-bootstrap.js";
+import { transaction } from "./db-query.js";
 
 // The public catalogue: every published product with only customer-safe fields. It is served two ways:
 //  - GET /api/v1/catalogue, which Vercel's CDN caches for a minute and keeps serving while it refreshes
@@ -163,11 +164,14 @@ function mapProduct(record: {
 // change produces a new version string. Three single-row aggregates, not a scan of every row.
 export async function buildPublicCatalogue(): Promise<PublicCatalogue> {
   const generatedAt = new Date();
-  const [latest, products, categories] = await Promise.all([
-    catalogueUpdatedAt(),
-    readPublicProducts(),
-    categoryOrderRows(),
-  ]);
+  const [latest, products, categories] = await transaction(async (tx) => {
+    // This is a public build snapshot. All source reads must observe one point-in-time view.
+    await tx.query("SET TRANSACTION READ ONLY");
+    const latest = await catalogueUpdatedAt(tx);
+    const products = await readPublicProducts({}, "name", undefined, tx);
+    const categories = await categoryOrderRows(tx);
+    return [latest, products, categories] as const;
+  }, { isolation: "repeatable read" });
 
   return {
     version: latest.toISOString(),

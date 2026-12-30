@@ -61,6 +61,7 @@ export const router = createBrowserRouter([
     children: [
       { path: "review", element: deferred(<ReviewSubmissionPage />) },
       { index: true, element: <HomePage /> },
+      { path: "ar", element: <HomePage /> },
       { path: "shop", element: deferred(<CatalogPage />) },
       { path: "plants/:slug", element: deferred(<ProductPage />) },
       { path: "cart", element: deferred(<OrderingRoute><CartPage /></OrderingRoute>) },

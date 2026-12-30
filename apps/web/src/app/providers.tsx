@@ -86,7 +86,9 @@ const noLocationSubscription = () => () => {};
 
 export function Providers({ children, client = queryClient, browserLocation }: { children: ReactNode; client?: QueryClient; browserLocation?: BrowserLanguageLocation }) {
   const [preference, setLanguage] = useState<SiteLanguage>(() => {
-    const explicit = typeof window !== "undefined" && isLocalizedPath(window.location.pathname) ? new URLSearchParams(window.location.search).get("lang") : null;
+    const pathname = typeof window !== "undefined" ? window.location.pathname.replace(/\/+$/, "") || "/" : "/";
+    if (pathname === "/ar") return "ar";
+    const explicit = typeof window !== "undefined" && isLocalizedPath(pathname) ? new URLSearchParams(window.location.search).get("lang") : null;
     if (explicit === "ar" || explicit === "en") return explicit;
     let stored: string | null = null;
     try { if (typeof window !== "undefined") stored = window.localStorage.getItem("qleaves-language"); } catch { /* Private browsing can deny storage. */ }
@@ -97,10 +99,11 @@ export function Providers({ children, client = queryClient, browserLocation }: {
   const browserManaged = Boolean(browserLocation);
   const browserLanguage = Boolean(url && isLocalizedPath(url.pathname));
   const requested = url?.searchParams.get("lang");
+  const isArabicHome = url?.pathname.replace(/\/+$/, "") === "/ar";
   // Once a real browser history entry is selected, its URL wins, not a competing state update.
-  // Only the initial unqualified legacy visit may inherit the stored preference.
+  // /ar is an explicit Arabic homepage URL even though it has no ?lang=ar query parameter.
   const language: SiteLanguage = browserLanguage
-    ? requested === "ar" ? "ar" : requested === "en" ? "en" : snapshot[0] === "1" ? preference : "en"
+    ? isArabicHome ? "ar" : requested === "ar" ? "ar" : requested === "en" ? "en" : snapshot[0] === "1" ? preference : "en"
     : preference;
   const isArabic = language === "ar";
 

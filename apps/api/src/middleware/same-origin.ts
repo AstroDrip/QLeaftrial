@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { ApiError } from "./error-handler.js";
 
-// Admin and sign-in changes must come from the QLeaves site itself. Browsers send an Origin header with every
+// Admin and sign-in changes only from the QLeaves site. Browsers send an Origin header with every
 // cross-site POST, PUT, PATCH and DELETE, so a page on another site that tries to act with the admin's cookie is
 // refused here (the SameSite=Lax cookie already blocks most of this; this is the second lock). Requests without an
 // Origin or Referer (scripts, server-to-server calls, tests) are not browser cross-site requests and pass.
@@ -10,7 +10,9 @@ const PROTECTED = /^\/(admin|auth)(\/|$)/;
 
 function allowedOrigins(): Set<string> {
   const configured = (process.env.ALLOWED_ORIGINS ?? "").split(",").map((value) => value.trim()).filter(Boolean);
-  return new Set(["https://qleaves.qa", "https://www.qleaves.qa", ...configured]);
+  // Staging must not inherit the production allowlist. Its exact static-site origin is supplied explicitly.
+  const production = process.env.QLEAVES_STAGING === "1" ? [] : ["https://qleaves.qa", "https://www.qleaves.qa"];
+  return new Set([...production, ...configured]);
 }
 
 function originOf(request: Request): string | null {

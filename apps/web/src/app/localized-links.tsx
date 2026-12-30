@@ -29,7 +29,10 @@ export function PublicLanguageSync() {
     if (!isLocalizedPath(location.pathname)) return;
     const params = new URLSearchParams(location.search);
     const requested = params.get("lang");
-    const selected = authoritativeLanguage ?? (requested === "ar" ? "ar" : requested === "en" ? "en" : initial && initialPreference.current === "ar" ? "ar" : "en");
+    // /ar is an explicit Arabic homepage URL, including when the router is running
+    // without a browser-location subscription (for example MemoryRouter and tests).
+    const isArabicHome = location.pathname.replace(/\/+$/, "") === "/ar";
+    const selected = authoritativeLanguage ?? (isArabicHome ? "ar" : requested === "ar" ? "ar" : requested === "en" ? "en" : initial && initialPreference.current === "ar" ? "ar" : "en");
     const current = location.pathname + location.search + location.hash;
     if (browserManaged) {
       // A pending router commit must not overwrite the real entry during Back/Forward.

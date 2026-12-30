@@ -1,4 +1,5 @@
 import { rows, first, type DbValue } from "../../lib/db-query.js";
+import type { QueryExecutor } from "../../lib/pg-transaction.js";
 import type { ProductRow } from "../../lib/db-rows.js";
 import { safeDbInteger } from "../../lib/pg-values.js";
 import type { CategoryRelation } from "../../lib/category-hierarchy.js";
@@ -29,10 +30,10 @@ function conditions(f: ProductFilters) {
   if (f.slug !== undefined) clauses.push(`p."slug"=${bind(f.slug)}`);
   return { sql: clauses.join(" AND "), values, bind };
 }
-export async function readPublicProducts(filters: ProductFilters = {}, order: PublicOrder = "name", page?: {offset: number; limit: number}): Promise<PublicProductRecord[]> {
+export async function readPublicProducts(filters: ProductFilters = {}, order: PublicOrder = "name", page?: {offset: number; limit: number}, executor?: QueryExecutor): Promise<PublicProductRecord[]> {
   const f = conditions(filters);
   const pagination = page ? ` LIMIT ${f.bind(page.limit)} OFFSET ${f.bind(page.offset)}` : "";
-  return rows<PublicProductRecord>(`SELECT ${projection} FROM public."Product" p WHERE ${f.sql} ORDER BY ${orders[order]}${pagination}`, f.values);
+  return rows<PublicProductRecord>(`SELECT ${projection} FROM public."Product" p WHERE ${f.sql} ORDER BY ${orders[order]}${pagination}`, f.values, executor);
 }
 export async function countPublicProducts(filters: ProductFilters): Promise<number> {
   const f = conditions(filters);
@@ -47,7 +48,7 @@ export async function publicIds(filters: ProductFilters) {
   const f = conditions(filters);
   return rows<{id:string}>(`SELECT p."id" FROM public."Product" p WHERE ${f.sql}`, f.values);
 }
-export function categoryOrderRows() { return rows<{slug:string;sortOrder:number}>('SELECT c."slug",c."sortOrder" FROM public."Category" c WHERE ' + activeAncestors("c")); }
+export function categoryOrderRows(executor?: QueryExecutor) { return rows<{slug:string;sortOrder:number}>('SELECT c."slug",c."sortOrder" FROM public."Category" c WHERE ' + activeAncestors("c"), [], executor); }
 export function publicActiveCategoryRows() { return rows<{slug:string}>('SELECT c."slug" FROM public."Category" c WHERE ' + activeAncestors("c")); }
 export function publicLightRows() { return rows<{light:string|null}>('SELECT DISTINCT "light" FROM public."Product" WHERE "published"=true'); }
 export function publicFilterRows() { return rows<Pick<ProductRow,"light"|"lightAr"|"heightCm"> & {categories:CategoryRelation[]}>(`SELECT p."light",p."lightAr",p."heightCm",${categoryRelation} FROM public."Product" p WHERE p."published"=true`); }
@@ -56,7 +57,7 @@ export async function publicSearchVersion() {
   const value = await first<{count:string; productUpdated:Date|null; taxonomyUpdated:Date|null}>(`SELECT count(*) AS count,max("updatedAt") AS "productUpdated",(SELECT max("updatedAt") FROM public."Category") AS "taxonomyUpdated" FROM public."Product" WHERE "published"=true`);
   return `${value?.count ?? 0}:${value?.productUpdated?.getTime() ?? 0}:${value?.taxonomyUpdated?.getTime() ?? 0}`;
 }
-export async function catalogueUpdatedAt() {
-  const row = await first<{latest:Date|null}>(`SELECT greatest((SELECT max("updatedAt") FROM public."Category"),(SELECT max("updatedAt") FROM public."Product" WHERE "published"),(SELECT max(m."updatedAt") FROM public."ProductMedia" m JOIN public."Product" p ON p."id"=m."productId" WHERE p."published")) AS latest`);
+export async function catalogueUpdatedAt(executor?: QueryExecutor) {
+  const row = await first<{latest:Date|null}>(`SELECT greatest((SELECT max("updatedAt") FROM public."Category"),(SELECT max("updatedAt") FROM public."Product" WHERE "published"),(SELECT max(m."updatedAt") FROM public."ProductMedia" m JOIN public."Product" p ON p."id"=m."productId" WHERE p."published")) AS latest`, [], executor);
   return row?.latest ?? new Date(0);
 }

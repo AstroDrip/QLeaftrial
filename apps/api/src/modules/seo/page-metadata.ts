@@ -83,16 +83,29 @@ async function withDeadline<T>(task: Promise<T>): Promise<T> {
 /** Mounted only in the deployment entry point. The test can inject a shell without production credentials. */
 export function createPageMetadataRouter(loadShell: () => Promise<string>) {
   const router = Router();
-  router.get(["/", "/about", "/services", "/privacy", "/terms", "/shipping-returns", "/green-spaces", "/shop", "/plants/:slug", "/green-spaces/:slug"], async (request, response) => {
+  router.get([
+    "/",
+    "/ar",
+    "/about",
+    "/services",
+    "/privacy",
+    "/terms",
+    "/shipping-returns",
+    "/green-spaces",
+    "/shop",
+    "/plants/:slug",
+    "/green-spaces/:slug"
+  ], async (request, response) => {
     response.setHeader("Cache-Control", "no-store");
-    const language: PublicLanguage = request.query.lang === "ar" ? "ar" : "en";
+    const isArabicHome = request.path.replace(/\/+$/, "") === "/ar";
+    const language: PublicLanguage = isArabicHome ? "ar" : request.query.lang === "ar" ? "ar" : "en";
     let shell: string;
     try { shell = await loadShell(); if (!shell.includes('id="root"') || !shell.includes("</head>")) throw new Error("Invalid built HTML shell"); }
     catch { response.setHeader("Retry-After", "5"); response.status(503).type("text/plain").send("QLeaves is temporarily unavailable. Please try again."); return; }
     const send = (status: number, metadata: PageMetadata) => { response.status(status).type("html").send(renderPageShell(shell, metadata, request.originalUrl)); };
     const missing = () => send(404, { title: language === "ar" ? "الصفحة غير موجودة" : "Page not found", description: language === "ar" ? "الصفحة غير موجودة." : "This QLeaves page does not exist.", language, noIndex: true });
     try {
-      const pagePath = request.path === "/" ? "/" : request.path.replace(/\/$/, "");
+      const pagePath = isArabicHome ? "/" : request.path === "/" ? "/" : request.path.replace(/\/$/, "");
       const staticPage = publicPageSeo(pagePath, language);
       if (staticPage) {
         const structuredData = pagePath === "/services" ? [{ "@context": "https://schema.org", "@type": "Service", "@id": `${SITE_URL}/services#service`, name: staticPage.title, description: staticPage.description, provider: { "@id": `${SITE_URL}/#organization` }, areaServed: { "@type": "Country", name: "Qatar" }, url: `${SITE_URL}/services` }] : [];

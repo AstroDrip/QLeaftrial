@@ -1,13 +1,154 @@
 services:
+  # Public browser-facing frontend. All browser API requests stay same-origin at /api/*.
   - type: web
-    name: qleaves-staging
+    name: qleaves-staging-web
+    runtime: static
+    autoDeployTrigger: "off"
+    buildCommand: node scripts/verify-render-staging.mjs --static && node scripts/verify-render-static-route-config.mjs && npm ci --include=dev && node apps/api/scripts/check-migrations.mjs && npm run typecheck && npm run catalog:generate:release -w @qleaves/api && npm run build && node --test scripts/prepare-render-static-homepage.test.mjs scripts/verify-render-static-fallback.test.mjs scripts/verify-render-static-headers.test.mjs scripts/verify-render-static-build-parity.test.mjs scripts/verify-render-build-artifacts.test.mjs scripts/verify-render-static-catalogue.test.mjs scripts/verify-render-static-catalogue.integration.test.mjs scripts/verify-render-static-route-config.test.mjs && node scripts/prepare-render-static-homepage.mjs && node scripts/verify-render-build-artifacts.mjs
+    staticPublishPath: ./apps/web/dist
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://qleaves-staging-api.onrender.com/api/*
+      - type: rewrite
+        source: /sitemap.xml
+        destination: https://qleaves-staging-api.onrender.com/sitemap.xml
+      - type: rewrite
+        source: /ar
+        destination: https://qleaves-staging-api.onrender.com/ar
+      - type: rewrite
+        source: /about
+        destination: https://qleaves-staging-api.onrender.com/about
+      - type: rewrite
+        source: /services
+        destination: https://qleaves-staging-api.onrender.com/services
+      - type: rewrite
+        source: /privacy
+        destination: https://qleaves-staging-api.onrender.com/privacy
+      - type: rewrite
+        source: /terms
+        destination: https://qleaves-staging-api.onrender.com/terms
+      - type: rewrite
+        source: /shipping-returns
+        destination: https://qleaves-staging-api.onrender.com/shipping-returns
+      - type: rewrite
+        source: /shop
+        destination: https://qleaves-staging-api.onrender.com/shop
+      - type: rewrite
+        source: /blog
+        destination: https://qleaves-staging-api.onrender.com/blog
+      - type: rewrite
+        source: /blog/*
+        destination: https://qleaves-staging-api.onrender.com/blog/*
+      - type: rewrite
+        source: /plants/*
+        destination: https://qleaves-staging-api.onrender.com/plants/*
+      # Preserve historical image URLs using the real WebP target. The source aliases do not
+      # exist in the publish directory, so Render rewrites to the target and keeps image/webp MIME.
+      - type: rewrite
+        source: /media/plants/house-plant.jpg
+        destination: /media/plants/schefflera-640.webp
+      - type: rewrite
+        source: /media/plants/fiddle-leaf-fig.jpg
+        destination: /media/plants/schefflera-640.webp
+      - type: rewrite
+        source: /media/plants/snake-plant.jpg
+        destination: /media/plants/sansevieria-snake-plant-big-size-640.webp
+      - type: rewrite
+        source: /media/plants/monstera-deliciosa.jpg
+        destination: /media/plants/monstera-deliciosa-big-size-120-cm-640.webp
+      - type: rewrite
+        source: /media/plants/aloe-vera.jpg
+        destination: /media/plants/aloe-vera-640.webp
+      - type: rewrite
+        source: /media/plants/peace-lily.jpg
+        destination: /media/plants/peace-lily-big-size-640.webp
+      # Existing files are served by the CDN first. Route remaining page paths to the API shell,
+      # which returns 404 for missing file-like assets instead of returning index.html as JavaScript/CSS.
+      - type: rewrite
+        source: /*
+        destination: https://qleaves-staging-api.onrender.com/*
+    envVars:
+      - key: NODE_VERSION
+        value: 24.23.0
+      - key: QLEAVES_DATABASE_PROVIDER
+        value: postgresql
+      - key: QLEAVES_STAGING
+        value: "1"
+      - key: QLEAVES_STAGING_ORIGIN
+        sync: false
+      - key: QLEAVES_STAGING_API_ORIGIN
+        sync: false
+      - key: QLEAVES_STAGING_PROJECT_REF
+        sync: false
+      - key: QLEAVES_LIVE_PROJECT_REF
+        sync: false
+      - key: QLEAVES_REQUIRE_CATALOGUE
+        value: "1"
+      - key: QLEAVES_DATABASE_CA
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: PUBLIC_SITE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=(self)
+      # Keep the CDN-served SPA shell aligned with the API's existing report-only CSP.
+      - path: /*
+        name: Content-Security-Policy-Report-Only
+        value: "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co; font-src 'self' data:; report-uri /api/v1/security/csp-report"
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+      - path: /catalogue/*
+        name: Cache-Control
+        value: public, max-age=60, stale-while-revalidate=86400
+      - path: /
+        name: Cache-Control
+        value: no-cache
+      - path: /media/*
+        name: Cache-Control
+        value: public, max-age=86400
+      - path: /maps/*
+        name: Cache-Control
+        value: public, max-age=86400
+
+  # API and server-rendered page metadata. This service does not serve the SPA assets.
+  - type: web
+    name: qleaves-staging-api
     runtime: node
     region: singapore
     plan: 0.5c-512mb
     autoDeployTrigger: "off"
     healthCheckPath: /api/v1/ready
-    buildCommand: node scripts/verify-render-staging.mjs && node scripts/verify-vercel-env.mjs && npm ci --include=dev && node apps/api/scripts/check-migrations.mjs && npm run typecheck && npm run catalog:generate:release -w @qleaves/api && npm run build
-    startCommand: node scripts/verify-render-staging.mjs && node apps/api/dist/server.js
+    buildCommand: node scripts/verify-render-staging.mjs --api && npm ci --include=dev && node apps/api/scripts/check-migrations.mjs && npm run typecheck && npm run catalog:generate:release -w @qleaves/api && npm run build && node scripts/verify-render-build-artifacts.mjs
+    startCommand: node scripts/verify-render-staging.mjs --api && node apps/api/dist/server.js
     envVars:
       - key: NODE_VERSION
         value: 24.23.0
@@ -20,6 +161,8 @@ services:
       - key: QLEAVES_STAGING
         value: "1"
       - key: QLEAVES_STAGING_ORIGIN
+        sync: false
+      - key: QLEAVES_STAGING_API_ORIGIN
         sync: false
       - key: QLEAVES_STAGING_PROJECT_REF
         sync: false
@@ -35,6 +178,8 @@ services:
         sync: false
       - key: SUPABASE_PRODUCT_IMAGE_BUCKET
         sync: false
+      - key: SUPABASE_BLOG_IMAGE_BUCKET
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: DIRECT_URL
@@ -45,49 +190,28 @@ services:
         sync: false
       - key: RATE_LIMIT_SALT
         generateValue: true
-      - fromGroup: qleaves-staging-worker
-  - type: cron
-    name: qleaves-staging-outbox
-    runtime: node
-    region: singapore
-    plan: 0.5c-512mb
-    autoDeployTrigger: "off"
-    schedule: "*/5 * * * *"
-    buildCommand: node --check scripts/run-render-cron.mjs
-    startCommand: node scripts/verify-render-staging.mjs --worker && node scripts/run-render-cron.mjs
-    envVars:
-      - key: NODE_VERSION
-        value: 24.23.0
-      - key: QLEAVES_STAGING
-        value: "1"
-      - key: QLEAVES_STAGING_ORIGIN
+      - key: GOOGLE_SHEETS_ID
         sync: false
-      - key: QLEAVES_WORKER_URL
+      - key: QLEAVES_STAGING_SHEET_ID
         sync: false
-      - fromGroup: qleaves-staging-worker
+      - key: QLEAVES_LIVE_SHEET_ID
+        sync: false
+      - key: GOOGLE_SERVICE_ACCOUNT_EMAIL
+        sync: false
+      - key: GOOGLE_PRIVATE_KEY
+        sync: false
+      - key: GOOGLE_SHEETS_TAB
+        sync: false
+      - key: EMAIL_PROVIDER_API_KEY
+        sync: false
+      - key: ORDER_NOTIFICATION_EMAIL
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: FAWRAN_RECIPIENT_NAME
+        sync: false
+      - key: FAWRAN_RECIPIENT_IDENTIFIER
+        sync: false
 
-  - type: cron
-    name: qleaves-staging-storage-cleanup
-    runtime: node
-    region: singapore
-    plan: 0.5c-512mb
-    autoDeployTrigger: "off"
-    schedule: "0 3 * * *"
-    buildCommand: node --check scripts/run-render-cron.mjs
-    startCommand: node scripts/verify-render-staging.mjs --worker && node scripts/run-render-cron.mjs --cleanup
-    envVars:
-      - key: NODE_VERSION
-        value: 24.23.0
-      - key: QLEAVES_STAGING
-        value: "1"
-      - key: QLEAVES_STAGING_ORIGIN
-        sync: false
-      - key: QLEAVES_WORKER_URL
-        sync: false
-      - fromGroup: qleaves-staging-worker
-
-envVarGroups:
-  - name: qleaves-staging-worker
-    envVars:
-      - key: CRON_SECRET
-        generateValue: true
+  # Scheduled workers are intentionally not provisioned by Patch 01.
+  # Enable the outbox only after the separate staging API has passed its end-to-end checks.

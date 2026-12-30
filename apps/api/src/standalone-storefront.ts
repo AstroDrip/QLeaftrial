@@ -54,3 +54,52 @@ export function mountStandaloneStorefront(app: Express, directory: string) {
     return res.sendFile(index);
   });
 }
+/**
+ * Render split-hosting fallback: the Static Site serves real files from its CDN,
+ * while this API service returns the SPA shell only for browser page navigations.
+ * File-like misses (for example hashed .js/.css assets) must stay real 404s.
+ */
+// Keep this route list aligned with the public and admin routes in apps/web/src/app/router.tsx.
+// Product and blog routes are also handled by the server-rendered metadata router when enabled.
+const standaloneSpaPaths = new Set([
+  "/",
+  "/ar",
+  "/review",
+  "/shop",
+  "/cart",
+  "/checkout",
+  "/privacy",
+  "/terms",
+  "/shipping-returns",
+  "/about",
+  "/services",
+  "/blog",
+  "/admin/login",
+  "/admin",
+  "/admin/products",
+  "/admin/orders",
+  "/admin/sales",
+  "/admin/invoices",
+  "/admin/reviews",
+  "/admin/blog",
+]);
+
+function isKnownStandaloneSpaPath(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  if (standaloneSpaPaths.has(path)) return true;
+  if (/^\/admin(?:\/.*)?$/.test(path)) return true; // The React admin wildcard redirects to /admin.
+  return /^\/(?:plants|blog|order|invoice)\/[^/]+$/.test(path);
+}
+
+export function mountStandaloneShellFallback(app: Express, directory: string) {
+  const index = resolve(resolve(directory), "index.html");
+  accessSync(index);
+  app.get("/{*path}", (req, res, next) => {
+    if (/\.[a-z\d]+$/i.test(req.path) || !req.accepts("html")) return next();
+    res.setHeader("Cache-Control", "no-cache");
+    if (req.path.startsWith("/invoice/")) res.setHeader("Referrer-Policy", "no-referrer");
+    // Return the app shell for unknown browser URLs so React can render its NotFoundPage,
+    // but preserve the real HTTP 404 status instead of creating a search-engine soft 404.
+    return res.status(isKnownStandaloneSpaPath(req.path) ? 200 : 404).sendFile(index);
+  });
+}

@@ -8,9 +8,18 @@ import { loggedInAgent, resetDatabase, seededProduct } from "./helpers";
 
 // Admin changes only from the QLeaves site: a page on another site cannot use the admin's cookie to change things.
 describe("same-origin check on admin and sign-in changes", () => {
-  const environment = process.env.NODE_ENV;
+  const originalEnvironment = {
+    NODE_ENV: process.env.NODE_ENV,
+    QLEAVES_STAGING: process.env.QLEAVES_STAGING,
+    ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS,
+  };
   beforeEach(resetDatabase);
-  afterEach(() => { process.env.NODE_ENV = environment; });
+  afterEach(() => {
+    for (const [key, value] of Object.entries(originalEnvironment)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
   afterAll(() => closePool());
 
   it("refuses an admin change sent from another site, and allows the QLeaves site, localhost in development and scripts", async () => {
@@ -28,11 +37,11 @@ describe("same-origin check on admin and sign-in changes", () => {
     expect((await patch({ Referer: "https://evil.example/page" })).status).toBe(403);
     expect((await patch({ Origin: "null" })).status).toBe(403);
 
-    expect((await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[product.id])).priceQar).toBe(product.priceQar);
+    expect((await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1", [product.id])).priceQar).toBe(product.priceQar);
     expect((await patch({ Origin: "https://qleaves.qa" })).status).toBe(200);
     expect((await patch({ Origin: "http://localhost:5173" })).status).toBe(200);
     expect((await patch({})).status).toBe(200);
-    expect((await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[product.id])).priceQar).toBe(215);
+    expect((await requireRow<ProductRow>("SELECT * FROM public.\"Product\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1", [product.id])).priceQar).toBe(215);
   });
 
   it("does not trust localhost in production, but trusts the site's own host", async () => {
@@ -42,6 +51,18 @@ describe("same-origin check on admin and sign-in changes", () => {
     expect(fromLocalhost.status).toBe(403);
     const ownHost = await request(app).post("/api/v1/auth/logout").set("Origin", "https://preview-abc.vercel.app").set("X-Forwarded-Host", "preview-abc.vercel.app");
     expect(ownHost.status).not.toBe(403);
+  });
+
+  it("does not implicitly trust production origins from Render staging", async () => {
+    process.env.NODE_ENV = "production";
+    process.env.QLEAVES_STAGING = "1";
+    process.env.ALLOWED_ORIGINS = "https://qleaves-staging-web.onrender.com";
+    const app = createApp();
+    const path = "/api/v1/auth/staging-origin-probe";
+    const staging = await request(app).post(path).set("Origin", "https://qleaves-staging-web.onrender.com");
+    const production = await request(app).post(path).set("Origin", "https://qleaves.qa");
+    expect(staging.status).not.toBe(403);
+    expect(production.status).toBe(403);
   });
 
   it("leaves reading and public routes alone", async () => {
