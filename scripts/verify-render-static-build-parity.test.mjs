@@ -33,7 +33,11 @@ test("checks production metadata, bilingual project, product, category, story, i
   const page = (canonical, language = "en", type = "article") => `<!doctype html><html lang="${language}"><head><title>Fixture | QLeaves</title><meta name="description" content="Fixture description"><meta name="robots" content="index, follow"><meta property="og:title" content="Fixture | QLeaves"><meta property="og:description" content="Fixture description"><meta property="og:type" content="${type}"><meta property="og:url" content="${canonical}"><meta property="og:image" content="https://qleaves.qa/media/fixture.webp"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Fixture | QLeaves"><meta name="twitter:description" content="Fixture description"><meta name="twitter:image" content="https://qleaves.qa/media/fixture.webp"><link rel="canonical" href="${canonical}">${collectAssetReferences(bootstrap).map(asset => asset.endsWith(".css") ? `<link rel="stylesheet" href="${asset}">` : `<script src="${asset}"></script>`).join("")}${extractHomeBootstrap(bootstrap) ? `<script type="application/json" id="qleaves-home-bootstrap">${JSON.stringify({ version: "v1", generatedAt: "2026-12-30T00:00:00.000Z", productCount: 1, products: [{ id: "p1", slug: "plant", priceQar: 100 }] })}</script>` : ""}</head><body><div id="root"></div></body></html>`;
   const projectEn = "https://qleaves.qa/green-spaces/office";
   const projectAr = `${projectEn}?lang=ar`;
-  const sitemap = `<?xml version="1.0"?><urlset><url><loc>${projectEn}</loc><xhtml:link hreflang="en-QA" href="${projectEn}"/><xhtml:link hreflang="ar-QA" href="${projectAr}"/></url><url><loc>https://qleaves.qa/green-spaces/story</loc></url><url><loc>https://qleaves.qa/plants/plant</loc></url><url><loc>https://qleaves.qa/shop?category=trees</loc></url></urlset>`;
+  const projectEntry = `<url><loc>${projectEn}</loc><xhtml:link hreflang="en-QA" href="${projectEn}"/><xhtml:link hreflang="ar-QA" href="${projectAr}"/></url>`;
+  const storyEntry = "<url><loc>https://qleaves.qa/green-spaces/story</loc></url>";
+  const productEntry = "<url><loc>https://qleaves.qa/plants/plant</loc></url>";
+  const categoryEntry = "<url><loc>https://qleaves.qa/shop?category=trees</loc></url>";
+  let sitemap = `<?xml version="1.0"?><urlset>${projectEntry}${storyEntry}${productEntry}${categoryEntry}</urlset>`;
   const calls = [];
   const fetchMock = async (input, init = {}) => {
     const url = new URL(input); calls.push(`${init.method ?? "GET"} ${url.origin}${url.pathname}${url.search}`);
@@ -64,6 +68,25 @@ test("checks production metadata, bilingual project, product, category, story, i
   await verifyDeployment("https://qleaves.qa", fetchMock, { apiOrigin: "https://qleaves-staging-api.onrender.com" });
   assert.ok(calls.includes(`GET https://qleaves.qa${projectAr.replace("https://qleaves.qa", "")}`));
   assert.ok(calls.includes(`GET https://qleaves-staging-api.onrender.com${projectAr.replace("https://qleaves.qa", "")}`));
+
+  // An empty published editorial-story collection is valid; the checker must
+  // still verify its required project, product and populated category pages.
+  sitemap = sitemap.replace(storyEntry, "");
+  calls.length = 0;
+  await verifyDeployment("https://qleaves.qa", fetchMock, { apiOrigin: "https://qleaves-staging-api.onrender.com" });
+  assert.ok(!calls.includes("GET https://qleaves.qa/green-spaces/story"));
+
+  // Test-only content cannot be treated as an eligible published story.
+  sitemap = sitemap.replace("</urlset>", "<url><loc>https://qleaves.qa/green-spaces/test-test</loc></url></urlset>");
+  calls.length = 0;
+  await verifyDeployment("https://qleaves.qa", fetchMock, { apiOrigin: "https://qleaves-staging-api.onrender.com" });
+  assert.ok(!calls.includes("GET https://qleaves.qa/green-spaces/test-test"));
+
+  const fullSitemap = sitemap;
+  for (const missingEntry of [projectEntry, productEntry, categoryEntry]) {
+    sitemap = fullSitemap.replace(missingEntry, "");
+    await assert.rejects(() => verifyDeployment("https://qleaves.qa", fetchMock, { apiOrigin: "https://qleaves-staging-api.onrender.com" }), /project with Arabic alternate, a published product and a populated category/);
+  }
 });
 
 function expectThrows(callback) { assert.throws(callback); }

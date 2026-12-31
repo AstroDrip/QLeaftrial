@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReviewSubmissionPage } from "./ReviewSubmissionPage";
@@ -20,9 +21,10 @@ const invitation = {
   expiresAt: "2027-06-01T00:00:00.000Z",
 };
 
-function renderPage() {
+function renderPage(strict = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><MemoryRouter><ReviewSubmissionPage /></MemoryRouter></QueryClientProvider>);
+  const page = <QueryClientProvider client={client}><MemoryRouter><ReviewSubmissionPage /></MemoryRouter></QueryClientProvider>;
+  return render(strict ? <StrictMode>{page}</StrictMode> : page);
 }
 
 describe("guest review submission page", () => {
@@ -65,5 +67,32 @@ describe("guest review submission page", () => {
     expect(await screen.findByRole("heading", { name: "Thank you for your review" })).toBeInTheDocument();
     expect(reviewApi.submitInvitation).toHaveBeenCalledTimes(1);
     expect(reviewApi.submitInvitation).toHaveBeenCalledWith({ token: TOKEN, rating: 5, body: "The plant arrived healthy and is growing new leaves." });
+  });
+
+  it("retains the one-time invitation token when React Strict Mode replays effects", async () => {
+    window.history.replaceState({}, "", `/review#token=${TOKEN}`);
+    renderPage(true);
+
+    expect(await screen.findByText("House Plant")).toBeInTheDocument();
+    expect(reviewApi.inspectInvitation).toHaveBeenCalledTimes(1);
+    expect(reviewApi.inspectInvitation).toHaveBeenCalledWith(TOKEN);
+    expect(window.location.hash).toBe("");
+  });
+
+  it("shows a submission error and allows the customer to retry", async () => {
+    window.history.replaceState({}, "", `/review#token=${TOKEN}`);
+    vi.mocked(reviewApi.submitInvitation).mockRejectedValueOnce(new Error("Connection lost"));
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("House Plant");
+    await user.click(screen.getByRole("radio", { name: "5 stars" }));
+    await user.type(screen.getByRole("textbox", { name: "Your review" }), "The plant arrived healthy and is growing new leaves.");
+    await user.click(screen.getByRole("button", { name: "Submit review" }));
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Submit review" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Submit review" }));
+    expect(await screen.findByRole("heading", { name: "Thank you for your review" })).toBeInTheDocument();
+    expect(reviewApi.submitInvitation).toHaveBeenCalledTimes(2);
   });
 });

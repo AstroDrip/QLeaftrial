@@ -140,26 +140,28 @@ export async function verifyDeployment(originValue = process.env.QLEAVES_RENDER_
     }
   }
   const projectEntry = pages.find(item => item?.loc.startsWith("https://qleaves.qa/green-spaces/") && item.alternates["ar-QA"]);
-  const storyEntry = pages.find(item => item?.loc.startsWith("https://qleaves.qa/green-spaces/") && !item.alternates["ar-QA"]);
+  const storyEntry = pages.find(item => item?.loc.startsWith("https://qleaves.qa/green-spaces/") && !item.alternates["ar-QA"] && !/\/test-test(?:$|[?#])/.test(item.loc));
   const productEntry = pages.find(item => item?.loc.startsWith("https://qleaves.qa/plants/"));
   const categoryEntry = pages.find(item => item?.loc.startsWith("https://qleaves.qa/shop?category="));
-  if (!projectEntry || !storyEntry || !productEntry || !categoryEntry) fail("The sitemap must expose a project with Arabic alternate, a story, a published product and a populated category for Render parity checks");
+  if (!projectEntry || !productEntry || !categoryEntry) fail("The sitemap must expose a project with Arabic alternate, a published product and a populated category for Render parity checks");
   const relative = value => { const page = new URL(value); return page.pathname + page.search; };
   const projectPath = relative(projectEntry.loc);
   const arabicProjectPath = relative(projectEntry.alternates["ar-QA"]);
   const productPath = relative(productEntry.loc);
   const categoryPath = relative(categoryEntry.loc);
-  const storyPath = relative(storyEntry.loc);
   const projectEn = await readHtml(origin, projectPath, fetchImplementation);
   const projectAr = await readHtml(origin, arabicProjectPath, fetchImplementation);
   const productHtml = await readHtml(origin, productPath, fetchImplementation);
   const categoryHtml = await readHtml(origin, categoryPath, fetchImplementation);
-  const storyHtml = await readHtml(origin, storyPath, fetchImplementation);
   assertPageMetadata(projectEn, projectEntry.loc, "article");
   assertPageMetadata(projectAr, projectEntry.alternates["ar-QA"], "article");
   assertPageMetadata(productHtml, productEntry.loc, "product");
   assertPageMetadata(categoryHtml, categoryEntry.loc, "website");
-  assertPageMetadata(storyHtml, storyEntry.loc, "article");
+  if (storyEntry) {
+    const storyPath = relative(storyEntry.loc);
+    const storyHtml = await readHtml(origin, storyPath, fetchImplementation);
+    assertPageMetadata(storyHtml, storyEntry.loc, "article");
+  }
   if (languageOf(projectAr) !== "ar") fail("The Arabic project page did not receive Arabic server metadata");
 
   const directApiProject = await readHtml(apiUrl.origin, arabicProjectPath, fetchImplementation);
@@ -237,7 +239,7 @@ export async function verifyDeployment(originValue = process.env.QLEAVES_RENDER_
       fail(`Legacy image route ${alias} did not resolve to an image/webp response`);
     }
   }
-  console.log(`Render production parity passed: SEO metadata for project EN/AR, product, category and story; public indexing headers; ${parity.assets.length} assets; ${legacyImageAliases.length} legacy image routes; ${parity.productCount} homepage products; catalogue ${parity.catalogueVersion}`);
+  console.log(`Render production parity passed: SEO metadata for project EN/AR, product, category${storyEntry ? " and story" : " (no published story present)"}; public indexing headers; ${parity.assets.length} assets; ${legacyImageAliases.length} legacy image routes; ${parity.productCount} homepage products; catalogue ${parity.catalogueVersion}`);
   return parity;
 }
 

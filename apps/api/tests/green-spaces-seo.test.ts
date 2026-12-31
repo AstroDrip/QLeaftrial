@@ -15,7 +15,7 @@ const article = (slug: string, extra: Partial<Parameters<typeof insertBlogFixtur
   language: "en", content: JSON.stringify([{ type: "paragraph", text: "Project details." }]), coverId: null, published: true,
   publishedAt: new Date("2025-10-10T12:00:00.000Z"), kind: "project" as const, project: JSON.stringify(project), ...extra,
 });
-const shell = "<!doctype html><html lang=\"en\"><head><title>QLeaves</title><meta name=\"description\" content=\"QLeaves\"><meta name=\"robots\" content=\"index, follow\"><meta property=\"og:title\" content=\"QLeaves\"><meta property=\"og:description\" content=\"QLeaves\"><meta property=\"og:type\" content=\"website\"><meta property=\"og:image\" content=\"https://qleaves.qa/brand/qleaves-share.png\"><meta property=\"og:locale\" content=\"en_QA\"><script type=\"application/ld+json\" data-qleaves-seo=\"true\">[]</script></head><body><div id=\"root\"></div></body></html>";
+const shell = "<!doctype html><html lang=\"en\"><head><title>QLeaves</title><meta name=\"description\" content=\"QLeaves\"><meta name=\"robots\" content=\"index, follow\"><meta property=\"og:title\" content=\"QLeaves\"><meta property=\"og:description\" content=\"QLeaves\"><meta property=\"og:type\" content=\"website\"><meta property=\"og:image\" content=\"https://qleaves.qa/brand/qleaves-share-life-in-every-leaf.svg\"><meta property=\"og:locale\" content=\"en_QA\"><script type=\"application/ld+json\" data-qleaves-seo=\"true\">[]</script></head><body><div id=\"root\"></div></body></html>";
 const app = createApp({ beforeRoutes: application => application.use(createPageMetadataRouter(async () => shell)) });
 function meta(html: string, name: string, key: "name" | "property" = "name") {
   return html.match(new RegExp(`<meta ${key}="${name}" content="([^"]*)"`))?.[1] ?? null;
@@ -36,11 +36,11 @@ describe("Green Spaces server-rendered SEO metadata", () => {
     expect(meta(response.text, "twitter:url")).toBe("https://qleaves.qa/green-spaces/office-project");
     expect(meta(response.text, "og:title", "property")).toBe("A Greener Office | QLeaves");
     expect(meta(response.text, "og:description", "property")).toBe(article("x").excerpt);
-    expect(meta(response.text, "og:image", "property")).toBe("https://qleaves.qa/brand/qleaves-share.png");
+    expect(meta(response.text, "og:image", "property")).toBe("https://qleaves.qa/brand/qleaves-share-life-in-every-leaf.svg");
     expect(meta(response.text, "twitter:card")).toBe("summary_large_image");
     expect(meta(response.text, "twitter:title")).toBe("A Greener Office | QLeaves");
     expect(meta(response.text, "twitter:description")).toBe(article("x").excerpt);
-    expect(meta(response.text, "twitter:image")).toBe("https://qleaves.qa/brand/qleaves-share.png");
+    expect(meta(response.text, "twitter:image")).toBe("https://qleaves.qa/brand/qleaves-share-life-in-every-leaf.svg");
     const graph = JSON.parse(response.text.match(/<script type="application\/ld\+json" data-qleaves-seo="true">([\s\S]*?)<\/script>/)?.[1] ?? "[]") as Array<Record<string, unknown>>;
     expect(graph).toContainEqual(expect.objectContaining({ "@type": "Article", headline: "A Greener Office", description: article("x").excerpt, inLanguage: "en" }));
   });
@@ -56,11 +56,11 @@ describe("Green Spaces server-rendered SEO metadata", () => {
     expect(meta(response.text, "twitter:url")).toBe("https://qleaves.qa/green-spaces/office-project-ar?lang=ar");
     expect(meta(response.text, "og:locale", "property")).toBe("ar_QA");
     expect(meta(response.text, "og:description", "property")).toBe("مساحة عمل هادئة بالنباتات.");
-    expect(meta(response.text, "og:image", "property")).toBe("https://qleaves.qa/brand/qleaves-share.png");
+    expect(meta(response.text, "og:image", "property")).toBe("https://qleaves.qa/brand/qleaves-share-life-in-every-leaf.svg");
     expect(meta(response.text, "twitter:card")).toBe("summary_large_image");
     expect(meta(response.text, "twitter:title")).toBe("مكتب أخضر | QLeaves");
     expect(meta(response.text, "twitter:description")).toBe("مساحة عمل هادئة بالنباتات.");
-    expect(meta(response.text, "twitter:image")).toBe("https://qleaves.qa/brand/qleaves-share.png");
+    expect(meta(response.text, "twitter:image")).toBe("https://qleaves.qa/brand/qleaves-share-life-in-every-leaf.svg");
     expect(response.text).toContain('hreflang="en-QA" href="https://qleaves.qa/green-spaces/office-project-ar"');
     expect(response.text).toContain('hreflang="ar-QA" href="https://qleaves.qa/green-spaces/office-project-ar?lang=ar"');
     const graph = JSON.parse(response.text.match(/<script type="application\/ld\+json" data-qleaves-seo="true">([\s\S]*?)<\/script>/)?.[1] ?? "[]") as Array<Record<string, unknown>>;

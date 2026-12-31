@@ -30,9 +30,9 @@ function resetRouteHead() {
   upsertMeta('meta[name="robots"]', { name: "robots", content: "index, follow" });
   for (const [property, content] of Object.entries({
     "og:title": "QLeaves", "og:description": description, "og:type": "website", "og:url": url.href,
-    "og:image": SITE_URL + "/brand/qleaves-share.png", "og:image:width": "1200", "og:image:height": "630",
+    "og:image": SITE_URL + "/brand/qleaves-share-life-in-every-leaf.svg", "og:image:width": "1200", "og:image:height": "630",
     "og:locale": params.get("lang") === "ar" ? "ar_QA" : "en_QA",
-    "twitter:card": "summary_large_image", "twitter:title": "QLeaves", "twitter:description": description, "twitter:image": SITE_URL + "/brand/qleaves-share.png", "twitter:url": url.href,
+    "twitter:card": "summary_large_image", "twitter:title": "QLeaves", "twitter:description": description, "twitter:image": SITE_URL + "/brand/qleaves-share-life-in-every-leaf.svg", "twitter:url": url.href,
   })) upsertMeta('meta[property="' + property + '"]', { property, content });
   document.head.querySelectorAll('link[data-qleaves-seo][rel="alternate"][hreflang]').forEach(node => node.remove());
   let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
@@ -42,7 +42,7 @@ function resetRouteHead() {
   if (script) { document.head.querySelector('meta[name="qleaves-server-route"]')?.remove(); script.textContent = serializeSchemaGraph([]); }
 }
 
-export function Seo({ title, description, path, image = "/brand/qleaves-share.png", noIndex = false, structuredData, pageLanguage, translated = true, preserveInitial = false }: {
+export function Seo({ title, description, path, image = "/brand/qleaves-share-life-in-every-leaf.svg", noIndex = false, structuredData, pageLanguage, translated = true, preserveInitial = false }: {
   title: string;
   description: string;
   path: string;
@@ -95,7 +95,7 @@ export function Seo({ title, description, path, image = "/brand/qleaves-share.pn
     upsertMeta('meta[name="twitter:url"]', { name: "twitter:url", content: canonicalUrl });
     // The default share image dimensions must not describe every product/article photograph.
     for (const [property, value] of [["og:image:width", "1200"], ["og:image:height", "630"]]) {
-      if (image === "/brand/qleaves-share.png") upsertMeta(`meta[property="${property}"]`, { property, content: value });
+      if (image === "/brand/qleaves-share-life-in-every-leaf.svg") upsertMeta(`meta[property="${property}"]`, { property, content: value });
       else document.head.querySelector(`meta[property="${property}"]`)?.remove();
     }
 

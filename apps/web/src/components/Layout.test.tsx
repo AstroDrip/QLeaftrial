@@ -61,12 +61,12 @@ describe("Layout", () => {
     const header = within(screen.getByTestId("site-header"));
     expect(header.getByRole("link", { name: /QLeaves home/ })).toHaveAttribute("href", "/");
     expect(header.getByRole("img", { name: "QLeaves" })).toBeInTheDocument();
-    expect(container.querySelector(".site-header__logo-full")).toHaveAttribute("src", "/brand/qleaves-logo-white.png");
+    expect(container.querySelector(".site-header__logo-full")).toHaveAttribute("src", "/brand/qleaves-logo-white-life-in-every-leaf.svg");
     // Phones get the same full logo, scaled; the icon-only variant is no longer loaded by the header.
     expect(container.querySelector(".site-header__logo-icon")).toBeNull();
     // The old typed wordmark is gone.
     expect(container.querySelector(".site-header__wordmark")).toBeNull();
-    expect(within(screen.getByTestId("site-footer")).getByRole("img", { name: "QLeaves" })).toHaveAttribute("src", "/brand/qleaves-logo-white.png");
+    expect(within(screen.getByTestId("site-footer")).getByRole("img", { name: "QLeaves — Life In Every Leaf" })).toHaveAttribute("src", "/brand/qleaves-logo-white-life-in-every-leaf.svg");
   });
 
   it("hides the cart destination when ordering is disabled", () => {

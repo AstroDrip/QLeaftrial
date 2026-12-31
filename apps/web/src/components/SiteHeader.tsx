@@ -153,7 +153,7 @@ export function SiteHeader() {
         <Link to="/" className="site-header__brand" aria-label="QLeaves home" lang="en" dir="ltr">
           {/* The brand kit's own artwork, never retyped: the full logo, reversed for the dark header. */}
           <span className="site-header__logo" role="img" aria-label={content.brand}>
-            <img className="site-header__logo-full" src="/brand/qleaves-logo-white.png" alt="" aria-hidden="true" width={140} height={49} />
+            <img className="site-header__logo-full" src="/brand/qleaves-logo-white-life-in-every-leaf.svg" alt="" aria-hidden="true" width={140} height={49} />
           </span>
         </Link>
         <nav aria-label={content.aria.primaryNavigation} className="site-header__nav" data-testid="primary-nav">

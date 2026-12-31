@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 694 242" role="img" aria-labelledby="title">
+  <title id="title">QLeaves — Life In Every Leaf</title>
+  <defs><clipPath id="logo-art"><rect width="694" height="211" /></clipPath></defs>
+  <image href="/brand/qleaves-logo.png" width="694" height="242" clip-path="url(#logo-art)" />
+  <text x="503" y="237" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" letter-spacing="1.4" fill="#111">Life In Every Leaf</text>
+</svg>

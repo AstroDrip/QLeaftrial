@@ -12,6 +12,7 @@ import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "../help
 
 const digest = (token: string) => createHash("sha256").update(token, "utf8").digest("hex");
 const key = () => createHash("sha256").update(linkSigningKey(), "utf8").digest();
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 function revealCiphertext(value: string): string {
   const [version, iv, tag, ciphertext] = value.split(".");
@@ -127,6 +128,30 @@ describe("order-level review invitations", () => {
     const responses = await Promise.all([submit(), submit()]);
     expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
     expect(await first<{ count: string }>(`SELECT count(*)::text AS count FROM public."Review" WHERE "orderId"=$1`, [purchase.orderId])).toMatchObject({ count: "1" });
+  });
+
+  it("accepts an optional image and rejects invalid rating or review text without consuming the invitation", async () => {
+    const purchase = await createDeliveredPurchase();
+    await request(purchase.app).post("/api/v1/review-invitations/submit").send({
+      token: purchase.token,
+      rating: 0,
+      body: "A valid length review that must still fail for rating.",
+    }).expect(400);
+    await request(purchase.app).post("/api/v1/review-invitations/submit").send({
+      token: purchase.token,
+      rating: 5,
+      body: "too short",
+    }).expect(400);
+    expect((await first<{ submittedAt: Date | null }>(`SELECT "submittedAt" FROM public."OrderReviewInvitation" WHERE "id"=$1`, [purchase.invite!.id]))?.submittedAt).toBeNull();
+
+    const submitted = await request(purchase.app).post("/api/v1/review-invitations/submit").send({
+      token: purchase.token,
+      rating: 5,
+      body: "The plant arrived in excellent condition and has settled in well.",
+      imageDataUrl: PNG,
+    }).expect(201);
+    const review = await first<ReviewRow>(`SELECT * FROM public."Review" WHERE "id"=$1`, [submitted.body.id]);
+    expect(review).toMatchObject({ rating: 5, published: false, imageUrl: PNG });
   });
 
   it("revokes unused invitations on re-open, creates a fresh token on re-delivery, and does not re-invite after submission", async () => {

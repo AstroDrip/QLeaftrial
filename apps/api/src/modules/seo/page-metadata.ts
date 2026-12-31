@@ -13,7 +13,7 @@ import { optionalOrderingSetting } from "./optional-settings.js";
 
 export type PageMetadata = { title: string; description: string; path?: string; language: PublicLanguage; translated?: boolean; noIndex?: boolean; image?: string; type?: "product" | "article" | "website"; structuredData?: unknown[] };
 const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-const shareImage = SITE_URL + "/brand/qleaves-share.png";
+const shareImage = SITE_URL + "/brand/qleaves-share-life-in-every-leaf.svg";
 function publicImage(value?: string | null) {
   try { const url = new URL(value || shareImage, SITE_URL); return ["https:", "http:"].includes(url.protocol) ? url.href : shareImage; } catch { return shareImage; }
 }

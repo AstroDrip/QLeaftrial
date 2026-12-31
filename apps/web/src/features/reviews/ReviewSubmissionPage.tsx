@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Seo } from "../../components/Seo";
 import { useSiteLanguage } from "../../app/providers";
@@ -20,6 +20,7 @@ function readInvitationToken(): string | null {
 
 export function ReviewSubmissionPage() {
   const { isArabic } = useSiteLanguage();
+  const invitationToken = useRef<string | null | undefined>(undefined);
   const [token, setToken] = useState<string | null>(null);
   const [tokenRead, setTokenRead] = useState(false);
   const [rating, setRating] = useState(0);
@@ -30,7 +31,10 @@ export function ReviewSubmissionPage() {
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
-    setToken(readInvitationToken());
+    // Strict Mode replays effects in development. Cache the one-time fragment
+    // read so the second setup cannot lose the token after the URL is cleaned.
+    if (invitationToken.current === undefined) invitationToken.current = readInvitationToken();
+    setToken(invitationToken.current);
     setTokenRead(true);
   }, []);
 

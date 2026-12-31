@@ -40,6 +40,22 @@ describe("blog content management", () => {
     const request = fetchMock.mock.calls.find(([, init]) => init?.method === "POST")![1]!;
     expect(JSON.parse(String(request.body))).toMatchObject({ title: "New fixture", slug: "new-fixture", published: false, author: "", coverId: null });
   });
+  it("starts a distinct project draft with project details", async () => {
+    const fetchMock = setup();
+    await userEvent.click(screen.getByRole("button", { name: "New project" }));
+    expect(screen.getByRole("group", { name: "New project" })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Title"), "Office planting");
+    await userEvent.click(screen.getByRole("button", { name: "Save project" }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
+    const request = fetchMock.mock.calls.find(([, init]) => init?.method === "POST")![1]!;
+    expect(JSON.parse(String(request.body))).toMatchObject({
+      title: "Office planting",
+      slug: "office-planting",
+      kind: "project",
+      published: false,
+      project: { sector: "office", productIds: [], beforeId: null, afterId: null },
+    });
+  });
   it("previews draft formatting through private image routes and explicitly publishes on save", async () => {
     const fetchMock = setup([article]);
     await userEvent.click(await screen.findByRole("button", { name: "Fixture article · Draft" }));
