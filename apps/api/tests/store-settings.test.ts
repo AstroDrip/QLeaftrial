@@ -1,5 +1,5 @@
 import { first } from "../src/lib/db-query.js";
-import type { AdminAuditLogRow, AdminUserRow, StoreSettingsRow, OrderRow } from "../src/lib/db-rows.js";
+import type { AdminAuditLogRow, AdminUserRow, StoreSettingsRow, OrderRow, ProductRow } from "../src/lib/db-rows.js";
 import { requireRow, fixtureWriteRow, fixtureCount } from "./sql-fixtures.js";
 import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
@@ -81,6 +81,7 @@ describe("storefront ordering settings", () => {
 
   it("requires owner confirmation of the delivery charge even when older pages send a fee", async () => {
     const product = await seededProduct("house-plant");
+    await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"priceQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[100,new Date(),product.id]);
     await fixtureWriteRow<StoreSettingsRow>("UPDATE public.\"StoreSettings\" SET \"deliveryFeeQar\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[20,new Date(),"storefront"]);
 
     const response = await request(createApp())

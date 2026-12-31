@@ -24,6 +24,12 @@ describe("relation-backed saved catalogue", () => {
     expect(catalogueListResponse([rare, premium], { category: "indoor-premium" }).items.map(item => item.id)).toEqual(["premium"]);
     expect(categoryCounts([rare, premium])).toEqual(expect.arrayContaining([expect.objectContaining({ category: "indoor", count: 2 }), expect.objectContaining({ category: "rare-exotic-plants", count: 1 })]));
   });
+  it("keeps Seasonal under Outdoor and includes its products in the Outdoor collection", () => {
+    const seasonal = product("seasonal", { category: "seasonal", categoryParent: "outdoor", categorySortOrder: 1 });
+    expect(catalogueListResponse([seasonal], { category: "seasonal" }).items.map(item => item.id)).toEqual(["seasonal"]);
+    expect(catalogueListResponse([seasonal], { category: "outdoor" }).items.map(item => item.id)).toEqual(["seasonal"]);
+    expect(categoryCounts([seasonal])).toEqual(expect.arrayContaining([expect.objectContaining({ category: "outdoor", count: 1 }), expect.objectContaining({ category: "seasonal", count: 1 })]));
+  });
   it("keeps legacy snapshot products available without using legacy classifications", () => {
     const legacy = product("legacy", { category: "Indoor Plants", categoryAr: "تصنيف قديم", categorySortOrder: undefined, categoryParent: undefined });
     expect(catalogueListResponse([legacy], {}).items[0].category).toBe("");

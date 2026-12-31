@@ -1,47 +1,24 @@
-# Render production deployment
+# Render staging deployment
 
-Render is the intended production website host for `https://qleaves.qa`. The Static Site publishes `apps/web/dist`; the Node/Express service handles `/api/*`, `/sitemap.xml`, and server-rendered SEO routes. Both services must deploy the same commit. Keep manual deploys enabled. The existing resource names (`qleaves-staging-web` and `qleaves-staging-api`) are legacy identities; this Blueprint preserves them to avoid creating replacement services or changing their assigned hostnames. Static rewrites continue to target the existing API hostname.
+Render is a staging workstream only. It is not the production host and must not receive production database, Storage, email, Google Sheets, Fawran or worker credentials. Do not create services or deploy without owner approval.
 
-## Source-controlled configuration
+## Source configuration
 
-The Blueprint keeps the Singapore API region, `0.5c-512mb` plan, `/api/v1/ready` health check, static asset cache rules, route order, legacy image rewrites, and final API catch-all. The Static Site declares `qleaves.qa` and `www.qleaves.qa`; verify in Render that `www` redirects permanently to the apex and that TLS is active. The Static Site no longer emits a global `X-Robots-Tag: noindex, nofollow`. The API runs with `NODE_ENV=production`, `PUBLIC_SITE_URL=https://qleaves.qa`, and `ALLOWED_ORIGINS=https://qleaves.qa`.
+The Blueprint retains `qleaves-staging-web` (free Static Site) and `qleaves-staging-api` (Node API, Singapore, `0.5c-512mb`). Both have `autoDeployTrigger: off`. The Static Site rewrites `/api/*`, sitemap and page routes to the staging API hostname and has no custom domains. The Static Site and API responses carry `X-Robots-Tag: noindex, nofollow`.
 
-Build commands inspect migration state and generate the catalogue, but do not apply migrations or seed data. Catalogue generation uses a PostgreSQL read-only repeatable-read transaction. The build still needs database credentials. Configure the Static Site build with a verified read-only production DB login that cannot write, perform DDL, bypass RLS, or act as a superuser. This repository cannot establish whether such a login exists in the owner-controlled Supabase project. Do not reuse the API runtime credential for the build unless its least-privilege status has been independently verified.
+Both build and start commands run `scripts/verify-render-staging.mjs`. It requires explicit staging mode, distinct staging web/API origins, a separately provisioned 20-character staging Supabase project reference, a distinct live project reference for comparison, and credentials matching the staging reference. Static catalogue generation fails closed until an owner supplies staging database settings. The build only checks migration state and reads catalogue data; it never applies migrations. The new `9u_manual_customer_story_consent` migration must be reviewed and applied to the isolated staging database before its read-only migration check can pass. Do not point it at production as a fallback.
 
-## Environment inventory
+The API health check is `/api/v1/ready`. No Render cron or worker is configured. The existing Vercel scheduled worker remains the production executor for notification, Sheets and review invitation jobs until an independently approved and tested replacement exists.
 
-Set values in the Render Dashboard from the current production environment. Never copy secret values into Git or logs.
+## Before an owner-approved staging deployment
 
-| Variable | Service | Required | Visibility | Purpose / value source |
-| --- | --- | --- | --- | --- |
-| `NODE_ENV` | API and Static Site build | Yes | Public configuration | `production`, set in Blueprint |
-| `NODE_VERSION`, `SKIP_INSTALL_DEPS` | Both | Yes | Non-secret | `24.23.0` and `true`, set in Blueprint; build scripts run `npm ci` themselves |
-| `QLEAVES_DATABASE_PROVIDER` | Both | Yes | Non-secret | `postgresql` |
-| `QLEAVES_REQUIRE_CATALOGUE` | Both | Yes | Non-secret | `1`; release builds must generate a real catalogue |
-| `QLEAVES_WEB_DIST` | API | Yes | Non-secret | `apps/web/dist`; API uses the built shell for SEO responses |
-| `PUBLIC_SITE_URL` | Both | Yes | Public configuration | `https://qleaves.qa`, set in Blueprint |
-| `ALLOWED_ORIGINS` | API and Static Site build | Yes | Public configuration | `https://qleaves.qa`, set in Blueprint |
-| `DATABASE_URL`, `DIRECT_URL` | Static Site build and API | Yes | Secret | Existing production Supabase; use restricted read-only credentials for build |
-| `QLEAVES_DATABASE_CA` | Both | Yes | Secret | Existing production Supabase verified CA |
-| `SUPABASE_URL` | API | Yes | Public identifier | Existing production Supabase project URL |
-| `SUPABASE_SECRET_KEY` | API | Yes | Secret | Existing server key; never expose to Vite |
-| `SUPABASE_SERVICE_ROLE_KEY` | API | Legacy fallback only | Secret | Keep only if existing production code/config still requires it; never expose to Vite |
-| `SUPABASE_PRODUCT_IMAGE_BUCKET`, `SUPABASE_BLOG_IMAGE_BUCKET` | API | Yes | Non-secret names | Existing production buckets and access model |
-| `RATE_LIMIT_SALT` | API | Yes | Secret | Preserve the current production value; do not generate a replacement |
-| `DB_POOL_MAX` | API | Optional | Non-secret | Leave unset unless a separately calculated connection budget justifies a bounded value |
-| `QLEAVES_STORAGE_MODE` | API | No in production | Non-secret | Production defaults to Supabase Storage and rejects local mode |
-| `PORT` | API | Render supplied | Non-secret | Render's listener port; Express binds to `0.0.0.0` |
-| `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM`, `ORDER_NOTIFICATION_EMAIL` | API | As configured | Secret / private | Existing production mail setup |
-| `GOOGLE_SHEETS_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY`, `GOOGLE_SHEETS_TAB` | API / current Vercel job | If existing job uses them | Secret / private | Preserve existing integration values |
-| `FAWRAN_RECIPIENT_NAME`, `FAWRAN_RECIPIENT_IDENTIFIER` | API | If configured | Business configuration | Preserve existing production payment instructions |
-| `CRON_SECRET`, `QLEAVES_WORKER_URL` | Existing Vercel job | If required | Secret / private | Keep the existing Vercel worker configuration unchanged |
-| `QLEAVES_ADMIN_SEED_PASSWORD`, `QLEAVES_ROTATION_PASSWORD` | One-off admin tooling only | No at runtime | Secret | Do not add to routine Render builds or runtime; use only the separately guarded owner procedure |
-| `VITE_QATAR_MAP_URL` | Static Site build | Optional | Public URL | Defaults to `/maps/qatar.pmtiles`; only set if the approved map source intentionally differs |
+1. Provision a separate staging Supabase project and staging-only Storage buckets/keys.
+2. Set the staging and live project references in Render. Set `SUPABASE_URL`, `DATABASE_URL` and `DIRECT_URL` only to the staging project. For the API, provide staging-only service keys and a new random `RATE_LIMIT_SALT`.
+3. Do not provide production email, Sheets, payment recipient, worker or customer data credentials. Keep `QLEAVES_WORKER_URL` unset.
+4. Review the staging deployment and verify noindex, API rewrites, metadata routes, static assets and missing-file 404 behaviour before any use.
 
-Authentication sessions and review invitation encryption use existing application secrets and database state. Preserve the current production signing/encryption values wherever the source consumers require them; do not rotate them as part of this host migration. Do not add a Render worker or cron: `vercel.json` still schedules `/api/v1/internal/worker?cleanup=1` daily at `0 3 * * *`. Confirm that existing Vercel production environment and schedule remain active until a separately reviewed job cutover.
+No dashboard values, service creation, database migration, DNS change or deployment was performed for this source change.
 
-## Release checks and order
+## Vercel deployment freeze
 
-Run `node scripts/verify-render-production.mjs --api` and `--static` in their respective Render environments. Run `node scripts/verify-render-static-build-parity.mjs` after both services deploy the same commit. The parity verifier checks individual project pages in English and Arabic, product/category/story metadata, sitemap, health, rewrites, assets, redirects, and real 404s. It must be run against the actual production domain before publication; local mock tests are not live verification.
-
-Before release, an owner with Render/Supabase access must verify: the assigned API hostname matches `render.yaml`; API readiness succeeds against the current schema; the Static Site build DB login is read-only and least-privileged; both services use the exact production Supabase project and current secrets; Storage CORS allows the apex origin; Vercel's worker remains unchanged; and DNS/TLS/`www` redirect behavior is correct. Deploy the API first, then the Static Site from the same commit. This repository change does not deploy services, change DNS, modify Supabase, run migrations, or prove the public domain is live on Render.
+The owner must disable automatic production deployments, preview deployments and Git deployment hooks in Vercel settings. A source change cannot guarantee those external controls. Keep the currently serving Vercel deployment, `qleaves.qa` routing and scheduled worker in place until the replacement and scheduler have passed review and the owner approves cutover.

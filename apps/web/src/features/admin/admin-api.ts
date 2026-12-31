@@ -281,6 +281,8 @@ export interface AdminReview {
   sortOrder: number;
   published: boolean;
   createdAt: string;
+  publicationConsentAt: string | null;
+  publicationConsentBy: string | null;
 }
 
 export interface ReviewInput {
@@ -292,6 +294,7 @@ export interface ReviewInput {
   location: string | null;
   label: string | null;
   published: boolean;
+  permissionConfirmed?: boolean;
   imageDataUrl?: string;
   removeImage?: boolean;
 }
@@ -528,10 +531,14 @@ export const adminApi = {
     }),
   reviews: async (): Promise<AdminReview[]> =>
     (await request<{ items: AdminReview[] }>("/admin/reviews")).items,
+  createReview: (input: ReviewInput): Promise<AdminReview> =>
+    request<AdminReview>("/admin/reviews", { method: "POST", body: JSON.stringify(input) }),
   updateReview: (id: string, input: Partial<ReviewInput>): Promise<AdminReview> =>
     request<AdminReview>(`/admin/reviews/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   deleteReview: (id: string): Promise<void> =>
     request<void>(`/admin/reviews/${id}`, { method: "DELETE" }),
+  moveReview: (id: string, direction: "up" | "down"): Promise<void> =>
+    request<void>(`/admin/reviews/${id}/move`, { method: "POST", body: JSON.stringify({ direction }) }),
   dashboard: (): Promise<AdminDashboard> =>
     request<AdminDashboard>("/admin/dashboard"),
   sheetsStatus: (): Promise<{ configured: boolean; tab?: string; sheetUrl?: string }> =>

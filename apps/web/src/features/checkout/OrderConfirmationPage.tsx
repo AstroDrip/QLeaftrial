@@ -65,7 +65,7 @@ export function OrderConfirmationPage() {
             <strong>{summary.subtotalQar} QAR</strong>
           </li>
         </ul>
-        <DeliveryLines />
+        <DeliveryLines subtotalQar={summary.subtotalQar} showSubtotal={false} />
       </div>
 
       <Link to="/shop" className="primary-button">

@@ -17,6 +17,16 @@ describe("GET /api/v1/health", () => {
     expect(response.headers["x-request-id"]).toBe("health_check-123");
   });
 
+  it("marks every response noindex in explicit Render staging mode", async () => {
+    vi.stubEnv("QLEAVES_STAGING", "1");
+    try {
+      const response = await request(createApp()).get("/api/v1/health");
+      expect(response.headers["x-robots-tag"]).toBe("noindex, nofollow");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("checks that the application schema is reachable", async () => {
     const response = await request(createApp()).get("/api/v1/ready");
 

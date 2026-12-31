@@ -15,6 +15,10 @@ export function createApp(options: { beforeRoutes?: (app: Express) => void } = {
 
   app.use(requestContext);
   app.use(compression({ threshold: 1024 }));
+  if (process.env.QLEAVES_STAGING === "1") app.use((_request, response, next) => {
+    response.setHeader("X-Robots-Tag", "noindex, nofollow");
+    next();
+  });
   options.beforeRoutes?.(app);
   app.use(siteRouter);
   app.use(express.json({ limit: "3mb" }));

@@ -60,7 +60,8 @@ describe("CheckoutPage", () => {
     const summary = screen.getByRole("heading", { name: "Order summary" }).parentElement!;
     expect(summary).toHaveTextContent("Delivery available");
     expect(summary).toHaveTextContent("Product subtotal20 QAR");
-    expect(summary).not.toHaveTextContent(/Free|to be confirmed|contact you/i);
+    expect(summary).toHaveTextContent(/final fee to be confirmed/i);
+    expect(summary).not.toHaveTextContent(/Free delivery|contact you/i);
     expect(screen.queryByTestId("delivery-charge-notice")).not.toBeInTheDocument();
   });
 
@@ -84,7 +85,7 @@ describe("CheckoutPage", () => {
     expect(screen.getByLabelText(/transfer reference/i)).toHaveValue("");
   });
 
-  it("keeps delivery owner-confirmed at both 149 and 150 QAR", async () => {
+  it("keeps delivery owner-confirmed at 149 and makes it free at 150 QAR", async () => {
     useCartStore.setState({ items: [plant(149)] });
     renderCheckout();
     expect(await screen.findByTestId("delivery-line")).toBeInTheDocument();
@@ -93,9 +94,9 @@ describe("CheckoutPage", () => {
     useCartStore.setState({ items: [plant(75, 2)] });
     renderCheckout();
     await screen.findByText("Al Khor", { selector: "option" });
-    expect(screen.getByTestId("delivery-line")).toBeInTheDocument();
+    expect(screen.getByTestId("delivery-line")).toHaveTextContent("Free delivery");
     const summary = screen.getByRole("heading", { name: "Order summary" }).parentElement!;
-    expect(summary).toHaveTextContent("Delivery available");
+    expect(summary).toHaveTextContent("Free delivery");
     expect(summary).toHaveTextContent("Product subtotal150 QAR");
   });
 
@@ -108,12 +109,12 @@ describe("CheckoutPage", () => {
     expect(screen.getByRole("button", { name: "Place order" })).toBeEnabled();
   });
 
-  it("does not offer free delivery on larger orders", async () => {
+  it("offers free delivery on larger orders", async () => {
     useCartStore.setState({ items: [plant(75, 2)] });
     renderCheckout();
 
     expect(await screen.findByTestId("delivery-line")).toBeInTheDocument();
-    expect(screen.queryByText(/unlocked free delivery/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId("delivery-line")).toHaveTextContent("Free delivery");
   });
 
   it("places a small order without sending any delivery charge", async () => {

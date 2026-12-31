@@ -7,13 +7,13 @@ import { createApp } from "../src/app";
 import { deliveryChargeToConfirm } from "../src/lib/delivery";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
 
-describe("owner-confirmed delivery charges for every new order", () => {
+describe("free delivery threshold and owner-confirmed lower charges", () => {
   beforeEach(resetDatabase);
   afterAll(() => closePool());
 
-  it("is to be confirmed regardless of merchandise value", () => {
+  it("requires confirmation below QAR 150 and is free at the inclusive threshold", () => {
     for (const subtotal of [0, 100, 149, 149.99]) expect(deliveryChargeToConfirm(subtotal)).toBe(true);
-    for (const subtotal of [150, 150.01, 151, 500]) expect(deliveryChargeToConfirm(subtotal)).toBe(true);
+    for (const subtotal of [150, 150.01, 151, 500]) expect(deliveryChargeToConfirm(subtotal)).toBe(false);
   });
 
   async function orderAt(priceQar: number, quantity = 1) {
@@ -28,10 +28,10 @@ describe("owner-confirmed delivery charges for every new order", () => {
     expect(below.body).toMatchObject({ subtotalQar: 149, deliveryFeeQar: 0, deliveryChargePending: true });
 
     const at = await orderAt(150);
-    expect(at.body).toMatchObject({ subtotalQar: 150, deliveryFeeQar: 0, deliveryChargePending: true });
+    expect(at.body).toMatchObject({ subtotalQar: 150, deliveryFeeQar: 0, deliveryChargePending: false });
 
     const above = await orderAt(151);
-    expect(above.body).toMatchObject({ subtotalQar: 151, deliveryChargePending: true });
+    expect(above.body).toMatchObject({ subtotalQar: 151, deliveryFeeQar: 0, deliveryChargePending: false });
   });
 
   it("ignores a delivery fee or flag sent by the browser", async () => {
@@ -59,9 +59,18 @@ describe("owner-confirmed delivery charges for every new order", () => {
     expect(stored.subtotalQar + stored.deliveryFeeQar).toBe(135);
   });
 
-  it("re-checks the rule when an unconfirmed order is edited, and keeps a confirmed charge", async () => {
+  it("does not allow a positive delivery fee once the server subtotal reaches QAR 150", async () => {
+    const placed = await orderAt(150);
+    expect(placed.body.deliveryChargePending).toBe(false);
+    const admin = await loggedInAgent();
+    const response = await admin.patch(`/api/v1/admin/orders/${placed.body.id}/delivery-fee`).send({ deliveryFeeQar: 15 });
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe("FREE_DELIVERY_APPLIES");
+  });
+
+  it("re-checks the rule when an unconfirmed order is edited, and keeps a confirmed charge below threshold", async () => {
     const placed = await orderAt(80, 2);
-    expect(placed.body).toMatchObject({ subtotalQar: 160, deliveryChargePending: true });
+    expect(placed.body).toMatchObject({ subtotalQar: 160, deliveryChargePending: false });
     const agent = await loggedInAgent();
     // Order-line ids are not sent to the customer; the admin list has them.
     const lineOf = async (orderId: string) => (await agent.get("/api/v1/admin/orders").expect(200)).body.items.find((item: { id: string }) => item.id === orderId).items[0];
@@ -76,5 +85,15 @@ describe("owner-confirmed delivery charges for every new order", () => {
     const kept = await agent.post(`/api/v1/admin/orders/${second.body.id}/accept-edited`)
       .send({ items: [{ orderItemId: secondLine.id, included: true, productId: secondLine.productId, quantity: 1 }] }).expect(200);
     expect(kept.body).toMatchObject({ deliveryFeeQar: 0, deliveryChargePending: false });
+  });
+
+  it("waives a previously confirmed fee when an edited subtotal crosses QAR 150", async () => {
+    const placed = await orderAt(80);
+    const admin = await loggedInAgent();
+    await admin.patch(`/api/v1/admin/orders/${placed.body.id}/delivery-fee`).send({ deliveryFeeQar: 15 }).expect(200);
+    const line = (await admin.get("/api/v1/admin/orders")).body.items.find((item: { id: string }) => item.id === placed.body.id).items[0];
+    const edited = await admin.post(`/api/v1/admin/orders/${placed.body.id}/accept-edited`)
+      .send({ items: [{ orderItemId: line.id, included: true, productId: line.productId, quantity: 2 }] }).expect(200);
+    expect(edited.body).toMatchObject({ subtotalQar: 160, deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: null });
   });
 });

@@ -1,5 +1,6 @@
-// Delivery is available across Qatar. The owner confirms the charge for every new order.
-// Keep the argument for existing API callers; merchandise value never determines a delivery fee.
-export function deliveryChargeToConfirm(_merchandiseSubtotalQar: number): boolean {
-  return true;
+// Free delivery is based on the server-calculated merchandise subtotal, before delivery fees.
+export const FREE_DELIVERY_THRESHOLD_QAR = 150;
+
+export function deliveryChargeToConfirm(merchandiseSubtotalQar: number): boolean {
+  return merchandiseSubtotalQar < FREE_DELIVERY_THRESHOLD_QAR;
 }

@@ -17,7 +17,7 @@ npm run setup
 
 ## Qatar storefront setup
 
-The admin dashboard stores the business registration and license identifiers, registered address, and customer-service contacts. Delivery is available. The internal order workflow requires confirmation of the delivery amount before payment is recorded.
+The admin dashboard stores the business registration and license identifiers, registered address, and customer-service contacts. Delivery is available. Orders below QAR 150 require delivery-fee confirmation before payment; orders at or above QAR 150 receive free delivery.
 
 The site supports Arabic and English and uses `https://qleaves.qa` as its canonical domain. A deployment owner must verify domain registration and valid HTTPS. Payment options are Cash on Delivery and manual Account Transfer; the application does not automatically verify bank payments. Website changes do not establish regulatory compliance; confirm licensing, agricultural requirements, disclosures, and policy wording with official Qatar authorities or a qualified adviser.
 
@@ -54,12 +54,12 @@ retired. Do not invent demo prices or restore inventory. For database backup and
 local restoration drills use `apps/api/scripts/backup.ts` (export and drill);
 Storage objects require their own backup. The historical recovery SQL, manifests
 and migrations are retained and must not be rewritten or run against an
-incompatible schema. Render hosting changes retain Supabase rather than copying
-production data to a new database.
+incompatible schema. Render staging requires a separate Supabase project; do not
+copy or expose production customer or order data there.
 
-The Vercel build verifies all 29 project-managed PostgreSQL migrations against the database migration ledger and stops if any migration is missing or has a different checksum. For destructive
-migrations, rehearse on a disposable database, verify backups and plan a
-coordinated application/database cutover before applying the migration.
+The reviewed baseline contained 30 project-managed PostgreSQL migrations through `9t_green_spaces_projects`; this source adds `9u_manual_customer_story_consent` as migration 31. It is not applied to Supabase. For destructive migrations, rehearse on a disposable database, verify backups and plan a coordinated application/database cutover before applying the migration.
+
+Vercel remains the currently serving production path. The owner must disable automatic production and preview Git deployments/hooks in Vercel settings while preserving the current deployment and scheduled worker. Render is a staging-only workstream: its services require separately provisioned staging credentials and must not use production data.
 
 ## SEO implementation
 

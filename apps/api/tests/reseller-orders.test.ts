@@ -32,7 +32,7 @@ describe("reseller order lifecycle", () => {
 
     expect(placed.body.items[0]).not.toHaveProperty("sku");
     expect(await requireRow<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1 LIMIT 1",[placed.body.id])).toMatchObject({ sku: product.sku, quantity: 5, unitPriceQar: product.priceQar });
-    expect(placed.body.deliveryChargePending).toBe(true);
+    expect(placed.body.deliveryChargePending).toBe(false);
 
     const replay = await request(createApp())
       .post("/api/v1/orders")
@@ -47,7 +47,6 @@ describe("reseller order lifecycle", () => {
     const agent = await loggedInAgent();
     const path = `/api/v1/admin/orders/${placed.body.id}`;
     await agent.patch(`${path}/status`).send({ status: "CONFIRMED" }).expect(200);
-    await agent.patch(`${path}/delivery-fee`).send({ deliveryFeeQar: 0 });
     await agent.patch(`${path}/status`).send({ status: "DELIVERED" }).expect(200);
     await agent.patch(`${path}/status`).send({ status: "DELIVERED" }).expect(200);
   });

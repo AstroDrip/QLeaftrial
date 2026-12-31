@@ -15,7 +15,9 @@ const valid = {
 };
 async function seedReview(input: Partial<ReviewRow> = {}) {
   const now = new Date();
-  return fixtureWriteRow<ReviewRow>(`INSERT INTO public."Review" ("id","customerName","body","rating","imageUrl","productId","orderItemId","reviewedAt","location","label","sortOrder","published","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13) RETURNING *`, [input.id ?? randomUUID(), input.customerName ?? valid.customerName, input.body ?? valid.body, input.rating ?? 5, input.imageUrl ?? null, input.productId ?? null, input.orderItemId ?? null, input.reviewedAt ?? null, input.location ?? null, input.label ?? null, input.sortOrder ?? 0, input.published ?? false, now]);
+  const consentAt = input.publicationConsentAt !== undefined ? input.publicationConsentAt : input.published ? now : null;
+  const consentBy = input.publicationConsentBy !== undefined ? input.publicationConsentBy : input.published ? "Fixture customer permission" : null;
+  return fixtureWriteRow<ReviewRow>(`INSERT INTO public."Review" ("id","customerName","body","rating","imageUrl","productId","orderItemId","reviewedAt","location","label","sortOrder","published","publicationConsentAt","publicationConsentBy","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15) RETURNING *`, [input.id ?? randomUUID(), input.customerName ?? valid.customerName, input.body ?? valid.body, input.rating ?? 5, input.imageUrl ?? null, input.productId ?? null, input.orderItemId ?? null, input.reviewedAt ?? null, input.location ?? null, input.label ?? null, input.sortOrder ?? 0, input.published ?? false, consentAt, consentBy, now]);
 }
 
 describe("customer reviews", () => {
@@ -49,13 +51,19 @@ describe("customer reviews", () => {
     expect(agent).toBeDefined();
   });
 
+  it("does not show an unconsented manual story even if an old row is marked published", async () => {
+    await seededProduct("house-plant");
+    await seedReview({ published: true, publicationConsentAt: null, publicationConsentBy: null });
+    expect((await request(createApp()).get("/api/v1/reviews")).body.items).toEqual([]);
+  });
+
   it("edits, publishes, unpublishes and deletes, and the public list follows each change", async () => {
     const agent = await loggedInAgent();
     const product = await seededProduct("house-plant");
     const created = await seedReview({ productId: product.id, location: "West Bay", label: null });
     expect((await request(createApp()).get("/api/v1/reviews")).body.items).toHaveLength(0);
 
-    const published = await agent.patch(`/api/v1/admin/reviews/${created.id}`).send({ published: true, rating: 5, reviewedAt: "2026-10-31" });
+    const published = await agent.patch(`/api/v1/admin/reviews/${created.id}`).send({ published: true, rating: 5, reviewedAt: "2026-10-31", permissionConfirmed: true });
     expect(published.body).toMatchObject({ published: true, rating: 5, reviewedAt: "2026-10-31" });
     expect((await request(createApp()).get("/api/v1/reviews")).body.items[0]).toMatchObject({ rating: 5, reviewedAt: "2026-10-31", location: "West Bay" });
 
@@ -69,7 +77,7 @@ describe("customer reviews", () => {
     expect((await agent.patch("/api/v1/admin/reviews/missing").send({ rating: 3 })).status).toBe(404);
   });
 
-  it("rejects invalid reviews with a readable message", async () => {
+  it("rejects invalid reviews and requires customer permission for manual publication", async () => {
     const agent = await loggedInAgent();
     for (const bad of [
       { ...valid, rating: 6 },
@@ -85,10 +93,10 @@ describe("customer reviews", () => {
       const response = await agent.patch("/api/v1/admin/reviews/missing").send(bad);
       expect([400,404]).toContain(response.status);
     }
-    const disabled = await agent.post("/api/v1/admin/reviews").send(valid);
-    expect(disabled.status).toBe(403);
-    expect(disabled.body.error.code).toBe("MANUAL_REVIEW_CREATION_DISABLED");
-    expect((await agent.get("/api/v1/admin/reviews")).body.items).toEqual([]);
+    const missingConsent = await agent.post("/api/v1/admin/reviews").send({ ...valid, published: true, permissionConfirmed: false });
+    expect(missingConsent.status).toBe(400);
+    const created = await agent.post("/api/v1/admin/reviews").send({ ...valid, published: false, permissionConfirmed: false }).expect(201);
+    expect(created.body).toMatchObject({ published: false, verifiedPurchase: false, publicationConsentAt: null });
   });
 
   it("stores a customer photo, replaces it and removes it", async () => {

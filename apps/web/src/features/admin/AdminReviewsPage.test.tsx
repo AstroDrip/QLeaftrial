@@ -12,6 +12,8 @@ vi.mock("./admin-api", () => ({
     products: vi.fn(),
     updateReview: vi.fn(),
     deleteReview: vi.fn(),
+    createReview: vi.fn(),
+    moveReview: vi.fn(),
   },
 }));
 
@@ -31,6 +33,8 @@ const review = (id: string, overrides: Partial<AdminReview> = {}): AdminReview =
   sortOrder: 0,
   published: true,
   createdAt: "2026-11-01T10:00:00.000Z",
+  publicationConsentAt: null,
+  publicationConsentBy: null,
   ...overrides,
 });
 
@@ -53,11 +57,11 @@ describe("AdminReviewsPage", () => {
   });
   afterEach(cleanup);
 
-  it("shows an empty state and historical reviews without reorder controls", async () => {
+  it("shows an empty state and manual stories with reorder controls", async () => {
     vi.mocked(adminApi.reviews).mockResolvedValueOnce([]);
     const first = renderPage();
-    expect(await screen.findByText(/no product reviews yet/i)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /add story|new story/i })).not.toBeInTheDocument();
+    expect(await screen.findByText(/no customer stories yet/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /add a story/i })).toBeInTheDocument();
     first.unmount();
 
     vi.mocked(adminApi.reviews).mockResolvedValue([review("a", { productName: "Monstera", location: "West Bay" }), review("b", { published: false })]);
@@ -65,10 +69,13 @@ describe("AdminReviewsPage", () => {
     const rows = await screen.findAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByText("Customer a")).toBeInTheDocument();
-    expect(within(rows[0]).getByText("Historical review")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("Manual story")).toBeInTheDocument();
     expect(within(rows[0]).getByText(/west bay · monstera/i)).toBeInTheDocument();
     expect(within(rows[1]).getByRole("button", { name: "Draft" })).toHaveAttribute("aria-pressed", "false");
-    expect(within(rows[0]).queryByRole("button", { name: /move/i })).not.toBeInTheDocument();
+    expect(within(rows[0]).getByRole("button", { name: "Move up" })).toBeInTheDocument();
+    vi.mocked(adminApi.moveReview).mockResolvedValue(undefined);
+    await userEvent.click(within(rows[0]).getByRole("button", { name: "Move up" }));
+    expect(adminApi.moveReview).toHaveBeenCalledWith("a", "up");
   });
 
   it("publishes and unpublishes", async () => {
@@ -82,6 +89,20 @@ describe("AdminReviewsPage", () => {
     expect(adminApi.updateReview).toHaveBeenCalledWith("a", { published: false });
     await user.click(within(rows[1]).getByRole("button", { name: "Draft" }));
     expect(adminApi.updateReview).toHaveBeenCalledWith("b", { published: true });
+  });
+
+  it("creates a manual draft and sends the recorded customer permission", async () => {
+    vi.mocked(adminApi.reviews).mockResolvedValue([]);
+    vi.mocked(adminApi.createReview).mockResolvedValue(review("new", { published: false, publicationConsentAt: "2026-12-01T00:00:00.000Z" }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "Add a story" }));
+    const form = screen.getByRole("form", { name: "Add a story" });
+    await user.type(within(form).getByLabelText("Customer name"), "New customer");
+    await user.type(within(form).getByLabelText(/Review text/), "This plant is thriving in my home and arrived carefully packaged.");
+    await user.click(within(form).getByLabelText(/customer gave permission/i));
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+    expect(adminApi.createReview).toHaveBeenCalledWith(expect.objectContaining({ customerName: "New customer", rating: 5, published: false, permissionConfirmed: true }));
   });
 
   it("asks twice before deleting", async () => {

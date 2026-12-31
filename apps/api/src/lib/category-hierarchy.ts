@@ -11,6 +11,7 @@ export const CATEGORY_TREE = [
   { slug: "jasmine-varieties-climbers", name: "Jasmine Varieties and Climbers", parentSlug: "outdoor", sortOrder: 2 },
   { slug: "trees", name: "Trees", parentSlug: "outdoor", sortOrder: 3 },
   { slug: "fruits-herbs", name: "Fruits and Herbs", parentSlug: "outdoor", sortOrder: 4 },
+  { slug: "seasonal", name: "Seasonal", parentSlug: "outdoor", sortOrder: 5 },
   { slug: "garden-materials", name: "Garden Tools and Materials", parentSlug: null, sortOrder: 3 },
 ] as const;
 

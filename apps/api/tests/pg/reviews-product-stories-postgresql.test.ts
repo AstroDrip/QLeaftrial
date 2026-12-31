@@ -18,12 +18,14 @@ async function addReview(input: {
   reviewedAt?: Date | null;
   customerName?: string;
   body?: string;
+  permissionConfirmed?: boolean;
 }) {
   const id = randomUUID();
+  const consentAt = input.published !== false && input.permissionConfirmed !== false ? new Date() : null;
   return fixtureWriteRow<ReviewRow>(
-    `INSERT INTO public."Review" ("id","customerName","body","rating","imageUrl","productId","orderItemId","reviewedAt","location","label","sortOrder","published","updatedAt")
-     VALUES ($1,$2,$3,$4,NULL,$5,$6,$7,NULL,NULL,0,$8,$9) RETURNING *`,
-    [id, input.customerName ?? `Customer ${id.slice(0, 8)}`, input.body ?? validBody, input.rating ?? 5, input.productId ?? null, input.orderItemId ?? null, input.reviewedAt ?? new Date(), input.published ?? true, new Date()],
+    `INSERT INTO public."Review" ("id","customerName","body","rating","imageUrl","productId","orderItemId","reviewedAt","location","label","sortOrder","published","publicationConsentAt","publicationConsentBy","updatedAt")
+     VALUES ($1,$2,$3,$4,NULL,$5,$6,$7,NULL,NULL,0,$8,$9,$10,$11) RETURNING *`,
+    [id, input.customerName ?? `Customer ${id.slice(0, 8)}`, input.body ?? validBody, input.rating ?? 5, input.productId ?? null, input.orderItemId ?? null, input.reviewedAt ?? new Date(), input.published ?? true, consentAt, consentAt ? "Fixture customer permission" : null, new Date()],
   );
 }
 
@@ -98,17 +100,24 @@ describe("customer product reviews and Customer Stories moderation", () => {
     expect((await request(app).get(`/api/v1/products/${product.id}/reviews`)).body.summary.reviewCount).toBe(0);
   });
 
-  it("does not allow admins to create manual Customer Stories", async () => {
+  it("creates manual Customer Stories only with permission and keeps them unpublished by default", async () => {
     const admin = await loggedInAgent();
-    const response = await admin.post("/api/v1/admin/reviews").send({
+    const denied = await admin.post("/api/v1/admin/reviews").send({ customerName: "Manual story", body: validBody, rating: 5, published: true, permissionConfirmed: false });
+    expect(denied.status).toBe(400);
+    const created = await admin.post("/api/v1/admin/reviews").send({
       customerName: "Manual story",
       body: validBody,
-      rating: 5,
-      published: true,
-    });
-    expect(response.status).toBe(403);
-    expect(response.body.error.code).toBe("MANUAL_REVIEW_CREATION_DISABLED");
-    expect((await admin.get("/api/v1/admin/reviews")).body.items).toEqual([]);
+      rating: 4,
+      permissionConfirmed: false,
+    }).expect(201);
+    expect(created.body).toMatchObject({ customerName: "Manual story", rating: 4, published: false, verifiedPurchase: false, publicationConsentAt: null });
+    const published = await admin.patch(`/api/v1/admin/reviews/${created.body.id}`).send({ published: true }).expect(409);
+    expect(published.body.error.code).toBe("CUSTOMER_PERMISSION_REQUIRED");
+    await admin.patch(`/api/v1/admin/reviews/${created.body.id}`).send({ published: true, permissionConfirmed: true }).expect(200);
+    expect((await request(createApp()).get("/api/v1/reviews")).body.items).toEqual([expect.objectContaining({ customerName: "Manual story" })]);
+    const second = await admin.post("/api/v1/admin/reviews").send({ customerName: "Second story", body: validBody, rating: 3, permissionConfirmed: false }).expect(201);
+    await admin.post(`/api/v1/admin/reviews/${second.body.id}/move`).send({ direction: "up" }).expect(204);
+    expect((await admin.get("/api/v1/admin/reviews")).body.items.slice(0, 2).map((entry: { id: string }) => entry.id)).toEqual([second.body.id, created.body.id]);
   });
 
   it("protects verified review product binding and exposes verification status to moderation", async () => {

@@ -18,7 +18,7 @@ describe("orders and admin operations", () => {
     }));
     expect(response.status).toBe(201);
     expect(response.body).toEqual(expect.objectContaining({ orderNumber: expect.stringMatching(/^QL-/), subtotalQar: product.priceQar * 2 }));
-    expect(response.body).toMatchObject({ status: "PENDING", deliveryChargePending: true });
+    expect(response.body).toMatchObject({ status: "PENDING", deliveryChargePending: false });
     expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[response.body.id])).toMatchObject([{ productId: product.id, quantity: 2, unitPriceQar: product.priceQar }]);
   });
 
@@ -138,7 +138,7 @@ describe("orders and admin operations", () => {
     expect(accepted.body.items).toHaveLength(2);
 
     const stored = await attachOne(requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[created.body.id]),withItems);
-    expect(stored).toMatchObject({ status: "CONFIRMED", subtotalQar: 700, deliveryChargePending: true });
+    expect(stored).toMatchObject({ status: "CONFIRMED", subtotalQar: 700, deliveryChargePending: false });
     expect(stored.items).toHaveLength(2);
     expect(stored.items).toEqual(expect.arrayContaining([
       expect.objectContaining({ productId: housePlant.id, quantity: 1, unitPriceQar: 180 }),

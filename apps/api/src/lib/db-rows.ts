@@ -233,6 +233,8 @@ export interface ReviewRow {
   label: string | null;
   sortOrder: number;
   published: boolean;
+  publicationConsentAt: Date | null;
+  publicationConsentBy: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

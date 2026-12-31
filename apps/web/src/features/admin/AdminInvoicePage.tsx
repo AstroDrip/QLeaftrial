@@ -5,19 +5,20 @@ import { useSiteLanguage, useStoreSettings } from "../../app/providers";
 import { adminApi, type AdminOrder } from "./admin-api";
 import { invoiceUrl, whatsappPhone } from "./order-messages";
 import { invoiceNumber, invoiceTotal, isInvoiceable } from "./invoice-utils";
+import { FREE_DELIVERY_THRESHOLD_QAR } from "../cart/delivery-rules";
 import "./invoice.css";
 
 const copy = {
   en: {
     title: "Invoice", back: "All invoices", print: "Print / save as PDF", loading: "Loading invoice…", missing: "This invoice could not be found.", declined: "Declined orders do not have an invoice.",
     number: "Invoice no.", date: "Date", time: "Time (Qatar)", orderNo: "Order no.", billTo: "Billed to", method: { COD: "Cash on delivery", FAWRAN: "Account Transfer" },
-    item: "Item", qty: "Qty", amount: "Amount (QAR)", subtotal: "Subtotal", delivery: "Delivery", total: "Total", notes: "Delivery notes", toConfirm: "Available", startingTotal: "Starting total", startingNote: "Outdoor plant prices are starting prices, to be confirmed with you.", totalBefore: "Product subtotal", each: "each",
+    item: "Item", qty: "Qty", amount: "Amount (QAR)", subtotal: "Subtotal", delivery: "Delivery", freeDelivery: "Free", total: "Total", notes: "Delivery notes", toConfirm: "To be confirmed", startingTotal: "Starting total", startingNote: "Outdoor plant prices are starting prices, to be confirmed with you.", totalBefore: "Product subtotal", each: "each",
     cr: "Commercial Registration", license: "E-commerce license", thanks: "Thank you for choosing QLeaves.",
   },
   ar: {
     title: "فاتورة", back: "كل الفواتير", print: "طباعة / حفظ PDF", loading: "جارٍ تحميل الفاتورة…", missing: "تعذر العثور على هذه الفاتورة.", declined: "الطلبات المرفوضة ليس لها فاتورة.",
     number: "رقم الفاتورة", date: "التاريخ", time: "الوقت (بتوقيت قطر)", orderNo: "رقم الطلب", billTo: "العميل", method: { COD: "الدفع عند الاستلام", FAWRAN: "تحويل بنكي" },
-    item: "المنتج", qty: "الكمية", amount: "المبلغ (QAR)", subtotal: "المجموع الفرعي", delivery: "التوصيل", total: "الإجمالي", notes: "ملاحظات التوصيل", toConfirm: "متاح", startingTotal: "الإجمالي المبدئي", startingNote: "أسعار النباتات الخارجية هي أسعار البداية وسيتم تأكيدها معك.", totalBefore: "المجموع الفرعي للمنتجات", each: "للقطعة",
+    item: "المنتج", qty: "الكمية", amount: "المبلغ (QAR)", subtotal: "المجموع الفرعي", delivery: "التوصيل", freeDelivery: "مجاني", total: "الإجمالي", notes: "ملاحظات التوصيل", toConfirm: "سيتم تأكيده", startingTotal: "الإجمالي المبدئي", startingNote: "أسعار النباتات الخارجية هي أسعار البداية وسيتم تأكيدها معك.", totalBefore: "المجموع الفرعي للمنتجات", each: "للقطعة",
     cr: "السجل التجاري", license: "ترخيص التجارة الإلكترونية", thanks: "شكرًا لاختياركم QLeaves.",
   },
 };
@@ -52,7 +53,7 @@ export function InvoiceDocument({ order, language }: { order: InvoiceOrder; lang
     settings?.ecommerceLicense ? `${t.license}: ${settings.ecommerceLicense}` : null,
   ].filter((line): line is string => Boolean(line));
   // A delivery line only when the order has one; the subtotal is shown only then, since otherwise it equals the total.
-  const delivery = order.deliveryChargePending ? t.toConfirm : order.deliveryFeeQar > 0 ? String(order.deliveryFeeQar) : null;
+  const delivery = order.deliveryChargePending ? t.toConfirm : order.deliveryFeeQar > 0 ? String(order.deliveryFeeQar) : order.subtotalQar >= FREE_DELIVERY_THRESHOLD_QAR ? t.freeDelivery : null;
 
   return (
     <article className="invoice" dir={language === "ar" ? "rtl" : "ltr"} lang={language} data-testid="invoice" aria-labelledby="invoice-title">

@@ -1,41 +1,34 @@
-# QLeaves — current project record
+# QLeaves project record
 
-**Checkpoint: December 21, 2026.** This document records current architecture, owner requirements and release safeguards. Older implementation diaries and superseded database instructions have been removed. Git history is not the operating manual.
+**Checkpoint: December 30, 2026.** This record captures the reviewed architecture and current owner decisions. It describes repository state; it does not claim external deployment or database changes.
 
 ## Active architecture
 
 - Storefront: React + Vite. API: Node.js + Express.
-- Database: PostgreSQL only. All API database access uses direct parameterised queries through the "pg" package; schema, migration, backup and verification tools are PostgreSQL-native.
-- Production database: Supabase PostgreSQL. Local automated tests and setup use disposable PostgreSQL 17. Do not use production credentials for ordinary development.
-- Schema management: 29 project-owned PostgreSQL SQL migrations live in "apps/api/database/postgresql/migrations". The source runner verifies the ordered migration prefix and SHA-256 checksums using "qleaves_schema_migrations". Remote migrations are not automatic.
-- Product data is authoritative in PostgreSQL. "apps/api/data/catalogue/" contains reviewed import/reference inputs, not a live database snapshot.
-- Product media metadata is stored in PostgreSQL "ProductMedia"; image objects are stored in Supabase Storage. Preserve existing URLs, photo ordering, crop metadata and photo-key grouping.
-- Vercel is the current production hosting path. Render work remains a separate, unapproved deployment workstream; do not edit its worktree while developing on "main".
+- Runtime data access: direct parameterised PostgreSQL queries through `pg`. No Prisma runtime.
+- Production database: Supabase PostgreSQL. Local automated DB tests use disposable PostgreSQL.
+- The baseline contained 30 project-owned SQL migrations through `9t_green_spaces_projects`. This work adds `9u_manual_customer_story_consent` (31 total); it is not applied to Supabase. Migrations are never automatic.
+- Product media metadata is in PostgreSQL; objects are in Supabase Storage. Preserve IDs, assignments, URLs, photo order and publication state. Product content and care updates remain owner-managed.
 
-## Catalogue and ecommerce rules
+## Business rules
 
-- QLeaves is a Qatar plant ecommerce storefront. Customer-facing prices are in QAR.
-- A zero product price means **Price coming soon** and is not orderable; it does not mean out of stock.
-- Product publication, prices, names, descriptions, categories, heights and media must not be changed as a side effect of unrelated photo or infrastructure work.
-- The reseller checks availability manually. Do not add stock inventory or make stock availability a checkout blocker.
-- Payment methods are Cash on Delivery and manual Fawran/account transfer. A payment reference alone does not verify payment.
-- Preserve the existing order, payment, audit, notification and customer-review safeguards.
-- Customer checkout email is optional (blank/omitted email is stored as `NULL`); admin order notifications remain independent of customer email.
-- Confirmed sales reports exclude delivered orders with `priceConfirmationPending = TRUE`.
-- Customer reviews are order-level: one `OrderReviewInvitation` per delivered order (when customer email is present), one `Review` (`Review.orderId`), and `ReviewProduct` rows linking each distinct purchased product so the shared review appears once per associated product page and once in Customer Stories.
-- Outdoor plant price confirmation uses an additive per-unit surcharge (`OrderItem.priceSurchargeQar`), keeping the original unit price recoverable as `unitPriceQar - priceSurchargeQar`. Delivery (`DELIVERED` / `completed`) is blocked by the backend (`409 PRICE_CONFIRMATION_PENDING`) until all required outdoor surcharges are confirmed.
+- Prices are QAR. Product price zero means **Price coming soon**, not out of stock, and is not orderable.
+- Payment methods are Cash on Delivery and manual Fawran/account transfer. A transfer reference does not verify payment.
+- Free delivery applies at QAR 150 or more, including exactly QAR 150. Below QAR 150 the fee remains owner-confirmed. Outdoor surcharges are additive and remain an independent confirmation gate.
+- Keep Rare and Exotic Plants under Indoor Plants. Seasonal is a child of Outdoor Plants. Preserve all existing product assignments and catalogue data.
+- Review pathways stay independent: secure verified order-level invitations after delivery, and admin-entered manual Customer Stories with persisted customer publication permission. Manual stories are never verified purchases.
+- Keep optional customer email, COD/Fawran, Qatar delivery rules, order audit, notification outbox, retry protections and the existing Vercel scheduled worker.
 
-## Release and data safety
+## Hosting and release controls
 
-- Do not reset, seed, re-import, truncate or bulk-update the live catalogue.
-- Do not alter Supabase, production data, DNS, Vercel configuration, deployment state, credentials or customer communications without explicit owner approval.
-- Before any production schema change: verify the exact migration prefix read-only, make and test a current database backup, preserve Storage recovery separately, rehearse on disposable PostgreSQL, and compare retained records before and after.
-- A code rollback does not reverse a database migration. Plan database recovery separately. Keep the project migration SQL byte-for-byte stable; new migrations require explicit review.
-- Do not commit, push or deploy until the owner approves the verified local result.
+- Vercel remains the currently serving production path. No new production or preview deployments are authorized; the owner must disable automatic production and preview Git deployments/hooks in Vercel settings. Keep the current deployment and worker until an approved replacement and scheduler are validated.
+- Render is staging only. Use `qleaves-staging-web` and `qleaves-staging-api`, manual deployment, and separately provisioned staging credentials. Do not claim Render is production-ready or run its worker against production.
+- Never run live SQL migrations, imports, production data changes, DNS changes, dashboard updates or deployments without explicit owner approval. Never expose secrets in Vite variables. Do not run catalogue imports as unrelated work.
+- Do not commit or push without owner approval.
 
 ## Local verification
 
-Run from the repository root with Node.js 24 and the locked npm dependencies:
+Run from the repository root using the locked npm dependencies:
 
 ~~~powershell
 npm test
@@ -45,8 +38,4 @@ npm run typecheck:e2e -w @qleaves/web
 npm run build
 ~~~
 
-The normal API suite and focused PostgreSQL suite use disposable PostgreSQL fixtures. Never point these tests at the production database.
-
-## Current migration inventory
-
-The current repository contains 29 ordered PostgreSQL SQL migrations, from "0_init" through "9s_outdoor_price_surcharges".
+Use disposable PostgreSQL fixtures for database tests. Never point tests at production.

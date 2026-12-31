@@ -9,7 +9,7 @@ import { getStoreSettings } from "../admin/store-settings.service.js";
 import { fawranRecipient } from "./fawran.js";
 import type { AcceptEditedOrderInput, ConfirmPricesInput, CreateOrderInput } from "./order.schemas.js";
 import type { OrderChange } from "./order-changes.js";
-import { deliveryChargeToConfirm } from "../../lib/delivery.js";
+import { deliveryChargeToConfirm, FREE_DELIVERY_THRESHOLD_QAR } from "../../lib/delivery.js";
 import { isInQatar, municipalityAt, reverseGeocode } from "../../lib/geo/qatar.js";
 import { isQatarContactPhone } from "./qatar-phone.js";
 import { financiallyProtectedIds } from "./order-financial-history.js";
@@ -420,9 +420,13 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
     const status = priceOpen ? "PENDING" : "CONFIRMED";
     // Changes saved earlier while the order waited stay in the customer's summary.
     const allChanges = [...(order.editSummary ? JSON.parse(order.editSummary) as OrderChange[] : []), ...changes];
-    await insertAudit(tx,auditRow(actor,"order.edit",order,{status:{from:"PENDING",to:status},subtotalQar:{from:order.subtotalQar,to:subtotalQar},changes:changes.length}));
+    const freeDelivery = subtotalQar >= FREE_DELIVERY_THRESHOLD_QAR;
+    await insertAudit(tx,auditRow(actor,"order.edit",order,{status:{from:"PENDING",to:status},subtotalQar:{from:order.subtotalQar,to:subtotalQar},changes:changes.length,...(freeDelivery&&order.deliveryFeeQar>0?{deliveryFeeQar:{from:order.deliveryFeeQar,to:0}}:{})}));
     await requestSheetSync(tx,id);
-    await updateLockedOrder(tx,id,{status,subtotalQar,priceConfirmationPending:priceOpen,editSummary:allChanges.length?JSON.stringify(allChanges):null,...(order.deliveryFeeConfirmedAt?{}:{deliveryChargePending:deliveryChargeToConfirm(subtotalQar)})});
+    await updateLockedOrder(tx,id,{status,subtotalQar,priceConfirmationPending:priceOpen,editSummary:allChanges.length?JSON.stringify(allChanges):null,
+      ...(freeDelivery
+        ? { deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: null, deliveryFeeConfirmedBy: null }
+        : order.deliveryFeeConfirmedAt ? {} : { deliveryChargePending: deliveryChargeToConfirm(subtotalQar) })});
     return requireAdminOrder(id,tx);
   });
 }
@@ -437,6 +441,9 @@ export async function confirmDeliveryFee(id: string, deliveryFeeQar: number, act
     if (order.status === "CANCELLED") throw new ApiError(409, "ORDER_CLOSED", "A declined order cannot be changed");
     if (order.paymentStatus === "PAID") {
       throw new ApiError(409, "DELIVERY_FEE_FINAL", "This order is already paid, so its delivery charge can no longer be changed");
+    }
+    if (deliveryFeeQar > 0 && order.subtotalQar >= FREE_DELIVERY_THRESHOLD_QAR) {
+      throw new ApiError(409, "FREE_DELIVERY_APPLIES", "Orders of QAR 150 or more qualify for free delivery");
     }
     const previous: number | null = order.deliveryFeeConfirmedAt ? order.deliveryFeeQar : null;
     if (previous === deliveryFeeQar) return requireAdminOrder(id,tx);
@@ -487,8 +494,12 @@ export async function confirmPrices(id: string, prices: ConfirmPricesInput["item
         tx,
       );
     }
-    await updateLockedOrder(tx,id,{subtotalQar,priceConfirmationPending:false,...(order.deliveryFeeConfirmedAt?{}:{deliveryChargePending:deliveryChargeToConfirm(subtotalQar)})});
-    await insertAudit(tx,auditRow(actor,"order.price",order,{subtotalQar:{from:order.subtotalQar,to:subtotalQar}}));
+    const freeDelivery = subtotalQar >= FREE_DELIVERY_THRESHOLD_QAR;
+    await updateLockedOrder(tx,id,{subtotalQar,priceConfirmationPending:false,
+      ...(freeDelivery
+        ? { deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: null, deliveryFeeConfirmedBy: null }
+        : order.deliveryFeeConfirmedAt ? {} : { deliveryChargePending: deliveryChargeToConfirm(subtotalQar) })});
+    await insertAudit(tx,auditRow(actor,"order.price",order,{subtotalQar:{from:order.subtotalQar,to:subtotalQar},...(freeDelivery&&order.deliveryFeeQar>0?{deliveryFeeQar:{from:order.deliveryFeeQar,to:0}}:{})}));
     await requestSheetSync(tx, id);
     return requireAdminOrder(id,tx);
   });

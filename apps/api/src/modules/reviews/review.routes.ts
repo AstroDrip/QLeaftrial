@@ -3,12 +3,15 @@ import { applyEdgeOnlyCacheHeaders } from "../../middleware/cache-headers.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { consumeRateLimit } from "../../lib/rate-limit.js";
 import { requireAdmin } from "../auth/auth.middleware.js";
-import { updateReviewSchema, inspectReviewInvitationSchema, submitGuestReviewSchema } from "./review.schemas.js";
+import { updateReviewSchema, createManualReviewSchema, moveReviewSchema, inspectReviewInvitationSchema, submitGuestReviewSchema } from "./review.schemas.js";
+import { actorFrom } from "../admin/audit.js";
 import { inspectReviewInvitation, listProductReviews, submitGuestReview } from "./review-invitations.service.js";
 import {
   deleteReview,
+  createManualReview,
   listAdminReviews,
   listPublishedReviews,
+  moveManualReview,
   updateReview,
 } from "./review.service.js";
 
@@ -59,16 +62,24 @@ reviewRouter.get("/admin/reviews", async (_request, response) => {
 });
 
 reviewRouter.post("/admin/reviews", async (request, response) => {
-  void request;
-  void response;
-  throw new ApiError(403, "MANUAL_REVIEW_CREATION_DISABLED", "Customer Stories are generated from eligible published product reviews.");
+  const parsed = createManualReviewSchema.safeParse(request.body);
+  if (!parsed.success) throw invalid(parsed.error.issues[0]?.message, "Invalid Customer Story");
+  response.setHeader("Cache-Control", "no-store");
+  response.status(201).json(await createManualReview(parsed.data, actorFrom(response.locals)));
 });
 
 reviewRouter.patch("/admin/reviews/:id", async (request, response) => {
   const parsed = updateReviewSchema.safeParse(request.body);
   if (!parsed.success) throw invalid(parsed.error.issues[0]?.message, "Invalid review changes");
   response.setHeader("Cache-Control", "no-store");
-  response.json(await updateReview(request.params.id, parsed.data));
+  response.json(await updateReview(request.params.id, parsed.data, actorFrom(response.locals)));
+});
+
+reviewRouter.post("/admin/reviews/:id/move", async (request, response) => {
+  const parsed = moveReviewSchema.safeParse(request.body);
+  if (!parsed.success) throw invalid(parsed.error.issues[0]?.message, "Invalid move direction");
+  await moveManualReview(request.params.id, parsed.data.direction);
+  response.status(204).end();
 });
 
 reviewRouter.delete("/admin/reviews/:id", async (request, response) => {

@@ -89,7 +89,7 @@ describe("orders on PostgreSQL", () => {
     expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\"",[])).toMatchObject([
       { productId: product.id, quantity: 2, unitPriceQar: product.priceQar, sku: product.sku },
     ]);
-    expect(await requireRow<OrderRow>("SELECT * FROM public.\"Order\" LIMIT 1",[])).toMatchObject({ subtotalQar: product.priceQar * 2, deliveryChargePending: true });
+    expect(await requireRow<OrderRow>("SELECT * FROM public.\"Order\" LIMIT 1",[])).toMatchObject({ subtotalQar: product.priceQar * 2, deliveryChargePending: product.priceQar * 2 < 150 });
     // And exactly one email job and one sheet job for it.
     expect(await fixtureCount("SELECT count(*) FROM public.\"NotificationOutbox\" WHERE \"eventType\" IS NOT DISTINCT FROM $1",["ORDER_CREATED"])).toBe(1);
     expect(await fixtureCount("SELECT count(*) FROM public.\"NotificationOutbox\" WHERE \"eventType\" IS NOT DISTINCT FROM $1",["SHEET_SYNC"])).toBe(1);
@@ -110,7 +110,7 @@ describe("orders on PostgreSQL", () => {
     const orders = await attachAll(rows<OrderRow>("SELECT * FROM public.\"Order\"",[]),withItems);
     expect(orders).toHaveLength(10);
     for (const order of orders) {
-      expect(order).toMatchObject({ status: "CONFIRMED", subtotalQar: product.priceQar, deliveryChargePending: true, paymentStatus: "PENDING" });
+      expect(order).toMatchObject({ status: "CONFIRMED", subtotalQar: product.priceQar, deliveryChargePending: product.priceQar < 150, paymentStatus: "PENDING" });
       expect(order.items).toMatchObject([{ productId: product.id, quantity: 1, unitPriceQar: product.priceQar, sku: product.sku }]);
     }
     expect(await fixtureCount("SELECT count(*) FROM public.\"AdminAuditLog\" WHERE \"action\" IS NOT DISTINCT FROM $1",["order.status"])).toBe(10);

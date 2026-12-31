@@ -20,6 +20,7 @@ type Draft = {
   published: boolean;
   photo: string | null;
   photoChanged: boolean;
+  permissionConfirmed: boolean;
 };
 
 
@@ -35,36 +36,39 @@ function draftFrom(review: AdminReview): Draft {
     published: review.published,
     photo: review.imageUrl,
     photoChanged: false,
+    permissionConfirmed: false,
   };
 }
+
+const emptyDraft = (): Draft => ({ customerName: "", body: "", rating: 5, productId: "", reviewedAt: "", location: "", label: "", published: false, photo: null, photoChanged: false, permissionConfirmed: false });
 
 function useReviewText() {
   const { isArabic } = useSiteLanguage();
   return isArabic
     ? {
-        add: "إضافة قصة", edit: "تعديل التقييم", name: "اسم العميل", text: "نص التقييم", rating: "التقييم", product: "المنتج (اختياري)", none: "بدون منتج", date: "تاريخ التقييم (اختياري)", verified: "شراء موثّق", historical: "تقييم سابق", fixedProduct: "المنتج المشترى (ثابت)",
+        add: "إضافة قصة", edit: "تعديل التقييم", name: "اسم العميل", text: "نص التقييم", rating: "التقييم", product: "المنتج (اختياري)", none: "بدون منتج", date: "تاريخ التقييم (اختياري)", verified: "شراء موثّق", historical: "قصة يدوية", fixedProduct: "المنتج المشترى (ثابت)", permission: "أكد العميل موافقته على نشر هذه القصة وصورته (إن وجدت)",
         location: "الموقع (اختياري)", label: "وصف قصير (اختياري)", photo: "صورة العميل (اختيارية)", removePhoto: "إزالة الصورة", publish: "نشر على الصفحة الرئيسية",
         save: "حفظ", saving: "جارٍ الحفظ…", cancel: "إلغاء", preview: "معاينة قبل النشر", previewHint: "هكذا ستظهر القصة على الصفحة الرئيسية.", published: "منشور", draft: "مسودة",
-        unpublish: "إلغاء النشر", publishNow: "نشر", up: "نقل لأعلى", down: "نقل لأسفل", remove: "حذف", confirm: "تأكيد الحذف", keep: "إبقاء", empty: "لا توجد تقييمات منتجات بعد.",
+        unpublish: "إلغاء النشر", publishNow: "نشر", up: "نقل لأعلى", down: "نقل لأسفل", remove: "حذف", confirm: "تأكيد الحذف", keep: "إبقاء", empty: "لا توجد قصص عملاء بعد.",
         loading: "جارٍ تحميل القصص…", loadError: "تعذر تحميل القصص.", photoProblem: "اختر صورة JPEG أو PNG أو WebP أصغر من 20 ميجابايت.", failed: "تعذر الحفظ", draftHint: "لن تظهر المسودات للزوار.",
         counter: (used: number) => `${used}/600`, rated: (rating: number) => `${rating} من 5`, newStory: "قصة جديدة", close: "إغلاق النموذج", moveFailed: "تعذر نقل القصة", deleteFailed: "تعذر الحذف",
       }
     : {
-        add: "Add a story", edit: "Edit review", name: "Customer name", text: "Review text", rating: "Rating", product: "Product (optional)", none: "No product", date: "Review date (optional)", verified: "Verified purchase", historical: "Historical review", fixedProduct: "Purchased product (locked)",
+        add: "Add a story", edit: "Edit review", name: "Customer name", text: "Review text", rating: "Rating", product: "Product (optional)", none: "No product", date: "Review date (optional)", verified: "Verified purchase", historical: "Manual story", fixedProduct: "Purchased product (locked)", permission: "The customer gave permission to publish this story and any attached photo",
         location: "Location (optional)", label: "Short label (optional)", photo: "Customer photo (optional)", removePhoto: "Remove photo", publish: "Show on the homepage",
         save: "Save", saving: "Saving…", cancel: "Cancel", preview: "Preview before publishing", previewHint: "This is how the story will look on the homepage.", published: "Published", draft: "Draft",
-        unpublish: "Unpublish", publishNow: "Publish", up: "Move up", down: "Move down", remove: "Delete", confirm: "Confirm delete", keep: "Keep", empty: "No product reviews yet.",
+        unpublish: "Unpublish", publishNow: "Publish", up: "Move up", down: "Move down", remove: "Delete", confirm: "Confirm delete", keep: "Keep", empty: "No customer stories yet.",
         loading: "Loading stories…", loadError: "Could not load stories.", photoProblem: "Choose a JPEG, PNG, or WebP image smaller than 20 MB.", failed: "Could not save", draftHint: "Drafts are never shown to visitors.",
         counter: (used: number) => `${used}/600`, rated: (rating: number) => `${rating} of 5`, newStory: "New story", close: "Close form", moveFailed: "Could not move the story", deleteFailed: "Could not delete the story",
       };
 }
 
-function ReviewEditor({ review, onDone }: { review: AdminReview; onDone: (saved?: boolean) => void }) {
+function ReviewEditor({ review, onDone }: { review: AdminReview | null; onDone: (saved?: boolean) => void }) {
   const { language } = useSiteLanguage();
   const t = useReviewText();
   const queryClient = useQueryClient();
-  const products = useQuery({ queryKey: ["admin", "products"], queryFn: adminApi.products, enabled: !review.verifiedPurchase });
-  const [draft, setDraft] = useState<Draft>(() => draftFrom(review));
+  const products = useQuery({ queryKey: ["admin", "products"], queryFn: adminApi.products, enabled: !review?.verifiedPurchase });
+  const [draft, setDraft] = useState<Draft>(() => review ? draftFrom(review) : emptyDraft());
   const [problem, setProblem] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }));
@@ -86,8 +90,9 @@ function ReviewEditor({ review, onDone }: { review: AdminReview; onDone: (saved?
         if (draft.photo) base.imageDataUrl = draft.photo;
         else base.removeImage = true;
       }
-      if (review.verifiedPurchase) base.productId = review.productId;
-      return adminApi.updateReview(review.id, base);
+      if (review?.verifiedPurchase) base.productId = review.productId;
+      base.permissionConfirmed = draft.permissionConfirmed;
+      return review ? adminApi.updateReview(review.id, base) : adminApi.createReview(base);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin", "reviews"] });
@@ -140,7 +145,7 @@ function ReviewEditor({ review, onDone }: { review: AdminReview; onDone: (saved?
               ))}
             </div>
           </fieldset>
-          {review.verifiedPurchase ? <p className="admin-product-form__full" aria-label={t.fixedProduct}>{t.fixedProduct}: {(review.products?.length ? review.products.map((entry) => entry.name).join(", ") : review.productName) ?? draft.productId}</p> : <label>{t.product}
+          {review?.verifiedPurchase ? <p className="admin-product-form__full" aria-label={t.fixedProduct}>{t.fixedProduct}: {(review.products?.length ? review.products.map((entry) => entry.name).join(", ") : review.productName) ?? draft.productId}</p> : <label>{t.product}
             <select value={draft.productId} onChange={(event) => set("productId", event.target.value)}>
               <option value="">{t.none}</option>
               {(products.data ?? []).map((product) => <option key={product.id} value={product.id}>{product.name}{product.published === false ? ` (${t.draft})` : ""}</option>)}
@@ -160,6 +165,7 @@ function ReviewEditor({ review, onDone }: { review: AdminReview; onDone: (saved?
             <input type="checkbox" checked={draft.published} onChange={(event) => set("published", event.target.checked)} />
             <span>{t.publish}</span>
           </label>
+          {!review?.verifiedPurchase ? <label className="admin-review-editor__publish admin-product-form__full"><input type="checkbox" checked={draft.permissionConfirmed} onChange={(event) => set("permissionConfirmed", event.target.checked)} /><span>{t.permission}</span></label> : null}
         </div>
         {problem ? <p role="alert" className="admin-review-editor__error">{problem}</p> : null}
         <div className="admin-review-editor__actions">
@@ -211,7 +217,8 @@ function ReviewRow({ review, onEdit }: { review: AdminReview; onEdit: () => void
     onSuccess: refresh,
     onError: () => { setConfirming(false); setProblem(t.deleteFailed); },
   });
-  const busy = toggle.isPending || remove.isPending;
+  const move = useMutation({ mutationFn: (direction: "up" | "down") => adminApi.moveReview(review.id, direction), onSuccess: refresh, onError: () => setProblem(t.moveFailed) });
+  const busy = toggle.isPending || remove.isPending || move.isPending;
   const { isArabic } = useSiteLanguage();
 
   return (
@@ -243,6 +250,7 @@ function ReviewRow({ review, onEdit }: { review: AdminReview; onEdit: () => void
           {review.published ? t.published : t.draft}
         </button>
         <button type="button" className="admin-review-link" disabled={busy} onClick={onEdit}>{t.edit}</button>
+        {!review.verifiedPurchase ? <><button type="button" className="admin-review-link" disabled={busy} onClick={() => move.mutate("up")}>{t.up}</button><button type="button" className="admin-review-link" disabled={busy} onClick={() => move.mutate("down")}>{t.down}</button></> : null}
         {confirming ? (
           <span className="admin-review-card__confirm">
             <button type="button" className="admin-review-link admin-review-link--danger" disabled={remove.isPending} onClick={() => remove.mutate()}>{t.confirm}</button>
@@ -262,6 +270,7 @@ export function AdminReviewsPage() {
   const [notice, setNotice] = useState("");
   const reviews = useQuery({ queryKey: ["admin", "reviews"], queryFn: adminApi.reviews });
   const [editing, setEditing] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const editingReview = editing ? reviews.data?.find((review) => review.id === editing) ?? null : null;
   const items = reviews.data ?? [];
 
@@ -272,8 +281,9 @@ export function AdminReviewsPage() {
         <h1>{content.admin.reviews}</h1>
       </div>
 
-      <p>{isArabic ? "تُنشأ قصص العملاء تلقائيًا من التقييمات المؤهلة المنشورة." : "Customer Stories are generated automatically from eligible published product reviews."}</p>
-      {editing !== null && editingReview ? <ReviewEditor key={editing} review={editingReview} onDone={saved => { setEditing(null); if (saved) setNotice(isArabic ? "تم حفظ التقييم" : "Review saved"); }} /> : null}
+      <p>{isArabic ? "يمكن إضافة قصص العملاء يدويًا بموافقتهم، وتبقى دعوات تقييم الطلبات الموثقة مستقلة." : "Add customer stories with their permission. Verified order review invitations continue independently."}</p>
+      <button type="button" className="primary-button" onClick={() => { setEditing(null); setCreating(true); }}>{t.add}</button>
+      {(creating || (editing !== null && editingReview)) ? <ReviewEditor key={editing ?? "new"} review={editingReview} onDone={saved => { setEditing(null); setCreating(false); if (saved) setNotice(isArabic ? "تم حفظ القصة" : "Story saved"); }} /> : null}
 
       {notice ? <p role="status" className="admin-product-save-status">{notice}</p> : null}
       <div className="table-card admin-products-panel">
@@ -282,7 +292,7 @@ export function AdminReviewsPage() {
         {reviews.isSuccess && items.length === 0 ? <p className="admin-empty">{t.empty}</p> : null}
         <ul className="admin-review-list">
           {items.map((review, index) => (
-            <ReviewRow key={review.id} review={review} onEdit={() => { setNotice(""); setEditing(review.id); }} />
+            <ReviewRow key={review.id} review={review} onEdit={() => { setNotice(""); setCreating(false); setEditing(review.id); }} />
           ))}
         </ul>
       </div>

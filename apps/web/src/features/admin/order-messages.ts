@@ -113,10 +113,12 @@ export function whatsappText({ order, language, origin, pending }: MessageInput)
     : null;
   // While an outdoor price is open, no figure may read as the final total.
   const amount = order.deliveryChargePending
-    ? (ar ? `قيمة المنتجات ${order.subtotalQar} ر.ق. التوصيل متاح.` : `Product subtotal: ${order.subtotalQar} QAR. Delivery available.`)
+    ? (ar ? `قيمة المنتجات ${order.subtotalQar} ر.ق. والتوصيل متاح؛ سيتم تأكيد الرسوم.` : `Product subtotal: ${order.subtotalQar} QAR. Delivery is available; the final fee will be confirmed.`)
     : order.priceConfirmationPending
       ? (ar ? `الإجمالي المبدئي: ${total} ر.ق (ليس نهائيًا)` : `Starting total: ${total} QAR (not final)`)
-      : (ar ? `إجمالي الطلب: ${total} ر.ق` : `Order total: ${total} QAR`);
+      : order.subtotalQar >= FREE_DELIVERY_THRESHOLD_QAR && order.deliveryFeeQar === 0
+        ? (ar ? `إجمالي الطلب: ${total} ر.ق. التوصيل مجاني.` : `Order total: ${total} QAR. Delivery is free.`)
+        : (ar ? `إجمالي الطلب: ${total} ر.ق` : `Order total: ${total} QAR`);
 
   if (order.status === "CANCELLED") {
     const outcome = paid
@@ -144,3 +146,4 @@ export function whatsappText({ order, language, origin, pending }: MessageInput)
   lines.push(t.support, "", `${t.invoice} ${invoiceUrl(order, origin)}`);
   return lines.join("\n");
 }
+import { FREE_DELIVERY_THRESHOLD_QAR } from "../cart/delivery-rules";

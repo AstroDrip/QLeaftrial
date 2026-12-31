@@ -60,7 +60,8 @@ describe("admin WhatsApp review links", () => {
   it("reuses the email-flow invitation and replaces expired or unreadable ciphertext safely", async () => {
     const purchase = await createDeliveredPurchase();
     const active = await purchase.admin.post(`/api/v1/admin/orders/${purchase.orderId}/review-link`).expect(200);
-    expect(active.body.url).toContain(encodeURIComponent(purchase.token));
+    expect(purchase.token).not.toBeNull();
+    expect(active.body.url).toContain(encodeURIComponent(purchase.token!));
     await fixtureWrite(`UPDATE public."OrderReviewInvitation" SET "expiresAt"=$1 WHERE "orderId"=$2`, [new Date(Date.now() - 1000), purchase.orderId]);
     const renewed = await purchase.admin.post(`/api/v1/admin/orders/${purchase.orderId}/review-link`).expect(200);
     expect(renewed.body.url).not.toBe(active.body.url);

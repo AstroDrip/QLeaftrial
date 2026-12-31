@@ -39,3 +39,7 @@ test("Security headers are global Static Site response headers, not added as CSP
   assert.equal((staticSiteSection.match(/name: Strict-Transport-Security/g) ?? []).length, 1);
   assert.doesNotMatch(staticSiteSection, /name: Content-Security-Policy\r?\n/);
 });
+
+test("the staging Static Site is explicitly excluded from indexing", () => {
+  assert.equal(configuredHeader("X-Robots-Tag"), "noindex, nofollow");
+});
