@@ -33,6 +33,8 @@ describe("AdminLayout", () => {
     );
 
     expect(await screen.findByText("Dashboard content")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "QLeaves — Life in Every Leaf" }))
+      .toHaveAttribute("src", "/brand/qleaves-logo-life-in-every-leaf.png");
     const languageToggle = screen.getByTestId("language-toggle").querySelector("input");
     expect(languageToggle).not.toBeNull();
 

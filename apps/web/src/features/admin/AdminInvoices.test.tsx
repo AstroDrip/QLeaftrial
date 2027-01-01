@@ -65,6 +65,8 @@ describe("admin invoices", () => {
     );
 
     const invoice = await screen.findByTestId("invoice");
+    expect(within(invoice).getByRole("img", { name: "QLeaves — Life in Every Leaf" }))
+      .toHaveAttribute("src", "/brand/qleaves-logo-life-in-every-leaf.png");
     expect(within(invoice).getByText("INV-QL-a")).toBeInTheDocument();
     expect(within(invoice).getByText("Commercial Registration: CR-123")).toBeInTheDocument();
     expect(within(invoice).getByText("Customer a")).toBeInTheDocument();

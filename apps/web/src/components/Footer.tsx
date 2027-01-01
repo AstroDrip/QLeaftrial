@@ -14,7 +14,7 @@ export function Footer({ ref }: { ref?: Ref<HTMLElement> }) {
     <footer ref={ref} className="site-footer" data-testid="site-footer" dir={isArabic ? "rtl" : "ltr"} lang={language}>
       <div className="container site-footer__grid">
         <div className="site-footer__brand">
-          <img className="site-footer__logo" src="/brand/qleaves-logo-white-life-in-every-leaf.svg" alt="QLeaves — Life In Every Leaf" width={150} height={52} loading="lazy" decoding="async" />
+          <img className="site-footer__logo" src="/brand/qleaves-logo-life-in-every-leaf.png" alt="QLeaves — Life in Every Leaf" width={1344} height={756} loading="lazy" decoding="async" />
           <span>{t.tagline}</span>
           <span>{t.store}</span>
           <span>{t.founded}</span>

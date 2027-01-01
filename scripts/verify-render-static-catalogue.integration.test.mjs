@@ -22,7 +22,7 @@ function response(body, { status = 200, contentType = "text/html; charset=utf-8"
   return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "content-type": contentType, ...(cacheControl ? { "cache-control": cacheControl } : {}), ...(location ? { location } : {}) } });
 }
 function shell({ language = "en", canonical = `${origin}/`, type = "website" } = {}) {
-  const title = "Fixture | QLeaves", description = "Fixture description", image = `${origin}/brand/qleaves-share-life-in-every-leaf.svg`;
+  const title = "Fixture | QLeaves", description = "Fixture description", image = `${origin}/brand/qleaves-share-life-in-every-leaf.png`;
   return `<!doctype html><html lang="${language}" dir="${language === "ar" ? "rtl" : "ltr"}"><head><title>${title}</title><meta name="description" content="${description}"><meta name="robots" content="index, follow"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:type" content="${type}"><meta property="og:url" content="${canonical}"><meta property="og:image" content="${image}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}"><meta name="twitter:image" content="${image}"><link rel="canonical" href="${canonical}"><link rel="stylesheet" href="/assets/app.css"><script type="module" src="/assets/app.js"></script><script type="application/json" id="qleaves-home-bootstrap">${JSON.stringify(bootstrap)}</script></head><body></body></html>`;
 }
 function makeFetch({ catalogueResponse } = {}) {

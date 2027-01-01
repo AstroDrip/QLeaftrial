@@ -142,14 +142,13 @@ label { color: var(--text-muted); font-size: .8125rem; font-weight: 600; }
 .site-header__logo { display: inline-flex; align-items: center; }
 .site-header__logo img { display: block; height: auto; }
 .site-header__logo .site-header__logo-full { width: 140px; }
-/* The links sit on the line of the logo's "leaves" wordmark rather than on the header's middle: in the 140px-wide
-   logo that lettering is centred 0.69 of the way down its 49px height, which is about 9px below the middle (11px here, as capitals sit a little high in their line box). */
-.site-header__nav { display: flex; gap: var(--space-5); position: relative; top: 11px; }
+/* Align links with the wordmark in the complete 16:9 artwork. */
+.site-header__nav { display: flex; gap: var(--space-5); position: relative; top: 6px; }
 /* The same type as the "Plants delivered across Qatar" eyebrow (Archivo, capitals, wide tracking), one weight bolder. */
 .nav-link { position: relative; padding-block: .4rem; color: var(--on-dark-muted); font-size: .8rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 html[lang="ar"] .nav-link { font-weight: 700; letter-spacing: 0; }
 /* Arabic lines are taller and centred, so the same wordmark line needs a smaller nudge. */
-html[lang="ar"] .site-header__nav { top: 9px; }
+html[lang="ar"] .site-header__nav { top: 4px; }
 .nav-link:hover, .nav-link.active { color: var(--on-dark); }
 /* ---------- Menu button and panel (phones and tablets; the inline links take over above 960px) ----------
    The panel runs edge to edge under the header; its links line up with the page gutter. */
@@ -428,7 +427,7 @@ html[lang="ar"] .product-card__category { letter-spacing: 0; }
   .cart-layout, .checkout-form { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
-  :root { --header-height: 60px; }
+  :root { --header-height: 68px; }
   /* Phones: links first, brand block last, everything centred. */
   .site-footer__grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); text-align: center; }
   .site-footer__brand { order: 1; justify-items: center; }
@@ -441,7 +440,7 @@ html[lang="ar"] .product-card__category { letter-spacing: 0; }
   .site-header__brand, .site-header__menu { transition: opacity 180ms var(--ease-out), visibility 0s; }
   .site-header__inner:has(.header-search--open) .site-header__brand, .site-header__inner:has(.header-search--open) .site-header__menu { opacity: 0; visibility: hidden; transition: opacity 140ms var(--ease-out), visibility 0s linear 140ms; }
   /* The whole logo on phones, scaled with the screen (the brand's own artwork, same proportions). */
-  .site-header__logo .site-header__logo-full { width: clamp(92px, 28vw, 128px); }
+  .site-header__logo .site-header__logo-full { width: clamp(96px, 29vw, 112px); }
   .checkout-form__grid { grid-template-columns: 1fr; }
   .cart-item { display: grid; }
 }

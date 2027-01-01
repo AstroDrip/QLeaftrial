@@ -100,7 +100,7 @@ export function AdminLayout() {
       >
         <div className="admin-sidebar__head">
           <div>
-            <div className="admin-sidebar__brand"><img src="/brand/qleaves-logo-white-life-in-every-leaf.svg" alt="QLeaves — Life In Every Leaf" width={150} height={52} /></div>
+            <div className="admin-sidebar__brand"><img src="/brand/qleaves-logo-life-in-every-leaf.png" alt="QLeaves — Life in Every Leaf" width={1344} height={756} /></div>
             <span>{content.nav.admin}</span>
           </div>
           <button

@@ -60,7 +60,7 @@ export function InvoiceDocument({ order, language }: { order: InvoiceOrder; lang
       <h1 id="invoice-title" className="sr-only">{t.title} {invoiceNumber(order)}</h1>
       <header className="invoice__band">
         <div className="invoice__brand">
-          <img className="invoice__logo" src="/brand/qleaves-logo-white-life-in-every-leaf.svg" alt="QLeaves — Life In Every Leaf" width={150} height={52} />
+          <img className="invoice__logo" src="/brand/qleaves-logo-life-in-every-leaf.png" alt="QLeaves — Life in Every Leaf" width={1344} height={756} />
           {contact.length ? (
             <address className="invoice__contact">
               {contact.map((line) => <span key={line.key}>{line.ltr ? <Ltr>{line.text}</Ltr> : line.text}</span>)}
