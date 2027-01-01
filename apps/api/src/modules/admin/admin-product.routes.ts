@@ -36,7 +36,8 @@ adminProductRouter.post("/admin/product-uploads", async (request, response) => {
       limit: 20,
       windowMs: 15 * 60_000,
     });
-  } catch {
+  } catch (error) {
+    console.error(JSON.stringify({ level: "error", event: "product-upload-rate-limit-unavailable", requestId: response.locals.requestId, errorType: error instanceof Error ? error.name : typeof error }));
     throw new ApiError(503, "RATE_LIMIT_UNAVAILABLE", "Image upload is temporarily unavailable");
   }
   if (decision.limited) {
@@ -44,7 +45,7 @@ adminProductRouter.post("/admin/product-uploads", async (request, response) => {
     throw new ApiError(429, "TOO_MANY_UPLOAD_ATTEMPTS", "Too many image upload attempts");
   }
 
-  response.status(201).json(await authorizeProductUpload(parsed.data));
+  response.status(201).json(await authorizeProductUpload(parsed.data, response.locals.requestId));
 });
 
 adminProductRouter.get("/admin/products", async (request, response) => {

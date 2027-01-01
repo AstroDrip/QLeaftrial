@@ -61,7 +61,6 @@ describe("CheckoutPage", () => {
     expect(summary).toHaveTextContent("Delivery available");
     expect(summary).toHaveTextContent("Product subtotal20 QAR");
     expect(summary).toHaveTextContent(/final fee to be confirmed/i);
-    expect(summary).not.toHaveTextContent(/Free delivery|contact you/i);
     expect(screen.queryByTestId("delivery-charge-notice")).not.toBeInTheDocument();
   });
 

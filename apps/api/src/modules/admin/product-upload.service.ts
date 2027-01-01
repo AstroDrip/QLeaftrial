@@ -7,11 +7,20 @@ import {
   publicObjectUrl,
   storageHeaders,
 } from "./product-image-storage.js";
+import {
+  classifyStorageNetworkError,
+  classifyStorageResponse,
+  logStorageFailure,
+  missingStorageSettings,
+  storageKeyKind,
+  type StorageFailure,
+} from "./product-upload-diagnostics.js";
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_IMAGE_DIMENSION = 8_000;
 // Supabase signed-upload tokens have a fixed two-hour validity period.
 const SIGNED_UPLOAD_LIFETIME_MS = 2 * 60 * 60_000;
+const AUTHORIZATION_TIMEOUT_MS = 10_000;
 
 export type ProductImagePurpose = "catalog" | "detail";
 export type DirectImageContentType = "image/png" | "image/jpeg" | "image/webp";
@@ -66,30 +75,50 @@ function signedUploadUrl(baseUrl: string, bucket: string, path: string, token: s
   return `${baseUrl}/storage/v1/object/upload/sign/${encodeURIComponent(bucket)}/${path.split("/").map(encodeURIComponent).join("/")}?token=${encodeURIComponent(token)}`;
 }
 
-export async function authorizeProductUpload(metadata: ProductUploadMetadata): Promise<{
+export async function authorizeProductUpload(metadata: ProductUploadMetadata, requestId?: string): Promise<{
   path: string;
   token: string;
   uploadUrl: string;
   expiresAt: string;
 }> {
   validateMetadata(metadata);
-  const { baseUrl, bucket, apiKey, legacyBearer } = productImageStorageConfig();
+  const context = { requestId, purpose: metadata.purpose, contentType: metadata.contentType, byteSize: metadata.byteSize };
+  let config: ReturnType<typeof productImageStorageConfig>;
+  try {
+    config = productImageStorageConfig();
+  } catch {
+    const missingSettings = missingStorageSettings();
+    const failure = { diagnosticCode: missingSettings.length ? "CONFIGURATION_MISSING" : "CONFIGURATION_INVALID" };
+    logStorageFailure("authorize", failure, { ...context, missingSettings });
+    // Same public answer as before; the admin-only details say which kind of failure it was.
+    throw new ApiError(500, "INTERNAL_SERVER_ERROR", "An unexpected error occurred", failure);
+  }
+  const { baseUrl, bucket, apiKey, legacyBearer } = config;
   const path = `products/staging/${randomUUID()}/${metadata.purpose}.${extensionFor[metadata.contentType]}`;
   const authorizationUrl = `${baseUrl}/storage/v1/object/upload/sign/${encodeURIComponent(bucket)}/${path.split("/").map(encodeURIComponent).join("/")}`;
-  const response = await fetch(authorizationUrl, {
-    method: "POST",
-    headers: {
-      ...storageHeaders(apiKey, legacyBearer),
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({}),
-  });
+  const failed = (failure: StorageFailure): ApiError => {
+    logStorageFailure("authorize", failure, { ...context, keyKind: storageKeyKind(apiKey), sentAuthorizationHeader: legacyBearer });
+    return new ApiError(502, "IMAGE_UPLOAD_AUTHORIZATION_FAILED", "Product image upload could not be authorized", failure);
+  };
 
-  if (!response.ok) {
-    throw new ApiError(502, "IMAGE_UPLOAD_AUTHORIZATION_FAILED", "Product image upload could not be authorized");
+  let response: Response;
+  try {
+    response = await fetch(authorizationUrl, {
+      method: "POST",
+      headers: {
+        ...storageHeaders(apiKey, legacyBearer),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({}),
+      signal: AbortSignal.timeout(AUTHORIZATION_TIMEOUT_MS),
+    });
+  } catch (error) {
+    throw failed(classifyStorageNetworkError(error));
   }
 
-  const body = await response.json().catch(() => ({})) as { url?: unknown; token?: unknown };
+  if (!response.ok) throw failed(await classifyStorageResponse(response));
+
+  const body = (await response.json().catch(() => null) ?? {}) as { url?: unknown; token?: unknown };
   let token = typeof body.token === "string" ? body.token : undefined;
   if (!token && typeof body.url === "string") {
     try {
@@ -98,9 +127,7 @@ export async function authorizeProductUpload(metadata: ProductUploadMetadata): P
       token = undefined;
     }
   }
-  if (!token) {
-    throw new ApiError(502, "IMAGE_UPLOAD_AUTHORIZATION_FAILED", "Product image upload could not be authorized");
-  }
+  if (!token) throw failed({ diagnosticCode: "UPLOAD_TOKEN_MISSING", upstreamStatus: response.status });
 
   return {
     path,
@@ -192,7 +219,10 @@ export async function validateStagedImage(image: StagedProductImage): Promise<Va
   const response = await fetch(objectPathUrl(baseUrl, bucket, image.stagingPath), {
     headers: storageHeaders(apiKey, legacyBearer),
   });
-  if (!response.ok) throw invalidImage("Staged product image could not be read");
+  if (!response.ok) {
+    logStorageFailure("read-staged", await classifyStorageResponse(response), { purpose: image.purpose, keyKind: storageKeyKind(apiKey) });
+    throw invalidImage("Staged product image could not be read");
+  }
 
   const bytes = await boundedResponseBytes(response);
   const detected = detectedImageType(bytes);
@@ -250,7 +280,11 @@ export async function finalizeProductImages(images: StagedProductImage[], slug: 
         },
         body: new Uint8Array(image.bytes),
       });
-      if (!response.ok) throw new ApiError(502, "IMAGE_UPLOAD_FAILED", "Product image could not be finalized");
+      if (!response.ok) {
+        const failure = await classifyStorageResponse(response);
+        logStorageFailure("finalize", failure, { purpose: image.purpose, contentType: image.contentType, byteSize: image.byteSize, keyKind: storageKeyKind(config.apiKey) });
+        throw new ApiError(502, "IMAGE_UPLOAD_FAILED", "Product image could not be finalized", failure);
+      }
       createdPaths.push(storagePath);
       finalized.push({
         purpose: image.purpose,

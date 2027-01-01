@@ -46,6 +46,6 @@ export async function updateLockedOrder(tx:QueryExecutor,id:string,patch:OrderPa
   const count=await execute(`UPDATE public."Order" SET ${[...sets,`"updatedAt"=$${values.length-1}`].join(",")} WHERE "id"=$${values.length}`,values,tx);
   if(count!==1)throw new Error("Locked order update lost");
 }
-export const deletableCondition = `"status" IN ('CANCELLED','DELIVERED') AND "paymentStatus"<>'PAID' AND "paymentVerifiedAt" IS NULL AND "refundRequiredAt" IS NULL AND "sheetSyncedAt" IS NULL AND "archivedAt" IS NULL`;
-export function isDeletable(order:OrderRow,tab?:"CANCELLED"|"DELIVERED") {return (tab?order.status===tab:order.status==="CANCELLED"||order.status==="DELIVERED")&&order.paymentStatus!=="PAID"&&!order.paymentVerifiedAt&&!order.refundRequiredAt&&!order.sheetSyncedAt&&!order.archivedAt;}
+export const deletableCondition = `"status" IN ('CANCELLED','DELIVERED') AND "paymentStatus"<>'PAID' AND "paymentVerifiedAt" IS NULL AND "refundRequiredAt" IS NULL AND ("status"='CANCELLED' OR "sheetSyncedAt" IS NULL) AND "archivedAt" IS NULL`;
+export function isDeletable(order:OrderRow,tab?:"CANCELLED"|"DELIVERED") {return (tab?order.status===tab:order.status==="CANCELLED"||order.status==="DELIVERED")&&order.paymentStatus!=="PAID"&&!order.paymentVerifiedAt&&!order.refundRequiredAt&&(order.status==="CANCELLED"||!order.sheetSyncedAt)&&!order.archivedAt;}
 export async function countOrderRows(sql:string,values:DbValue[]=[]){return safeDbInteger((await first<{count:string}>(sql,values))?.count??0);}

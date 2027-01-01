@@ -110,7 +110,7 @@ function OrderCard({
   const isPending = order.status === "PENDING";
   const isAccepted = acceptedStatuses.has(order.status);
   const canArchive = order.status === "DELIVERED" && isPaid && !order.refundRequiredAt && !order.deliveryChargePending;
-  const canDelete = !order.hasFinancialHistory && !order.archivedAt && !isPaid && !order.paymentVerifiedAt && !order.refundRequiredAt && !order.sheetSyncedAt;
+  const canDelete = !order.hasFinancialHistory && !order.archivedAt && !isPaid && !order.paymentVerifiedAt && !order.refundRequiredAt && (order.status === "CANCELLED" || !order.sheetSyncedAt);
   const canRestore = order.status === "CANCELLED" && !order.sheetSyncedAt && (isPaid ? !!order.refundRequiredAt : !order.paymentVerifiedAt && !order.refundRequiredAt);
   const decline = () => {
     if (!isPaid || window.confirm(isArabic ? "رفض الطلب المدفوع يتطلب متابعة رد المبلغ. هل تريد المتابعة؟" :
@@ -419,7 +419,9 @@ function OrderCard({
             {t.delete}
           </button>
         ) : null}
-        {(order.status === "CANCELLED" || order.status === "DELIVERED") && !canDelete ? <p className="admin-order-retention">{isArabic ? "يُحتفظ بهذا الطلب لحفظ السجل المالي." : "Retained for payment and accounting history."}</p> : null}
+        {(order.status === "CANCELLED" || order.status === "DELIVERED") && !canDelete ? <p className="admin-order-retention">{order.status === "CANCELLED" && order.hasFinancialHistory && !isPaid && !order.paymentVerifiedAt && !order.refundRequiredAt && !order.archivedAt
+          ? (isArabic ? "لا يمكن الحذف حتى يكتمل تحديث جدول Google." : "Can be deleted once the Google Sheet update finishes.")
+          : (isArabic ? "يُحتفظ بهذا الطلب لحفظ السجل المالي." : "Retained for payment and accounting history.")}</p> : null}
 
         <button
           type="button"

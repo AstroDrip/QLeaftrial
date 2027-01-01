@@ -62,6 +62,51 @@ describe("admin product image upload orchestration", () => {
   });
 });
 
+describe("signed upload transfer protocol", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const variant = { purpose: "catalog" as const, blob: new Blob(["image-bytes"], { type: "image/png" }), contentType: "image/png" as const, byteSize: 11, width: 10, height: 10 };
+  const authorization = () => new Response(JSON.stringify({ path: "products/staging/id/catalog.png", token: "secret-token", uploadUrl: "https://example.supabase.co/x?token=secret-token" }), { status: 201 });
+
+  // The same request @supabase/storage-js uploadToSignedUrl makes for a Blob: PUT, multipart, cacheControl first.
+  it("sends the image as the file part of a multipart PUT, without overwriting", async () => {
+    vi.mocked(createProductImageVariants).mockResolvedValue([variant]);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(authorization())
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "plant-1" }), { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await adminApi.createProductWithImage(fields, new File(["source"], "fern.png", { type: "image/png" }), true);
+
+    const transfer = fetchMock.mock.calls[1]?.[1] as RequestInit;
+    expect(transfer.method).toBe("PUT");
+    // No Content-Type: the browser must add the multipart boundary itself.
+    expect(transfer.headers).toEqual({ "x-upsert": "false" });
+    const form = transfer.body as FormData;
+    expect([...form.keys()]).toEqual(["cacheControl", ""]);
+    const file = form.get("") as File;
+    expect([file.name, file.type, file.size]).toEqual(["catalog.png", "image/png", 11]);
+  });
+
+  it("stops without finalizing when storage refuses the transfer, and names no signed URL", async () => {
+    vi.mocked(createProductImageVariants).mockResolvedValue([variant]);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(authorization())
+      .mockResolvedValueOnce(new Response("refused", { status: 400 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const failure = await adminApi.createProductWithImage(fields, new File(["source"], "fern.png", { type: "image/png" }), true).then(() => null, (error: Error) => error);
+
+    expect(failure?.message).toBe("The catalog product image upload failed.");
+    expect(failure?.message).not.toContain("token");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("admin order bulk deletion", () => {
   afterEach(() => {
     vi.restoreAllMocks();

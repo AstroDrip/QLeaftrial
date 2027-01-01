@@ -4,6 +4,7 @@ import { FallbackImage } from "../../components/FallbackImage";
 import { ProductImagePlaceholder } from "../../components/ProductImagePlaceholder";
 import { ApiClientError } from "../../lib/api-error";
 import { friendlyError } from "../../lib/friendly-error";
+import { withUploadCode } from "./upload-code";
 import { useSiteLanguage } from "../../app/providers";
 import { MAX_PRODUCT_PHOTOS, adminApi, photoFingerprint, type AdminPhoto, type AdminProduct, type PhotoProgress } from "./admin-api";
 import { acceptedPhotoTypes, imageProblem } from "./product-photo-files";
@@ -102,7 +103,7 @@ export function ProductPhotosEditor({ product, onSaved, onStale, identity, showD
         if (error.code === "LAST_PHOTO") return setProblem(t.last);
         if (error.code === "PHOTOS_CHANGED" || error.code === "PHOTO_NOT_FOUND") { setFraming(null); onStale(); return setProblem(t.changed); }
       }
-      setProblem(friendlyError(error, isArabic ? "ar" : "en"));
+      setProblem(withUploadCode(friendlyError(error, isArabic ? "ar" : "en"), error));
     },
     onSettled: () => setProgress(null),
   });

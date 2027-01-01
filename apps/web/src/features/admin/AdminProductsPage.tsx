@@ -14,6 +14,7 @@ import { SHOP_CATEGORIES, categoryName } from "../catalog/shop-categories";
 import { ProductCategoryEditor } from "./ProductCategoryEditor";
 import { acceptedPhotoTypes, imageProblem } from "./product-photo-files";
 import { friendlyError } from "../../lib/friendly-error";
+import { withUploadCode } from "./upload-code";
 import { AdminPager, updateCachedLists, useDebounced, type PageSize } from "./admin-list";
 import { AdminIcon } from "./adminIcons";
 import { CARE_KEYS, careFieldLabel, CareTemplateBar, type CareKey } from "./CareTemplates";
@@ -510,7 +511,7 @@ export function AdminProductsPage({ guardNavigation = false }: { guardNavigation
       setFormError(partial ? t.partial : "");
       setCreateNotice(partial ? "" : repeated ? (isArabic ? "سبق حفظ هذا النبات في المحاولة الأولى. أي تعديل بعدها لم يُطبّق؛ راجع بطاقته." : "This plant was already saved on your first try. Later changes to the form were not applied; check its card.") : (isArabic ? "تم إضافة النبات" : "Plant added successfully"));
     },
-    onError: (error) => setFormError(friendlyError(error, isArabic ? "ar" : "en")),
+    onError: (error) => setFormError(withUploadCode(friendlyError(error, isArabic ? "ar" : "en"), error)),
     onSettled: () => setCreateStep(""),
   });
 

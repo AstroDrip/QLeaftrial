@@ -9,7 +9,7 @@ import { getStoreSettings } from "../admin/store-settings.service.js";
 import { fawranRecipient } from "./fawran.js";
 import type { AcceptEditedOrderInput, ConfirmPricesInput, CreateOrderInput } from "./order.schemas.js";
 import type { OrderChange } from "./order-changes.js";
-import { deliveryChargeToConfirm, FREE_DELIVERY_THRESHOLD_QAR } from "../../lib/delivery.js";
+import { deliveryChargeToConfirm } from "../../lib/delivery.js";
 import { isInQatar, municipalityAt, reverseGeocode } from "../../lib/geo/qatar.js";
 import { isQatarContactPhone } from "./qatar-phone.js";
 import { financiallyProtectedIds } from "./order-financial-history.js";
@@ -442,9 +442,7 @@ export async function confirmDeliveryFee(id: string, deliveryFeeQar: number, act
     if (order.paymentStatus === "PAID") {
       throw new ApiError(409, "DELIVERY_FEE_FINAL", "This order is already paid, so its delivery charge can no longer be changed");
     }
-    if (deliveryFeeQar > 0 && order.subtotalQar >= FREE_DELIVERY_THRESHOLD_QAR) {
-      throw new ApiError(409, "FREE_DELIVERY_APPLIES", "Orders of QAR 150 or more qualify for free delivery");
-    }
+    
     const previous: number | null = order.deliveryFeeConfirmedAt ? order.deliveryFeeQar : null;
     if (previous === deliveryFeeQar) return requireAdminOrder(id,tx);
 

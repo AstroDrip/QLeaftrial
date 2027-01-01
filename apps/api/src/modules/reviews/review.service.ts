@@ -151,7 +151,7 @@ export async function moveManualReview(id: string, direction: "up" | "down"): Pr
     if (!current) throw new ApiError(409,"MANUAL_REVIEW_REQUIRED","Only manual Customer Stories can be reordered");
     const neighbor = await first<{id:string;sortOrder:number}>(`SELECT "id","sortOrder" FROM public."Review" WHERE "orderId" IS NULL AND "orderItemId" IS NULL AND ("sortOrder", "id") ${direction === "up" ? "<" : ">"} ($1,$2) ORDER BY "sortOrder" ${direction === "up" ? "DESC" : "ASC"},"id" ${direction === "up" ? "DESC" : "ASC"} LIMIT 1 FOR UPDATE`,[current.sortOrder,current.id],tx);
     if (!neighbor) return;
-    await execute('UPDATE public."Review" SET "sortOrder"=CASE WHEN "id"=$1 THEN $3 ELSE $2 END,"updatedAt"=now() WHERE "id" IN ($1,$4)',[id,neighbor.sortOrder,current.sortOrder,neighbor.id],tx);
+    await execute('UPDATE public."Review" SET "sortOrder"=CASE WHEN "id"=$1 THEN $2::integer ELSE $3::integer END,"updatedAt"=now() WHERE "id" IN ($1,$4)',[id,neighbor.sortOrder,current.sortOrder,neighbor.id],tx);
   });
 }
 
@@ -193,7 +193,8 @@ export async function updateReview(id: string, input: UpdateReviewInput, actor: 
     const revoke = manual && materialChange && !grant;
     const publish = manual && input.published === true && !grant && (!existing.publicationConsentAt || materialChange);
     if (publish) throw new ApiError(409,"CUSTOMER_PERMISSION_REQUIRED","Confirm customer permission before publishing this story");
-    const keys=editable.filter(key=>patch[key]!==undefined);
+    // A manual story's "published" is decided below from consent, so it must not also be set here.
+    const keys=editable.filter(key=>patch[key]!==undefined && !(manual && key==="published"));
     const values:DbValue[]=keys.map(key=>patch[key]!);
     const sets=keys.map((key,i)=>`"${key}"=$${i+1}`);
     if (manual && (input.published !== undefined || revoke)) { const nextPublished: boolean = revoke || publish ? false : (input.published ?? false); values.push(nextPublished); sets.push(`"published"=$${values.length}`); }
