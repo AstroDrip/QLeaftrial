@@ -34,12 +34,29 @@ export function verifyRenderStaging(env, target) {
   if (!(env.ALLOWED_ORIGINS ?? "").split(",").map(v => v.trim()).includes(web.origin)) fail("ALLOWED_ORIGINS must include the staging web origin");
   if ((env.ALLOWED_ORIGINS ?? "").split(",").map(v => v.trim()).some(v => ["https://qleaves.qa", "https://www.qleaves.qa"].includes(v))) fail("ALLOWED_ORIGINS must not include a production domain");
   for (const name of SECRET_NAMES) if (typeof env[`VITE_${name}`] === "string" && env[`VITE_${name}`].trim()) fail(`${name} must not be exposed through VITE_`);
-  if (!env.QLEAVES_STAGING_PROJECT_REF || !/^[a-z0-9]{20}$/.test(env.QLEAVES_STAGING_PROJECT_REF)) fail("A separately provisioned staging Supabase project reference is required");
-  if (!env.QLEAVES_LIVE_PROJECT_REF || !/^[a-z0-9]{20}$/.test(env.QLEAVES_LIVE_PROJECT_REF)) fail("The owner must identify the live project reference for staging isolation checks");
-  if (env.QLEAVES_STAGING_PROJECT_REF === env.QLEAVES_LIVE_PROJECT_REF) fail("Staging and live Supabase project references must differ");
-  if (env.SUPABASE_URL && projectRef(env.SUPABASE_URL) !== env.QLEAVES_STAGING_PROJECT_REF) fail("SUPABASE_URL must belong to the staging project");
-  for (const name of ["DATABASE_URL", "DIRECT_URL"]) if (env[name]) {
-    if (databaseRef(env[name]) !== env.QLEAVES_STAGING_PROJECT_REF) fail(`${name} must belong to the staging project`);
+  // Render may intentionally use the owner's existing live Supabase project.
+  // Identify the project from the connection URLs instead of requiring a
+  // separately provisioned staging database.
+  const supabaseProjectRef = env.SUPABASE_URL
+    ? projectRef(env.SUPABASE_URL)
+    : null;
+
+  if (env.SUPABASE_URL && !supabaseProjectRef) {
+    fail("SUPABASE_URL must identify a valid Supabase project");
+  }
+
+  for (const name of ["DATABASE_URL", "DIRECT_URL"]) {
+    if (!env[name]?.trim()) continue;
+
+    const ref = databaseRef(env[name]);
+
+    if (!ref) {
+      fail(`${name} must be a recognized Supabase PostgreSQL connection URL`);
+    }
+
+    if (supabaseProjectRef && ref !== supabaseProjectRef) {
+      fail(`${name} must belong to the same Supabase project as SUPABASE_URL`);
+    }
   }
   if (target === "static") {
     if (!env.DATABASE_URL?.trim() || !env.DIRECT_URL?.trim() || !env.SUPABASE_URL?.trim()) fail("Static catalogue generation requires owner-provisioned staging database credentials");
@@ -47,7 +64,6 @@ export function verifyRenderStaging(env, target) {
   } else {
     if (env.QLEAVES_WEB_DIST !== "apps/web/dist") fail("API service must use QLEAVES_WEB_DIST=apps/web/dist");
     for (const name of ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "DATABASE_URL", "DIRECT_URL", "RATE_LIMIT_SALT"]) if (!env[name]?.trim()) fail(`API service requires staging ${name}`);
-    if (projectRef(env.SUPABASE_URL) !== env.QLEAVES_STAGING_PROJECT_REF) fail("SUPABASE_URL must belong to the staging project");
   }
   return true;
 }

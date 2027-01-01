@@ -294,7 +294,23 @@ body:has(.site-header--menu-open) .floating-cart { opacity: 0; visibility: hidde
 .floating-cart__total { color: var(--paper); font-variant-numeric: tabular-nums; }
 
 /* WhatsApp stays to the side of the centered cart control and docks above footer content. */
-.floating-whatsapp { position: fixed; z-index: 34; inset-inline-start: 20px; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #16845b; color: white; box-shadow: var(--shadow-md); transition: opacity 180ms var(--ease-out), transform 200ms var(--ease-out); }
+/* WhatsApp stays on the right and docks above footer content. */
+.floating-whatsapp {
+  position: fixed;
+  z-index: 34;
+  left: auto;
+  right: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #16845b;
+  color: white;
+  box-shadow: var(--shadow-md);
+  transition: opacity 180ms var(--ease-out), transform 200ms var(--ease-out);
+}
 .floating-whatsapp--docked { position: absolute; bottom: calc(var(--footer-height, 0px) + 20px); }
 body:has(.floating-cart) .floating-whatsapp { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
 body:has(.floating-cart) .floating-whatsapp--docked { bottom: calc(var(--footer-height, 0px) + 92px + env(safe-area-inset-bottom, 0px)); }

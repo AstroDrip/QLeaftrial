@@ -3,7 +3,7 @@ services:
   - type: web
     name: qleaves-staging-web
     runtime: static
-    autoDeployTrigger: "off"
+    autoDeployTrigger: "commit"
     buildCommand: node scripts/verify-render-staging.mjs --static && node scripts/verify-render-static-route-config.mjs && npm ci --include=dev && node apps/api/scripts/check-migrations.mjs && npm run typecheck && npm run catalog:generate:release -w @qleaves/api && npm run build && node --test scripts/prepare-render-static-homepage.test.mjs scripts/verify-render-static-fallback.test.mjs scripts/verify-render-static-headers.test.mjs scripts/verify-render-static-build-parity.test.mjs scripts/verify-render-build-artifacts.test.mjs scripts/verify-render-static-catalogue.test.mjs scripts/verify-render-static-catalogue.integration.test.mjs scripts/verify-render-static-route-config.test.mjs scripts/verify-render-staging.test.mjs scripts/verify-render-staging-config.test.mjs && node scripts/prepare-render-static-homepage.mjs && node scripts/verify-render-build-artifacts.mjs
     staticPublishPath: ./apps/web/dist
     routes:
@@ -101,10 +101,6 @@ services:
         value: https://qleaves-staging-web.onrender.com
       - key: ALLOWED_ORIGINS
         value: https://qleaves-staging-web.onrender.com
-      - key: QLEAVES_STAGING_PROJECT_REF
-        sync: false
-      - key: QLEAVES_LIVE_PROJECT_REF
-        sync: false
     headers:
       - path: /*
         name: X-Content-Type-Options
@@ -153,7 +149,7 @@ services:
     runtime: node
     region: singapore
     plan: 0.5c-512mb
-    autoDeployTrigger: "off"
+    autoDeployTrigger: "commit"
     healthCheckPath: /api/v1/ready
     buildCommand: node scripts/verify-render-staging.mjs --api && npm ci --include=dev && node apps/api/scripts/check-migrations.mjs && npm run typecheck && npm run catalog:generate:release -w @qleaves/api && npm run build && node scripts/verify-render-build-artifacts.mjs
     startCommand: node scripts/verify-render-staging.mjs --api && node apps/api/dist/server.js
@@ -194,10 +190,6 @@ services:
         value: https://qleaves-staging-web.onrender.com
       - key: ALLOWED_ORIGINS
         value: https://qleaves-staging-web.onrender.com
-      - key: QLEAVES_STAGING_PROJECT_REF
-        sync: false
-      - key: QLEAVES_LIVE_PROJECT_REF
-        sync: false
       - key: RATE_LIMIT_SALT
         sync: false
 

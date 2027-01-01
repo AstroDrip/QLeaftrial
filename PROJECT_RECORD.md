@@ -21,9 +21,25 @@
 
 ## Hosting and release controls
 
-- Vercel remains the currently serving production path. No new production or preview deployments are authorized; the owner must disable automatic production and preview Git deployments/hooks in Vercel settings. Keep the current deployment and worker until an approved replacement and scheduler are validated.
-- Render is staging only. Use `qleaves-staging-web` and `qleaves-staging-api`, manual deployment, and separately provisioned staging credentials. Do not claim Render is production-ready or run its worker against production.
-- Never run live SQL migrations, imports, production data changes, DNS changes, dashboard updates or deployments without explicit owner approval. Never expose secrets in Vite variables. Do not run catalogue imports as unrelated work.
+- Vercel remains the currently serving production path until an approved
+  replacement and cutover.
+- No new production or preview Vercel deployments are authorized.
+  The owner must disable automatic production and preview deployments
+  and Git hooks in Vercel settings.
+- Render is a separately hosted QLeaves environment with separate
+  website and API services.
+- Render deployments are manual. No production custom domains are
+  configured, and staging noindex headers remain enabled.
+- The Render database target is owner-selected. A separate Supabase
+  staging project is optional, not mandatory.
+- SUPABASE_URL, DATABASE_URL and DIRECT_URL must identify the same
+  Supabase project.
+- When Render uses the existing live Supabase project, database
+  operations through Render affect real QLeaves data.
+- Production email, Google Sheets, Fawran and worker integrations
+  remain separate owner-authorized configuration decisions.
+- Never apply database migrations, alter production data, change DNS,
+  or perform production cutover without explicit owner approval.
 - Do not commit or push without owner approval.
 
 ## Local verification

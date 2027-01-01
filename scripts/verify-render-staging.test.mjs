@@ -2,13 +2,78 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { verifyRenderStaging } from "./verify-render-staging.mjs";
 
-const base = { NODE_ENV: "production", QLEAVES_STAGING: "1", QLEAVES_DATABASE_PROVIDER: "postgresql", QLEAVES_STAGING_ORIGIN: "https://qleaves-staging-web.onrender.com", QLEAVES_STAGING_API_ORIGIN: "https://qleaves-staging-api.onrender.com", PUBLIC_SITE_URL: "https://qleaves-staging-web.onrender.com", ALLOWED_ORIGINS: "https://qleaves-staging-web.onrender.com", QLEAVES_STAGING_PROJECT_REF: "aaaaaaaaaaaaaaaaaaaa", QLEAVES_LIVE_PROJECT_REF: "bbbbbbbbbbbbbbbbbbbb" };
-test("accepts separately provisioned staging static configuration", () => assert.equal(verifyRenderStaging({ ...base, SUPABASE_URL: "https://aaaaaaaaaaaaaaaaaaaa.supabase.co", DATABASE_URL: "postgres://u:p@db.aaaaaaaaaaaaaaaaaaaa.supabase.co/db", DIRECT_URL: "postgres://u:p@db.aaaaaaaaaaaaaaaaaaaa.supabase.co/db" }, "static"), true));
-test("accepts staging API settings without Vite secrets", () => assert.equal(verifyRenderStaging({ ...base, QLEAVES_WEB_DIST: "apps/web/dist", SUPABASE_URL: "https://aaaaaaaaaaaaaaaaaaaa.supabase.co", SUPABASE_SECRET_KEY: "staging-only", DATABASE_URL: "postgres://u:p@db.aaaaaaaaaaaaaaaaaaaa.supabase.co/db", DIRECT_URL: "postgres://u:p@db.aaaaaaaaaaaaaaaaaaaa.supabase.co/db", RATE_LIMIT_SALT: "0123456789abcdef0123456789abcdef" }, "api"), true));
-test("rejects live project reuse, production origins and client secrets", () => {
-  assert.throws(() => verifyRenderStaging({ ...base, QLEAVES_LIVE_PROJECT_REF: base.QLEAVES_STAGING_PROJECT_REF }, "static"), /must differ/);
-  assert.throws(() => verifyRenderStaging({ ...base, PUBLIC_SITE_URL: "https://qleaves.qa" }, "static"), /staging web origin/);
-  assert.throws(() => verifyRenderStaging({ ...base, ALLOWED_ORIGINS: `${base.ALLOWED_ORIGINS},https://qleaves.qa` }, "static"), /production domain/);
-  assert.throws(() => verifyRenderStaging({ ...base, VITE_DATABASE_URL: "secret" }, "static"), /VITE_/);
-  assert.throws(() => verifyRenderStaging({ ...base, SUPABASE_URL: "https://aaaaaaaaaaaaaaaaaaaa.supabase.co", DATABASE_URL: "postgres://u:p@db.bbbbbbbbbbbbbbbbbbbb.supabase.co/db", DIRECT_URL: "postgres://u:p@db.aaaaaaaaaaaaaaaaaaaa.supabase.co/db" }, "static"), /DATABASE_URL must belong/);
+const base = {
+  NODE_ENV: "production",
+  QLEAVES_STAGING: "1",
+  QLEAVES_DATABASE_PROVIDER: "postgresql",
+  QLEAVES_STAGING_ORIGIN: "https://qleaves-staging-web.onrender.com",
+  QLEAVES_STAGING_API_ORIGIN: "https://qleaves-staging-api.onrender.com",
+  PUBLIC_SITE_URL: "https://qleaves-staging-web.onrender.com",
+  ALLOWED_ORIGINS: "https://qleaves-staging-web.onrender.com"
+};
+
+const staticDatabase = {
+  SUPABASE_URL: "https://aaaaaaaaaaaaaaaaaaaa.supabase.co",
+  DATABASE_URL: "postgres://u:p@db.aaaaaaaaaaaaaaaaaaaa.supabase.co/db",
+  DIRECT_URL: "postgres://u:p@db.aaaaaaaaaaaaaaaaaaaa.supabase.co/db"
+};
+
+test("accepts static configuration using the owner-selected Supabase project", () => {
+  assert.equal(
+    verifyRenderStaging({ ...base, ...staticDatabase }, "static"),
+    true
+  );
+});
+
+test("accepts API configuration using the owner-selected Supabase project", () => {
+  assert.equal(
+    verifyRenderStaging({
+      ...base,
+      ...staticDatabase,
+      QLEAVES_WEB_DIST: "apps/web/dist",
+      SUPABASE_SECRET_KEY: "server-only-test-key",
+      RATE_LIMIT_SALT: "0123456789abcdef0123456789abcdef"
+    }, "api"),
+    true
+  );
+});
+
+test("rejects production origins and client-side secrets", () => {
+  assert.throws(
+    () => verifyRenderStaging({
+      ...base,
+      ...staticDatabase,
+      PUBLIC_SITE_URL: "https://qleaves.qa"
+    }, "static"),
+    /staging web origin/
+  );
+
+  assert.throws(
+    () => verifyRenderStaging({
+      ...base,
+      ...staticDatabase,
+      ALLOWED_ORIGINS: `${base.ALLOWED_ORIGINS},https://qleaves.qa`
+    }, "static"),
+    /production domain/
+  );
+
+  assert.throws(
+    () => verifyRenderStaging({
+      ...base,
+      ...staticDatabase,
+      VITE_DATABASE_URL: "secret"
+    }, "static"),
+    /VITE_/
+  );
+});
+
+test("rejects database URLs belonging to a different Supabase project", () => {
+  assert.throws(
+    () => verifyRenderStaging({
+      ...base,
+      ...staticDatabase,
+      DATABASE_URL: "postgres://u:p@db.bbbbbbbbbbbbbbbbbbbb.supabase.co/db"
+    }, "static"),
+    /same Supabase project/
+  );
 });
