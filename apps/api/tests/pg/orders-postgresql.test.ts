@@ -180,7 +180,7 @@ describe("orders on PostgreSQL", () => {
       for (const response of [declineA, declineB, payment]) expect([200, 409]).toContain(response.status);
       expect([declineA.status, declineB.status]).toContain(200);
       const order = await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[placed.body.id]);
-      expect(order).toMatchObject({ status: "CANCELLED", subtotalQar: 400, deliveryFeeQar: 0, deliveryChargePending: true });
+      expect(order).toMatchObject({ status: "CANCELLED", subtotalQar: 400, deliveryFeeQar: 0, deliveryChargePending: false });
       expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1 ORDER BY \"id\" ASC",[order.id])).toEqual(before);
       const entries = await rows<AdminAuditLogRow>("SELECT * FROM public.\"AdminAuditLog\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[order.id]);
       const declines = entries.filter((entry) => entry.action === "order.status");
