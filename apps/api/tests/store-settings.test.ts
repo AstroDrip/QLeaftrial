@@ -89,7 +89,7 @@ describe("storefront ordering settings", () => {
       .send(validOrder({ deliveryFeeQar: 15, items: [{ productId: product.id, quantity: 1 }] }));
 
     expect(response.status).toBe(201);
-    expect(response.body).toEqual(expect.objectContaining({ subtotalQar: product.priceQar, deliveryFeeQar: 0, deliveryChargePending: true }));
+    expect(response.body).toEqual(expect.objectContaining({ subtotalQar: 100, deliveryFeeQar: 0, deliveryChargePending: true }));
     expect(await first<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[response.body.id])).toMatchObject({ deliveryFeeQar: 0, deliveryChargePending: true });
   });
 

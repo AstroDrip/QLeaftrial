@@ -18,13 +18,15 @@ export type ShopCategoryDefinition = {
 
 export const CATEGORY_PLACEHOLDER = "/images/hero/leaf-1.svg";
 
-const ARABIC: Record<string, string> = { "rare-exotic-plants": "نباتات نادرة وغريبة", indoor: "نباتات داخلية", "indoor-premium": "نباتات داخلية مميزة", "office-plants": "نباتات المكاتب", "gift-plants": "نباتات للإهداء", "hanging-plants-succulents": "نباتات معلقة وعصاريات", outdoor: "نباتات خارجية", "outdoor-flowering-plants": "نباتات خارجية مزهرة", "jasmine-varieties-climbers": "أصناف الياسمين والنباتات المتسلقة", trees: "أشجار", "fruits-herbs": "فواكه وأعشاب", seasonal: "نباتات موسمية", "garden-materials": "مستلزمات الحديقة" };
+const ARABIC: Record<string, string> = { "rare-exotic-plants": "نباتات نادرة وغريبة",
+  "bougainvillea": "الجهنمية", indoor: "نباتات داخلية", "indoor-premium": "نباتات داخلية مميزة", "office-plants": "نباتات المكاتب", "gift-plants": "نباتات للإهداء", "hanging-plants-succulents": "نباتات معلقة وعصاريات", outdoor: "نباتات خارجية", "outdoor-flowering-plants": "نباتات خارجية مزهرة", "jasmine-varieties-climbers": "أصناف الياسمين والنباتات المتسلقة", trees: "أشجار", "fruits-herbs": "فواكه وأعشاب", seasonal: "نباتات موسمية", "garden-materials": "مستلزمات الحديقة" };
 const CATEGORY_IMAGES: Record<string, string> = {
   indoor: "indoor-plants", "indoor-premium": "indoor-plants", "office-plants": "office-plants",
   "gift-plants": "gift-plants", "hanging-plants-succulents": "hanging-plants", outdoor: "outdoor-plants",
   "outdoor-flowering-plants": "outdoor-plants", "jasmine-varieties-climbers": "jasmine-climbers",
   trees: "trees", "fruits-herbs": "fruits-herbs", "garden-materials": "garden-accessories",
-  "rare-exotic-plants": "rare-exotic-plants", seasonal: "outdoor-plants",
+  "rare-exotic-plants": "rare-exotic-plants",
+  "bougainvillea": "outdoor-plants", seasonal: "outdoor-plants",
 };
 export const SHOP_CATEGORIES: readonly ShopCategoryDefinition[] = CATEGORY_TREE.map(category => ({
   key: category.slug, en: category.name, ar: ARABIC[category.slug], parent: category.parentSlug,

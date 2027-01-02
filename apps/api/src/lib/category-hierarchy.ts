@@ -6,6 +6,7 @@ export const CATEGORY_TREE = [
   { slug: "gift-plants", name: "Gift Plants", parentSlug: "indoor", sortOrder: 3 },
   { slug: "hanging-plants-succulents", name: "Hanging Plants and Succulents", parentSlug: "indoor", sortOrder: 4 },
   { slug: "rare-exotic-plants", name: "Rare and Exotic Plants", parentSlug: "indoor", sortOrder: 5 },
+  { slug: "bougainvillea", name: "Bougainvillea", parentSlug: "indoor", sortOrder: 6 },
   { slug: "outdoor", name: "Outdoor Plants", parentSlug: null, sortOrder: 2 },
   { slug: "outdoor-flowering-plants", name: "Outdoor Flowering Plants", parentSlug: "outdoor", sortOrder: 1 },
   { slug: "jasmine-varieties-climbers", name: "Jasmine Varieties and Climbers", parentSlug: "outdoor", sortOrder: 2 },

@@ -71,7 +71,48 @@ describe("owner category reconciliation", () => {
     expect((await request(createApp()).get("/api/v1/products?q=office")).body.items.map((item: { id: string }) => item.id)).toEqual(expect.arrayContaining([a.id, b.id]));
     expect(await fixtureCount("SELECT count(*) FROM public.\"ProductCategory\" WHERE \"productId\" IS NOT DISTINCT FROM $1",[a.id])).toBe(1);
   });
-  it("creates the fifth indoor category on assignment, preserves parent filtering and matches saved pagination", async () => {
+  it("creates the Bougainvillea child under Indoor Plants only when an admin assigns a product", async () => {
+    const product = await seededProduct("house-plant");
+    const admin = await loggedInAgent();
+    const beforeProducts = await sqlRows<ProductRow>('SELECT * FROM public."Product" ORDER BY "id"', []);
+    const beforeMedia = await sqlRows<ProductMediaRow>('SELECT * FROM public."ProductMedia" ORDER BY "id"', []);
+    const beforeOtherLinks = await sqlRows<ProductCategoryRow>('SELECT * FROM public."ProductCategory" WHERE "productId"<>$1 ORDER BY "productId"', [product.id]);
+
+    // The test database may have created the canonical empty category during seeding.
+    // Prove that the actual admin assignment path can recreate it, not just read a pre-seeded row.
+    expect(await fixtureCount('SELECT count(*) FROM public."ProductCategory" pc JOIN public."Category" c ON c."id"=pc."categoryId" WHERE c."slug"=$1', ["bougainvillea"])).toBe(0);
+    await fixtureWrite('DELETE FROM public."Category" WHERE "slug"=$1', ["bougainvillea"]);
+    expect(await fixtureCount('SELECT count(*) FROM public."Category" WHERE "slug"=$1', ["bougainvillea"])).toBe(0);
+
+    await admin.put(`/api/v1/admin/product-category/${product.id}`)
+      .send({ slug: "bougainvillea", ownerPriority: false, sortOrder: 1 })
+      .expect(200);
+
+    const indoor = await requireRow<CategoryRow>('SELECT * FROM public."Category" WHERE "slug"=$1 LIMIT 1', ["indoor"]);
+    const bougainvillea = await requireRow<CategoryRow>('SELECT * FROM public."Category" WHERE "slug"=$1 LIMIT 1', ["bougainvillea"]);
+    expect(bougainvillea).toMatchObject({ parentId: indoor.id, sortOrder: 6, isActive: true });
+    const assignment = await requireRow<ProductCategoryRow>('SELECT * FROM public."ProductCategory" WHERE "productId"=$1 LIMIT 1', [product.id]);
+    expect(assignment).toMatchObject({ categoryId: bougainvillea.id, ownerPriority: false, sortOrder: 1 });
+
+    // Only the product assignment explicitly saved above may change.
+    expect(await sqlRows<ProductRow>('SELECT * FROM public."Product" ORDER BY "id"', [])).toEqual(beforeProducts);
+    expect(await sqlRows<ProductMediaRow>('SELECT * FROM public."ProductMedia" ORDER BY "id"', [])).toEqual(beforeMedia);
+    expect(await sqlRows<ProductCategoryRow>('SELECT * FROM public."ProductCategory" WHERE "productId"<>$1 ORDER BY "productId"', [product.id])).toEqual(beforeOtherLinks);
+
+    const indoorProducts = await request(createApp()).get('/api/v1/products?category=indoor').expect(200);
+    const leafProducts = await request(createApp()).get('/api/v1/products?category=bougainvillea').expect(200);
+    expect(indoorProducts.body.items.some((item: { id: string }) => item.id === product.id)).toBe(true);
+    expect(leafProducts.body.items.map((item: { id: string }) => item.id)).toContain(product.id);
+    const filters = await request(createApp()).get('/api/v1/products/filters').expect(200);
+    expect(filters.body.activeCategories).toContain('bougainvillea');
+    expect(filters.body.activeCategories).toContain('seasonal');
+    expect(filters.body.categoryCounts.bougainvillea).toBe(1);
+    const seo = await request(createApp()).get('/api/v1/category-seo/bougainvillea').expect(200);
+    expect(seo.body.state.kind).toBe('populated');
+    const sitemap = await request(createApp()).get('/sitemap.xml').expect(200);
+    expect(sitemap.text).toContain('/shop?category=bougainvillea');
+  });
+  it("creates the sixth indoor category on assignment, preserves parent filtering and matches saved pagination", async () => {
     const admin = await loggedInAgent();
     // Do not depend on seed products or their prices for the ordering assertions.
     await fixtureWrite("DELETE FROM public.\"Product\"",[]);

@@ -14,7 +14,7 @@
 
 - Prices are QAR. Product price zero means **Price coming soon**, not out of stock, and is not orderable.
 - Payment methods are Cash on Delivery and manual Fawran/account transfer. A transfer reference does not verify payment.
-- Every order requires an owner-confirmed delivery charge, regardless of merchandise subtotal. Outdoor surcharges are additive and remain an independent confirmation gate.
+
 - Keep Rare and Exotic Plants under Indoor Plants. Seasonal is a child of Outdoor Plants. Preserve all existing product assignments and catalogue data.
 - Review pathways stay independent: secure verified order-level invitations after delivery, and admin-entered manual Customer Stories with persisted customer publication permission. Manual stories are never verified purchases.
 - Keep optional customer email, COD/Fawran, Qatar delivery rules, order audit, notification outbox, retry protections and the existing Vercel scheduled worker.
@@ -28,8 +28,11 @@
   and Git hooks in Vercel settings.
 - Render is a separately hosted QLeaves environment with separate
   website and API services.
-- Render deployments are manual. No production custom domains are
-  configured, and staging noindex headers remain enabled.
+- Render uses separate staging website and API services.
+- Both Render services automatically deploy on commits pushed to the linked main branch.
+- The Render database target is owner-selected; a separate Supabase staging project is optional.
+- When using the existing live Supabase project, Render operations affect real QLeaves data.
+- No production custom domains or production cutover are implied by these deployments.
 - The Render database target is owner-selected. A separate Supabase
   staging project is optional, not mandatory.
 - SUPABASE_URL, DATABASE_URL and DIRECT_URL must identify the same

@@ -93,6 +93,8 @@ describe("AdminProductsPage", () => {
     fireEvent(disclosure, new Event("toggle"));
     const order = await screen.findByLabelText("Display order");
     await waitFor(() => expect(order).toHaveValue(2));
+    const categorySelect = screen.getByLabelText("Category");
+    expect(within(categorySelect).getByRole("option", { name: "Indoor Plants / Bougainvillea" })).toBeInTheDocument();
     fireEvent.change(order, { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Save category" }));
     expect(await screen.findByRole("alert")).toBeVisible();
@@ -103,6 +105,16 @@ describe("AdminProductsPage", () => {
     expect(disclosure.open).toBe(false);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(blogRequest).toHaveBeenLastCalledWith("/admin/product-category/plant-1", expect.objectContaining({ method: "PUT", body: JSON.stringify({ slug: "indoor-premium", ownerPriority: true, sortOrder: 0 }) }));
+  });
+
+  it("offers Bougainvillea when creating a new product", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><AdminProductsPage /></QueryClientProvider>);
+    await screen.findByText("Monstera");
+    fireEvent.click(screen.getByRole("button", { name: "+ New plant" }));
+    const form = screen.getByRole("button", { name: "Add plant" }).closest("form")!;
+    const categorySelect = within(form).getByLabelText("Category");
+    expect(within(categorySelect).getByRole("option", { name: "Bougainvillea" })).toBeInTheDocument();
   });
 
   it("shows saved order on a collapsed product card without loading the category editor", async () => {

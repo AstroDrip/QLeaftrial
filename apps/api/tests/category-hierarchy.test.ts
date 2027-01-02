@@ -2,19 +2,22 @@ import { describe, expect, it } from "vitest";
 import { CATEGORY_TREE, categoryDescendantSlugs, compareCategoryPlacements, isAssignableCategory, orderCatalogueProducts } from "../src/lib/category-hierarchy";
 
 describe("owner category hierarchy", () => {
-  it("contains three roots and ten supplied children", () => {
+  it("contains three roots and eleven supplied children", () => {
     expect(CATEGORY_TREE.filter(category => category.parentSlug === null).map(category => category.name)).toEqual(["Indoor Plants", "Outdoor Plants", "Garden Tools and Materials"]);
-    expect(categoryDescendantSlugs("indoor")).toEqual(["indoor", "indoor-premium", "office-plants", "gift-plants", "hanging-plants-succulents", "rare-exotic-plants"]);
+    expect(categoryDescendantSlugs("indoor")).toEqual(["indoor", "indoor-premium", "office-plants", "gift-plants", "hanging-plants-succulents", "rare-exotic-plants", "bougainvillea"]);
     expect(categoryDescendantSlugs("outdoor")).toEqual(["outdoor", "outdoor-flowering-plants", "jasmine-varieties-climbers", "trees", "fruits-herbs", "seasonal"]);
     expect(categoryDescendantSlugs("garden-materials")).toEqual(["garden-materials"]);
-    expect(new Set(CATEGORY_TREE.map(category => category.slug)).size).toBe(13);
+    expect(new Set(CATEGORY_TREE.map(category => category.slug)).size).toBe(14);
     expect(CATEGORY_TREE.find(category => category.slug === "seasonal")?.parentSlug).toBe("outdoor");
     expect(CATEGORY_TREE.find(category => category.slug === "rare-exotic-plants")?.parentSlug).toBe("indoor");
+    expect(CATEGORY_TREE.find(category => category.slug === "bougainvillea")?.parentSlug).toBe("indoor");
+    expect(CATEGORY_TREE.find(category => category.slug === "bougainvillea")?.sortOrder).toBe(6);
   });
 
   it("accepts supplied leaves but rejects roots, legacy labels and invented children", () => {
     expect(isAssignableCategory("office-plants")).toBe(true);
     expect(isAssignableCategory("rare-exotic-plants")).toBe(true);
+    expect(isAssignableCategory("bougainvillea")).toBe(true);
     expect(isAssignableCategory("seasonal")).toBe(true);
     expect(isAssignableCategory("outdoor")).toBe(false);
     expect(isAssignableCategory("indoor")).toBe(false);

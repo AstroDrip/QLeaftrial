@@ -74,6 +74,8 @@ describe("direct SQL runtime against PostgreSQL", () => {
       ...review,
       productId: product.id,
       published: true,
+      publicationConsentAt: new Date(),
+      publicationConsentBy: "Fixture customer permission",
     });
     await insertFixture("Review", {
       ...review,

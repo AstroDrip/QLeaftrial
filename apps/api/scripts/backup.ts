@@ -236,6 +236,7 @@ const optionalOrderEmailMigration = "9q_optional_order_email";
 const orderLevelReviewsMigration = "9r_order_level_reviews";
 const outdoorPriceSurchargesMigration = "9s_outdoor_price_surcharges";
 const greenSpacesMigration = "9t_green_spaces_projects";
+const storyConsentMigration = "9u_manual_customer_story_consent";
 
 const reviewedUpgrades = new Set([
   inventoryRemoval,
@@ -249,7 +250,8 @@ const reviewedUpgrades = new Set([
   optionalOrderEmailMigration,
   orderLevelReviewsMigration,
   outdoorPriceSurchargesMigration,
-  greenSpacesMigration
+  greenSpacesMigration,
+  storyConsentMigration
 ]);
 
 /** No other schema changes are authorized by this local-copy operation. */
@@ -307,6 +309,10 @@ const expectedTables = [
     ...(applied.includes(orderLevelReviewsMigration) ? { orderId: null } : {})
   }));
 }
+    if (table === "Review" && applied.includes(storyConsentMigration)) {
+      // Consent is never inferred for existing stories: both new columns must stay empty.
+      expected = expected.map(value => ({ ...(value as Record<string, unknown>), publicationConsentAt: null, publicationConsentBy: null }));
+    }
     if (table === "Product" && applied.includes(productCleanupMigration)) {
       expected = old.data.map(value => {
         const row = { ...(value as Record<string, unknown>) };

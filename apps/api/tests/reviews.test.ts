@@ -103,7 +103,7 @@ describe("customer reviews", () => {
     const agent = await loggedInAgent();
     const product = await seededProduct("house-plant");
     const seeded = await seedReview({ productId: product.id, published: true });
-    const created = (await agent.patch(`/api/v1/admin/reviews/${seeded.id}`).send({ imageDataUrl: PNG })).body;
+    const created = (await agent.patch(`/api/v1/admin/reviews/${seeded.id}`).send({ imageDataUrl: PNG, permissionConfirmed: true })).body;
     expect(created.imageUrl).toBe(PNG);
     expect((await request(createApp()).get("/api/v1/reviews")).body.items[0].imageUrl).toBe(PNG);
 
@@ -121,7 +121,8 @@ describe("customer reviews", () => {
     expect((await request(createApp()).get("/api/v1/reviews")).body.items[0].product).toMatchObject({ slug: "house-plant", name: "House Plant" });
 
     await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"published\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[false,new Date(),product.id]);
-    expect((await request(createApp()).get("/api/v1/reviews")).body.items).toHaveLength(0);
+    // The consented manual story stays, but an unpublished product is never linked.
+    expect((await request(createApp()).get("/api/v1/reviews")).body.items[0].product).toBeNull();
 
     await fixtureWriteRow<ProductRow>("UPDATE public.\"Product\" SET \"published\"=$1,\"updatedAt\"=$2 WHERE \"id\" IS NOT DISTINCT FROM $3 RETURNING *",[true,new Date(),product.id]);
     await agent.patch(`/api/v1/admin/reviews/${created.id}`).send({ productId: null });

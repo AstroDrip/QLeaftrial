@@ -71,7 +71,12 @@ describe("customer product reviews and Customer Stories moderation", () => {
 
   it("removes a five-star review from Customer Stories when moderated below five stars but keeps it in product reviews", async () => {
     const product = await seededProduct("house-plant");
-    const review = await addReview({ productId: product.id, rating: 5, published: true });
+    // The five-star rule applies to verified, order-linked reviews. Manual stories are curated by consent at any rating.
+    const order = await request(createApp()).post("/api/v1/orders")
+      .set("Idempotency-Key", `five-star-rule-${randomUUID()}`)
+      .send(validOrder({ items: [{ productId: product.id, quantity: 1 }] })).expect(201);
+    const item = await first<{ id: string }>(`SELECT "id" FROM public."OrderItem" WHERE "orderId"=$1 LIMIT 1`, [order.body.id]);
+    const review = await addReview({ productId: product.id, orderItemId: item!.id, rating: 5, published: true });
     const admin = await loggedInAgent();
     const app = createApp();
 
@@ -92,7 +97,7 @@ describe("customer product reviews and Customer Stories moderation", () => {
 
     expect((await request(app).get("/api/v1/reviews")).body.items).toHaveLength(0);
     expect((await request(app).get(`/api/v1/products/${product.id}/reviews`)).body.summary.reviewCount).toBe(0);
-    await admin.patch(`/api/v1/admin/reviews/${review.id}`).send({ published: true }).expect(200);
+    await admin.patch(`/api/v1/admin/reviews/${review.id}`).send({ published: true, permissionConfirmed: true }).expect(200);
     expect((await request(app).get("/api/v1/reviews")).body.items).toHaveLength(1);
     expect((await request(app).get(`/api/v1/products/${product.id}/reviews`)).body.summary.reviewCount).toBe(1);
     await admin.patch(`/api/v1/admin/reviews/${review.id}`).send({ published: false }).expect(200);
@@ -151,7 +156,8 @@ describe("customer product reviews and Customer Stories moderation", () => {
     const admin = await loggedInAgent();
     const retained = await admin.get("/api/v1/admin/reviews").expect(200);
     expect(retained.body.items.find((item: { id: string }) => item.id === review.id)).toMatchObject({ id: review.id, productId: null });
-    expect((await request(createApp()).get("/api/v1/reviews")).body.items).toHaveLength(0);
+    // A consented manual story does not depend on a product: it stays, with no product link.
+    expect((await request(createApp()).get("/api/v1/reviews")).body.items).toEqual([expect.objectContaining({ id: review.id, product: null })]);
   });
 
   it("shares one order-level Review across all associated products without duplicating stories or double-counting", async () => {

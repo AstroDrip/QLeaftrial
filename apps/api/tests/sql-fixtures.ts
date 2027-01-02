@@ -42,7 +42,7 @@ type InsertData = {
   NotificationOutbox: Pick<Model.NotificationOutboxRow,"dedupeKey" | "orderId" | "eventType" | "recipient"> & Partial<Pick<Model.NotificationOutboxRow,"id" | "status" | "attempts" | "lastAttemptAt" | "leaseExpiresAt" | "nextAttemptAt" | "lastErrorCode" | "providerMessageId" | "sentAt" | "createdAt" | "updatedAt">>;
   OrderDeliveryLocation: Pick<Model.OrderDeliveryLocationRow,"orderId" | "latitude" | "longitude" | "formattedAddress" | "source" | "precision" | "confirmedAt"> & Partial<Pick<Model.OrderDeliveryLocationRow,"id" | "countryCode" | "accuracyMeters" | "area" | "zone" | "street" | "building" | "unit" | "landmark" | "provider" | "providerRef" | "createdAt">>;
   OrderItem: Pick<Model.OrderItemRow,"orderId" | "productId" | "productName" | "sku" | "unitPriceQar" | "quantity"> & Partial<Pick<Model.OrderItemRow,"id" | "createdAt">>;
-  Review: Pick<Model.ReviewRow,"customerName" | "body" | "rating"> & Partial<Pick<Model.ReviewRow,"id" | "imageUrl" | "productId" | "orderItemId" | "reviewedAt" | "location" | "label" | "sortOrder" | "published" | "createdAt" | "updatedAt">>;
+  Review: Pick<Model.ReviewRow,"customerName" | "body" | "rating"> & Partial<Pick<Model.ReviewRow,"id" | "imageUrl" | "productId" | "orderItemId" | "reviewedAt" | "location" | "label" | "sortOrder" | "published" | "createdAt" | "updatedAt" | "publicationConsentAt" | "publicationConsentBy">>;
   ReviewInvitation: Pick<Model.ReviewInvitationRow,"orderItemId" | "tokenHash" | "tokenCipher" | "expiresAt"> & Partial<Pick<Model.ReviewInvitationRow,"id" | "sentAt" | "submittedAt" | "revokedAt" | "createdAt" | "updatedAt">>;
   RateLimitBucket: Pick<Model.RateLimitBucketRow,"limiter" | "keyHash" | "attempts" | "expiresAt"> & Partial<Pick<Model.RateLimitBucketRow,"updatedAt">>;
 };
@@ -61,7 +61,7 @@ const fixtureColumns: Record<FixtureTable,readonly string[]> = {
   NotificationOutbox: ["id", "dedupeKey", "orderId", "eventType", "recipient", "status", "attempts", "lastAttemptAt", "leaseExpiresAt", "nextAttemptAt", "lastErrorCode", "providerMessageId", "sentAt", "createdAt", "updatedAt"],
   OrderDeliveryLocation: ["id", "orderId", "latitude", "longitude", "formattedAddress", "countryCode", "source", "precision", "accuracyMeters", "area", "zone", "street", "building", "unit", "landmark", "provider", "providerRef", "confirmedAt", "createdAt"],
   OrderItem: ["id", "orderId", "productId", "productName", "sku", "unitPriceQar", "quantity", "createdAt"],
-  Review: ["id", "customerName", "body", "rating", "imageUrl", "productId", "orderItemId", "reviewedAt", "location", "label", "sortOrder", "published", "createdAt", "updatedAt"],
+  Review: ["id", "customerName", "body", "rating", "imageUrl", "productId", "orderItemId", "reviewedAt", "location", "label", "sortOrder", "published", "createdAt", "updatedAt", "publicationConsentAt", "publicationConsentBy"],
   ReviewInvitation: ["id", "orderItemId", "tokenHash", "tokenCipher", "expiresAt", "sentAt", "submittedAt", "revokedAt", "createdAt", "updatedAt"],
   RateLimitBucket: ["limiter", "keyHash", "attempts", "expiresAt", "updatedAt"],
 };
