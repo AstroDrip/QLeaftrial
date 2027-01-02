@@ -14,7 +14,7 @@ const payload: OrderPayload = {
   area: "Doha", deliveryNotes: "", paymentMethod: "COD", items: [{ productId: "plant-1", quantity: 2 }],
 };
 const names = { "plant-1": "نبتة" };
-const placed = { orderNumber: "QL-20261117-ABC123", subtotalQar: 240, deliveryChargePending: false, items: [{ productId: "plant-1", productName: "Plant", quantity: 2, unitPriceQar: 120 }] };
+const placed = { orderNumber: "QL-20261117-ABC123", subtotalQar: 240, deliveryChargePending: true, items: [{ productId: "plant-1", productName: "Plant", quantity: 2, unitPriceQar: 120 }] };
 const ok = (body: unknown = placed) => ({ ok: true, status: 201, headers: new Headers(), json: async () => body } as unknown as Response);
 const fail = (status: number, code: string, headers: Record<string, string> = {}) =>
   ({ ok: false, status, headers: new Headers(headers), json: async () => ({ error: { code, message: `server says ${code}`, requestId: "req_secret" } }) } as unknown as Response);
@@ -55,7 +55,7 @@ describe("order submission", () => {
     expect(sentKeys(fetchMock)).toEqual([savedWhenSent?.key]);
     const state = useOrderSubmission.getState();
     expect(state.phase).toBe("accepted");
-    expect(state.accepted).toEqual({ orderNumber: placed.orderNumber, subtotalQar: 240, deliveryChargePending: false, items: [{ name: "Plant", nameAr: "نبتة", quantity: 2, unitPriceQar: 120 }] });
+    expect(state.accepted).toEqual({ orderNumber: placed.orderNumber, subtotalQar: 240, deliveryChargePending: true, items: [{ name: "Plant", nameAr: "نبتة", quantity: 2, unitPriceQar: 120 }] });
     // Confirmed: the copy on the device and the cart are cleared.
     expect(await storedRecord()).toBeUndefined();
     expect(useCartStore.getState().items).toEqual([]);

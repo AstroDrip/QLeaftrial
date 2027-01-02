@@ -5,7 +5,7 @@ import { changeLine, describeDraftChanges, invoiceUrl, whatsappText } from "./or
 function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
   return {
     id: "o1", orderNumber: "QL-20261028-AAA111", customerName: "Aisha", phone: "+974 5555 1234", email: "a@example.com", addressLine1: "Villa 1", area: "Doha",
-    paymentMethod: "COD", subtotalQar: 245, deliveryFeeQar: 0, status: "DELIVERED", paymentStatus: "PAID", createdAt: "2026-10-28T09:00:00Z",
+    paymentMethod: "COD", subtotalQar: 245, deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: "2026-10-28T09:00:00.000Z", status: "DELIVERED", paymentStatus: "PAID", createdAt: "2026-10-28T09:00:00Z",
     items: [
       { id: "l1", productId: "p1", productName: "Areca Palm", sku: "A", quantity: 3, unitPriceQar: 45 },
       { id: "l2", productId: "p2", productName: "Orchid", sku: "O", quantity: 1, unitPriceQar: 110 },

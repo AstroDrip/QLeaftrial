@@ -1,6 +1,14 @@
-// Free delivery is based on the server-calculated merchandise subtotal, before delivery fees.
-export const FREE_DELIVERY_THRESHOLD_QAR = 150;
+export type DeliveryFeeConfirmationState = {
+  deliveryChargePending?: boolean | null;
+  deliveryFeeConfirmedAt?: Date | string | null;
+};
 
-export function deliveryChargeToConfirm(merchandiseSubtotalQar: number): boolean {
-  return merchandiseSubtotalQar < FREE_DELIVERY_THRESHOLD_QAR;
+/** New orders always need an explicit owner-confirmed delivery charge, independent of subtotal. */
+export function newOrderRequiresDeliveryFeeConfirmation(_merchandiseSubtotalQar: number): boolean {
+  return true;
+}
+
+/** A timestamp is the proof of confirmation; a stale false flag alone is never sufficient. */
+export function deliveryFeeNeedsConfirmation(order: DeliveryFeeConfirmationState): boolean {
+  return Boolean(order.deliveryChargePending) || !order.deliveryFeeConfirmedAt;
 }

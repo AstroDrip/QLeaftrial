@@ -89,7 +89,7 @@ describe("orders on PostgreSQL", () => {
     expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\"",[])).toMatchObject([
       { productId: product.id, quantity: 2, unitPriceQar: product.priceQar, sku: product.sku },
     ]);
-    expect(await requireRow<OrderRow>("SELECT * FROM public.\"Order\" LIMIT 1",[])).toMatchObject({ subtotalQar: product.priceQar * 2, deliveryChargePending: product.priceQar * 2 < 150 });
+    expect(await requireRow<OrderRow>("SELECT * FROM public.\"Order\" LIMIT 1",[])).toMatchObject({ subtotalQar: product.priceQar * 2, deliveryChargePending: true });
     // And exactly one email job and one sheet job for it.
     expect(await fixtureCount("SELECT count(*) FROM public.\"NotificationOutbox\" WHERE \"eventType\" IS NOT DISTINCT FROM $1",["ORDER_CREATED"])).toBe(1);
     expect(await fixtureCount("SELECT count(*) FROM public.\"NotificationOutbox\" WHERE \"eventType\" IS NOT DISTINCT FROM $1",["SHEET_SYNC"])).toBe(1);
@@ -110,7 +110,7 @@ describe("orders on PostgreSQL", () => {
     const orders = await attachAll(rows<OrderRow>("SELECT * FROM public.\"Order\"",[]),withItems);
     expect(orders).toHaveLength(10);
     for (const order of orders) {
-      expect(order).toMatchObject({ status: "CONFIRMED", subtotalQar: product.priceQar, deliveryChargePending: product.priceQar < 150, paymentStatus: "PENDING" });
+      expect(order).toMatchObject({ status: "CONFIRMED", subtotalQar: product.priceQar, deliveryChargePending: true, paymentStatus: "PENDING" });
       expect(order.items).toMatchObject([{ productId: product.id, quantity: 1, unitPriceQar: product.priceQar, sku: product.sku }]);
     }
     expect(await fixtureCount("SELECT count(*) FROM public.\"AdminAuditLog\" WHERE \"action\" IS NOT DISTINCT FROM $1",["order.status"])).toBe(10);
@@ -180,7 +180,7 @@ describe("orders on PostgreSQL", () => {
       for (const response of [declineA, declineB, payment]) expect([200, 409]).toContain(response.status);
       expect([declineA.status, declineB.status]).toContain(200);
       const order = await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[placed.body.id]);
-      expect(order).toMatchObject({ status: "CANCELLED", subtotalQar: 400, deliveryFeeQar: 0, deliveryChargePending: false });
+      expect(order).toMatchObject({ status: "CANCELLED", subtotalQar: 400, deliveryFeeQar: 0, deliveryChargePending: true });
       expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1 ORDER BY \"id\" ASC",[order.id])).toEqual(before);
       const entries = await rows<AdminAuditLogRow>("SELECT * FROM public.\"AdminAuditLog\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[order.id]);
       const declines = entries.filter((entry) => entry.action === "order.status");

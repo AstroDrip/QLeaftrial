@@ -44,7 +44,7 @@ describe("fake orders, from the catalogue to delivery", () => {
     const lineA = order.items.find((item) => item.productId === a.id)!;
     expect(lineA).toMatchObject({ quantity: 3, unitPriceQar: a.priceQar, productName: a.name, sku: a.sku });
     expect(order.items).toHaveLength(2);
-    expect(order.deliveryChargePending).toBe(false);
+    expect(order.deliveryChargePending).toBe(true);
     expect(order.items.find((item) => item.productId === b.id)).toMatchObject({ quantity: 1, unitPriceQar: b.priceQar });
 
     // A later price change never rewrites the order.
@@ -53,6 +53,13 @@ describe("fake orders, from the catalogue to delivery", () => {
 
     const admin = await loggedInAgent();
     expect((await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "accepted" })).body.status).toBe("CONFIRMED");
+    const earlyPayment = await admin.patch(`/api/v1/admin/orders/${order.id}/payment`).send({ paymentStatus: "PAID" });
+    expect(earlyPayment.status).toBe(409);
+    expect(earlyPayment.body.error.code).toBe("DELIVERY_CHARGE_PENDING");
+    const earlyDelivery = await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "completed" });
+    expect(earlyDelivery.status).toBe(409);
+    expect(earlyDelivery.body.error.code).toBe("DELIVERY_CHARGE_PENDING");
+    await admin.patch(`/api/v1/admin/orders/${order.id}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
     expect((await admin.patch(`/api/v1/admin/orders/${order.id}/payment`).send({ paymentStatus: "PAID" })).status).toBe(200);
     expect((await admin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ status: "completed" })).body.status).toBe("DELIVERED");
 

@@ -1,4 +1,5 @@
 import { municipalityAt } from "../../lib/geo/qatar.js";
+import { deliveryFeeNeedsConfirmation } from "../../lib/delivery.js";
 
 // The admin's order emails. Plain tables and inline styles only, so Gmail and phone mail apps render them the same.
 // Customer-written values (names, addresses) may be Arabic or English: each is wrapped with dir="auto" so it reads
@@ -8,7 +9,7 @@ export type NotificationEvent = "ORDER_CREATED" | "PAYMENT_VERIFIED" | "PAYMENT_
 export type EmailOrder = {
   id: string; orderNumber: string; createdAt: Date; customerName: string; phone: string; email: string | null;
   addressLine1: string; area: string; deliveryNotes?: string | null; paymentMethod: string; paymentStatus: string;
-  subtotalQar: number; deliveryFeeQar: number; deliveryChargePending: boolean; priceConfirmationPending?: boolean; deliveryLocationManual?: boolean;
+  subtotalQar: number; deliveryFeeQar: number; deliveryChargePending: boolean; deliveryFeeConfirmedAt?: Date | string | null; priceConfirmationPending?: boolean; deliveryLocationManual?: boolean;
   items: Array<{ productName: string; quantity: number; unitPriceQar: number }>;
   deliveryLocation?: {
     latitude: number; longitude: number; formattedAddress: string; area?: string | null; zone?: string | null;
@@ -61,11 +62,12 @@ function addressRows(order: EmailOrder): Array<[string, string | null]> {
 export function renderOrderEmail(order: EmailOrder, event: NotificationEvent): { subject: string; html: string; text: string } {
   const headline = HEADLINE[event];
   const total = order.subtotalQar + order.deliveryFeeQar;
-  const delivery = order.deliveryChargePending
+  const deliveryPending = deliveryFeeNeedsConfirmation(order);
+  const delivery = deliveryPending
     ? "To be confirmed with the customer"
     : `QAR ${order.deliveryFeeQar}`;
   const totalLabel = order.priceConfirmationPending ? "Starting total (confirm plant prices with the customer)"
-    : order.deliveryChargePending ? "Total so far (delivery charge not yet added)" : "Order total";
+    : deliveryPending ? "Total so far (delivery charge not yet added)" : "Order total";
   const adminLink = `${siteUrl()}/admin/orders?order=${encodeURIComponent(order.orderNumber)}`;
   const location = order.deliveryLocation;
   const mapNote = location
@@ -129,5 +131,5 @@ ${section("Delivery", `${address.map(([label, value]) => row(label, value)).join
     `Open in admin: ${adminLink}`,
   ].join("\n");
 
-  return { subject: `${headline}: ${order.orderNumber} (QAR ${total}${order.deliveryChargePending ? " + delivery" : ""})`, html, text };
+  return { subject: `${headline}: ${order.orderNumber} (QAR ${total}${deliveryPending ? " + delivery" : ""})`, html, text };
 }

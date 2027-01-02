@@ -4,16 +4,19 @@ import { closePool } from "../src/lib/pg-pool.js";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { deliveryChargeToConfirm } from "../src/lib/delivery";
+import { deliveryFeeNeedsConfirmation, newOrderRequiresDeliveryFeeConfirmation } from "../src/lib/delivery";
 import { loggedInAgent, resetDatabase, seededProduct, validOrder } from "./helpers";
 
-describe("free delivery threshold and owner-confirmed lower charges", () => {
+describe("owner-confirmed delivery charges", () => {
   beforeEach(resetDatabase);
   afterAll(() => closePool());
 
-  it("requires confirmation below QAR 150 and is free at the inclusive threshold", () => {
-    for (const subtotal of [0, 100, 149, 149.99]) expect(deliveryChargeToConfirm(subtotal)).toBe(true);
-    for (const subtotal of [150, 150.01, 151, 500]) expect(deliveryChargeToConfirm(subtotal)).toBe(false);
+  it("requires owner confirmation at every merchandise subtotal", () => {
+    for (const subtotal of [0, 40, 149, 150, 151, 500]) {
+      expect(newOrderRequiresDeliveryFeeConfirmation(subtotal)).toBe(true);
+    }
+    expect(deliveryFeeNeedsConfirmation({ deliveryChargePending: false, deliveryFeeConfirmedAt: null })).toBe(true);
+    expect(deliveryFeeNeedsConfirmation({ deliveryChargePending: false, deliveryFeeConfirmedAt: new Date() })).toBe(false);
   });
 
   async function orderAt(priceQar: number, quantity = 1) {
@@ -28,10 +31,10 @@ describe("free delivery threshold and owner-confirmed lower charges", () => {
     expect(below.body).toMatchObject({ subtotalQar: 149, deliveryFeeQar: 0, deliveryChargePending: true });
 
     const at = await orderAt(150);
-    expect(at.body).toMatchObject({ subtotalQar: 150, deliveryFeeQar: 0, deliveryChargePending: false });
+    expect(at.body).toMatchObject({ subtotalQar: 150, deliveryFeeQar: 0, deliveryChargePending: true });
 
     const above = await orderAt(151);
-    expect(above.body).toMatchObject({ subtotalQar: 151, deliveryFeeQar: 0, deliveryChargePending: false });
+    expect(above.body).toMatchObject({ subtotalQar: 151, deliveryFeeQar: 0, deliveryChargePending: true });
   });
 
   it("ignores a delivery fee or flag sent by the browser", async () => {
@@ -59,18 +62,17 @@ describe("free delivery threshold and owner-confirmed lower charges", () => {
     expect(stored.subtotalQar + stored.deliveryFeeQar).toBe(135);
   });
 
-  it("does not allow a positive delivery fee once the server subtotal reaches QAR 150", async () => {
+  it("allows the owner to confirm a positive charge at any merchandise subtotal", async () => {
     const placed = await orderAt(150);
-    expect(placed.body.deliveryChargePending).toBe(false);
+    expect(placed.body.deliveryChargePending).toBe(true);
     const admin = await loggedInAgent();
-    const response = await admin.patch(`/api/v1/admin/orders/${placed.body.id}/delivery-fee`).send({ deliveryFeeQar: 15 });
-    expect(response.status).toBe(409);
-    expect(response.body.error.code).toBe("FREE_DELIVERY_APPLIES");
+    const confirmed = await admin.patch(`/api/v1/admin/orders/${placed.body.id}/delivery-fee`).send({ deliveryFeeQar: 15 }).expect(200);
+    expect(confirmed.body).toMatchObject({ deliveryFeeQar: 15, deliveryChargePending: false, deliveryFeeConfirmedAt: expect.any(String) });
   });
 
-  it("re-checks the rule when an unconfirmed order is edited, and keeps a confirmed charge below threshold", async () => {
+  it("keeps unconfirmed fees pending after edits and preserves an explicitly confirmed zero fee", async () => {
     const placed = await orderAt(80, 2);
-    expect(placed.body).toMatchObject({ subtotalQar: 160, deliveryChargePending: false });
+    expect(placed.body).toMatchObject({ subtotalQar: 160, deliveryChargePending: true });
     const agent = await loggedInAgent();
     // Order-line ids are not sent to the customer; the admin list has them.
     const lineOf = async (orderId: string) => (await agent.get("/api/v1/admin/orders").expect(200)).body.items.find((item: { id: string }) => item.id === orderId).items[0];
@@ -80,20 +82,40 @@ describe("free delivery threshold and owner-confirmed lower charges", () => {
     expect(edited.body).toMatchObject({ subtotalQar: 80, deliveryChargePending: true });
 
     const second = await orderAt(60);
-    await agent.patch(`/api/v1/admin/orders/${second.body.id}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
+    const zeroConfirmed = await agent.patch(`/api/v1/admin/orders/${second.body.id}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
     const secondLine = await lineOf(second.body.id);
     const kept = await agent.post(`/api/v1/admin/orders/${second.body.id}/accept-edited`)
       .send({ items: [{ orderItemId: secondLine.id, included: true, productId: secondLine.productId, quantity: 1 }] }).expect(200);
-    expect(kept.body).toMatchObject({ deliveryFeeQar: 0, deliveryChargePending: false });
+    expect(kept.body).toMatchObject({ deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: zeroConfirmed.body.deliveryFeeConfirmedAt });
   });
 
-  it("waives a previously confirmed fee when an edited subtotal crosses QAR 150", async () => {
+  it("preserves a previously confirmed positive fee when the merchandise subtotal changes", async () => {
     const placed = await orderAt(80);
     const admin = await loggedInAgent();
-    await admin.patch(`/api/v1/admin/orders/${placed.body.id}/delivery-fee`).send({ deliveryFeeQar: 15 }).expect(200);
+    const confirmed = await admin.patch(`/api/v1/admin/orders/${placed.body.id}/delivery-fee`).send({ deliveryFeeQar: 15 }).expect(200);
     const line = (await admin.get("/api/v1/admin/orders")).body.items.find((item: { id: string }) => item.id === placed.body.id).items[0];
     const edited = await admin.post(`/api/v1/admin/orders/${placed.body.id}/accept-edited`)
       .send({ items: [{ orderItemId: line.id, included: true, productId: line.productId, quantity: 2 }] }).expect(200);
-    expect(edited.body).toMatchObject({ subtotalQar: 160, deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: null });
+    expect(edited.body).toMatchObject({ subtotalQar: 160, deliveryFeeQar: 15, deliveryChargePending: false, deliveryFeeConfirmedAt: confirmed.body.deliveryFeeConfirmedAt });
+  });
+
+  it("blocks payment and delivery for a legacy false flag without a confirmation timestamp", async () => {
+    const placed = await orderAt(120);
+    const admin = await loggedInAgent();
+    await admin.patch(`/api/v1/admin/orders/${placed.body.id}/status`).send({ status: "CONFIRMED" }).expect(200);
+    await fixtureWriteRow<OrderRow>(
+      `UPDATE public."Order" SET "deliveryChargePending"=$1,"deliveryFeeConfirmedAt"=$2,"updatedAt"=$3 WHERE "id" IS NOT DISTINCT FROM $4 RETURNING *`,
+      [false, null, new Date(), placed.body.id],
+    );
+    const payment = await admin.patch(`/api/v1/admin/orders/${placed.body.id}/payment`).send({ paymentStatus: "PAID" });
+    expect(payment.status).toBe(409);
+    expect(payment.body.error.code).toBe("DELIVERY_CHARGE_PENDING");
+    const delivery = await admin.patch(`/api/v1/admin/orders/${placed.body.id}/status`).send({ status: "DELIVERED" });
+    expect(delivery.status).toBe(409);
+    expect(delivery.body.error.code).toBe("DELIVERY_CHARGE_PENDING");
+    const confirmed = await admin.patch(`/api/v1/admin/orders/${placed.body.id}/delivery-fee`).send({ deliveryFeeQar: 0 }).expect(200);
+    expect(confirmed.body).toMatchObject({ deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: expect.any(String) });
+    await admin.patch(`/api/v1/admin/orders/${placed.body.id}/payment`).send({ paymentStatus: "PAID" }).expect(200);
+    await admin.patch(`/api/v1/admin/orders/${placed.body.id}/status`).send({ status: "DELIVERED" }).expect(200);
   });
 });

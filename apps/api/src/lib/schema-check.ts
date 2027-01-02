@@ -15,7 +15,7 @@ export async function requiredSchemaState(): Promise<SchemaState> {
   try {
     // Each probe resolves required identifiers without scanning any rows.
     await Promise.all([
-      rows('SELECT "id","idempotencyKey","requestFingerprint","transactionReference","paymentVerifiedAt","paymentVerifiedBy","refundRequiredAt","archivedAt","deliveryChargePending","priceConfirmationPending" FROM public."Order" LIMIT 0'),
+      rows('SELECT "id","idempotencyKey","requestFingerprint","transactionReference","paymentVerifiedAt","paymentVerifiedBy","refundRequiredAt","archivedAt","deliveryFeeQar","deliveryChargePending","deliveryFeeConfirmedAt","deliveryFeeConfirmedBy","priceConfirmationPending" FROM public."Order" LIMIT 0'),
       rows('SELECT "id","dedupeKey","leaseExpiresAt" FROM public."NotificationOutbox" LIMIT 0'),
       rows('SELECT "id" FROM public."AdminAuditLog" LIMIT 0'),
       rows('SELECT "id","productId","quantity","priceToConfirm","priceSurchargeQar","priceConfirmedAt","priceConfirmedBy" FROM public."OrderItem" LIMIT 0'),

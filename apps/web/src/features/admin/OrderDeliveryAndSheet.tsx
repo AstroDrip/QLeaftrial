@@ -4,7 +4,7 @@ import { adminApi, type AdminOrder } from "./admin-api";
 import { ApiClientError } from "../../lib/api-error";
 import { friendlyError } from "../../lib/friendly-error";
 import { whatsappPhone } from "./order-messages";
-import { FREE_DELIVERY_THRESHOLD_QAR } from "../cart/delivery-rules";
+import { deliveryFeeNeedsConfirmation } from "../cart/delivery-rules";
 
 // The owner-confirmed delivery charge and the order's Google Sheets status.
 export function OrderDeliveryAndSheet({ order, isArabic }: { order: AdminOrder; isArabic: boolean }) {
@@ -12,8 +12,8 @@ export function OrderDeliveryAndSheet({ order, isArabic }: { order: AdminOrder; 
   const [fee, setFee] = useState("");
   const [error, setError] = useState<string | null>(null);
   const t = isArabic
-    ? { pending: "رسوم التوصيل: يجب تأكيدها مع العميل", label: "رسوم التوصيل (ر.ق)", save: "تأكيد الرسوم", saving: "جارٍ الحفظ…", invalid: "أدخل رقمًا صحيحًا من 0 أو أكثر", failed: "تعذر حفظ الرسوم", confirmed: (value: number) => `رسوم التوصيل المؤكدة: ${value} ر.ق`, free: "توصيل مجاني", sheetFailed: "لم يتم تحديث جدول Google لهذا الطلب.", retry: "إعادة المحاولة", retrying: "جارٍ المحاولة…", sheetDone: "تم التحديث في جدول Google" }
-    : { pending: "Delivery charge: to confirm with the customer", label: "Delivery charge (QAR)", save: "Confirm charge", saving: "Saving…", invalid: "Enter a whole number, 0 or more", failed: "Could not save the charge", confirmed: (value: number) => `Delivery charge confirmed: ${value} QAR`, free: "Free delivery", sheetFailed: "This order is not in the Google Sheet yet.", retry: "Retry", retrying: "Retrying…", sheetDone: "In the Google Sheet" };
+    ? { pending: "رسوم التوصيل: يجب تأكيدها مع العميل", label: "رسوم التوصيل (ر.ق)", save: "تأكيد الرسوم", saving: "جارٍ الحفظ…", invalid: "أدخل رقمًا صحيحًا من 0 أو أكثر", failed: "تعذر حفظ الرسوم", confirmed: (value: number) => `رسوم التوصيل المؤكدة: ${value} ر.ق`, sheetFailed: "لم يتم تحديث جدول Google لهذا الطلب.", retry: "إعادة المحاولة", retrying: "جارٍ المحاولة…", sheetDone: "تم التحديث في جدول Google" }
+    : { pending: "Delivery charge: to confirm with the customer", label: "Delivery charge (QAR)", save: "Confirm charge", saving: "Saving…", invalid: "Enter a whole number, 0 or more", failed: "Could not save the charge", confirmed: (value: number) => `Delivery charge confirmed: ${value} QAR`, sheetFailed: "This order is not in the Google Sheet yet.", retry: "Retry", retrying: "Retrying…", sheetDone: "In the Google Sheet" };
 
   // The email that tells the shop about this order: sent, waiting, failed (with a retry), or not set up.
   const e = isArabic
@@ -37,8 +37,8 @@ export function OrderDeliveryAndSheet({ order, isArabic }: { order: AdminOrder; 
     confirm.mutate(value);
   }
 
-  const freeDelivery = !order.deliveryChargePending && order.deliveryFeeQar === 0 && order.subtotalQar >= FREE_DELIVERY_THRESHOLD_QAR;
-  const showDelivery = order.deliveryChargePending || Boolean(order.deliveryFeeConfirmedAt) || freeDelivery;
+  const deliveryPending = order.status !== "CANCELLED" && deliveryFeeNeedsConfirmation(order);
+  const showDelivery = deliveryPending || Boolean(order.deliveryFeeConfirmedAt);
   const sheetEligible = order.status === "DELIVERED" && order.paymentStatus === "PAID";
   const sheetJob = order.notifications?.find(notification => notification.eventType === "SHEET_SYNC");
   const sheetWaiting = sheetJob?.status === "PENDING" || sheetJob?.status === "SENDING";
@@ -51,7 +51,7 @@ export function OrderDeliveryAndSheet({ order, isArabic }: { order: AdminOrder; 
     <div className="admin-order-extras">
       {showPrices && order.status !== "CANCELLED" ? <PriceConfirmation order={order} isArabic={isArabic} onSaved={refresh} /> : null}
       {showReviewLink ? <ReviewLink order={order} isArabic={isArabic} /> : null}
-      {order.deliveryChargePending && order.status !== "CANCELLED" ? (
+      {deliveryPending ? (
         <form className="admin-order-delivery" onSubmit={submit} data-testid="delivery-charge-form">
           <p className="admin-order-delivery__note" role="note">{t.pending}</p>
           <div className="admin-order-delivery__row">
@@ -65,7 +65,7 @@ export function OrderDeliveryAndSheet({ order, isArabic }: { order: AdminOrder; 
         </form>
       ) : order.deliveryFeeConfirmedAt ? (
         <p className="admin-order-delivery__done">{t.confirmed(order.deliveryFeeQar)}</p>
-      ) : freeDelivery ? <p className="admin-order-delivery__done">{t.free}</p> : null}
+      ) : null}
       {order.sheetSyncError ? (
         <div className="admin-order-sheet" role="status">
           <span>{isArabic ? "تعذر تحديث جدول Google لهذا الطلب." : "Google Sheets reconciliation failed."}</span>

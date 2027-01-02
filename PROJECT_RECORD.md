@@ -14,7 +14,7 @@
 
 - Prices are QAR. Product price zero means **Price coming soon**, not out of stock, and is not orderable.
 - Payment methods are Cash on Delivery and manual Fawran/account transfer. A transfer reference does not verify payment.
-- Free delivery applies at QAR 150 or more, including exactly QAR 150. Below QAR 150 the fee remains owner-confirmed. Outdoor surcharges are additive and remain an independent confirmation gate.
+- Every order requires an owner-confirmed delivery charge, regardless of merchandise subtotal. Outdoor surcharges are additive and remain an independent confirmation gate.
 - Keep Rare and Exotic Plants under Indoor Plants. Seasonal is a child of Outdoor Plants. Preserve all existing product assignments and catalogue data.
 - Review pathways stay independent: secure verified order-level invitations after delivery, and admin-entered manual Customer Stories with persisted customer publication permission. Manual stories are never verified purchases.
 - Keep optional customer email, COD/Fawran, Qatar delivery rules, order audit, notification outbox, retry protections and the existing Vercel scheduled worker.

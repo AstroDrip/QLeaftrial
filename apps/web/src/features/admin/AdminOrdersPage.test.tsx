@@ -8,14 +8,14 @@ import { adminApi, type AdminOrder } from "./admin-api";
 import { installPagedFakes } from "./test-pages";
 
 vi.mock("./admin-api", () => ({
-  adminApi: { orders: vi.fn(), products: vi.fn(), updateOrderStatus: vi.fn(), updatePaymentStatus: vi.fn(), acceptEditedOrder: vi.fn(), deleteOrder: vi.fn(), restoreOrder: vi.fn(), setOrderArchived: vi.fn(), deleteOrders: vi.fn(), productsPage: vi.fn(), ordersPage: vi.fn(), invoicesPage: vi.fn(), order: vi.fn(), orderClearCount: vi.fn(), clearOrderTab: vi.fn() },
+  adminApi: { orders: vi.fn(), products: vi.fn(), updateOrderStatus: vi.fn(), updatePaymentStatus: vi.fn(), acceptEditedOrder: vi.fn(), editDeclinedOrder: vi.fn(), deleteOrder: vi.fn(), restoreOrder: vi.fn(), setOrderArchived: vi.fn(), deleteOrders: vi.fn(), productsPage: vi.fn(), ordersPage: vi.fn(), invoicesPage: vi.fn(), order: vi.fn(), orderClearCount: vi.fn(), clearOrderTab: vi.fn() },
 }));
 
 function order(orderNumber: string, status: string): AdminOrder {
   return {
     id: orderNumber, orderNumber, customerName: `Customer ${orderNumber}`, phone: "+974 5555 1234",
     email: "c@example.com", addressLine1: "12 Palm Street", area: "Doha", paymentMethod: "COD",
-    subtotalQar: 100, deliveryFeeQar: 0, status, paymentStatus: "PENDING", createdAt: "2026-10-27T09:00:00Z", editChanges: [], invoiceToken: "token",
+    subtotalQar: 100, deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: "2026-10-27T09:00:00.000Z", status, paymentStatus: "PENDING", createdAt: "2026-10-27T09:00:00Z", editChanges: [], invoiceToken: "token",
     items: [{ id: `${orderNumber}-line`, productId: "plant-1", productName: "Monstera", sku: "MON", quantity: 1, unitPriceQar: 100 }],
   };
 }
@@ -136,6 +136,22 @@ describe("AdminOrdersPage", () => {
       await userEvent.click(restore);
       expect(adminApi.restoreOrder).toHaveBeenCalledWith("QL-1", true);
     } finally { confirm.mockRestore(); }
+  });
+
+  it("opens and edits an eligible declined order without restoring it", async () => {
+    const declined = order("QL-1", "CANCELLED");
+    vi.mocked(adminApi.orders).mockResolvedValue([declined]);
+    vi.mocked(adminApi.editDeclinedOrder).mockResolvedValue({ ...declined, subtotalQar: 200, items: [{ ...declined.items[0], quantity: 2 }] });
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><AdminOrdersPage /></MemoryRouter></QueryClientProvider>);
+    await userEvent.click(await screen.findByRole("tab", { name: /Declined/ }));
+    const card = within(await screen.findByTestId("order-QL-1"));
+    await userEvent.click(card.getByRole("button", { name: "Order options" }));
+    await userEvent.click(card.getByRole("button", { name: "Increase Monstera quantity" }));
+    await userEvent.click(card.getByRole("button", { name: "Save declined order edits" }));
+    await waitFor(() => expect(adminApi.editDeclinedOrder).toHaveBeenCalledWith("QL-1", [
+      expect.objectContaining({ orderItemId: "QL-1-line", included: true, productId: "plant-1", quantity: 2 }),
+    ]));
+    expect(adminApi.restoreOrder).not.toHaveBeenCalled();
   });
 
   it("shows individual deletion on delivered orders but protects paid synced records", async () => {

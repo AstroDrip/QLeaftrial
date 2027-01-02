@@ -501,6 +501,11 @@ export const adminApi = {
       method: "POST",
       body: JSON.stringify({ items }),
     }),
+  editDeclinedOrder: (id: string, items: EditedOrderLine[]) =>
+    request<AdminOrder>(`/admin/orders/${id}/edit-declined`, {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    }),
   confirmDeliveryFee: (id: string, deliveryFeeQar: number) =>
     request<AdminOrder>(`/admin/orders/${id}/delivery-fee`, {
       method: "PATCH",

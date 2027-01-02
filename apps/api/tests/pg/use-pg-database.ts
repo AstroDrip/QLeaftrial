@@ -1,8 +1,11 @@
 process.env.QLEAVES_STORAGE_MODE = "local";
 import { randomUUID } from "node:crypto";
-import { inject, beforeAll, afterAll, afterEach } from "vitest";
-const PG_TEST_URL=inject("pgTestUrl");
-process.env.QLEAVES_DISPOSABLE_DATA_DIR=inject("pgTestDataDir");
+import { readFileSync } from "node:fs";
+import { beforeAll, afterAll, afterEach } from "vitest";
+import { PG_TEST_CONTEXT_FILE } from "./global-setup.js";
+const context = JSON.parse(readFileSync(PG_TEST_CONTEXT_FILE, "utf8")) as { dataDirectory: string; url: string };
+const PG_TEST_URL=context.url;
+process.env.QLEAVES_DISPOSABLE_DATA_DIR=context.dataDirectory;
 process.env.QLEAVES_DATABASE_CA="";
 process.env.VERCEL="";
 

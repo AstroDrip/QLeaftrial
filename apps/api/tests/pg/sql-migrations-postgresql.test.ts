@@ -4,14 +4,15 @@ import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { relative } from "node:path";
 import pg from "pg";
-import { describe, expect, inject, it } from "vitest";
-import { PG_TEST_PORT } from "./global-setup.js";
+import { describe, expect, it } from "vitest";
+import { PG_TEST_CONTEXT_FILE, PG_TEST_PORT } from "./global-setup.js";
 import { appliedPrefix, applyDisposableMigrations, readMigrationHistory, readSqlMigrations, MIGRATION_ROOT } from "../../scripts/sql-migrations.js";
 import { readSchemaManifest, schemaDifferences } from "../../scripts/pg-schema-manifest.js";
 import { assertLocalUpgrade, assertReviewInvitationSecurity, exportBackup } from "../../scripts/backup.js";
 
-const dataDirectory = inject("pgTestDataDir");
-const pgTestUrl = inject("pgTestUrl");
+const context = JSON.parse(readFileSync(PG_TEST_CONTEXT_FILE, "utf8")) as { dataDirectory: string; url: string };
+const dataDirectory = context.dataDirectory;
+const pgTestUrl = context.url;
 
 
 async function temporaryDatabase<T>(operation: (client: pg.Client, url: string, database: string) => Promise<T>): Promise<T> {

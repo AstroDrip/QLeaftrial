@@ -70,7 +70,7 @@ describe("FloatingCartBar", () => {
     expect(button).toHaveAttribute("href", "/cart");
   });
 
-  it("does not claim free delivery below the goal", () => {
+  it("shows the cart subtotal without a delivery promotion", () => {
     useCartStore.setState({ items: [{ ...item, priceQar: 50, quantity: 1 }] });
     renderAt("/shop");
     expect(screen.getByRole("link", { name: "Open cart, 1 item, total 50 QAR" })).toBeInTheDocument();

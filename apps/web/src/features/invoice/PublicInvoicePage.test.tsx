@@ -8,7 +8,7 @@ import { PublicInvoicePage } from "./PublicInvoicePage";
 const invoice = {
   id: "o1", orderNumber: "QL-20261028-AAA111", createdAt: "2026-10-28T09:00:00Z", customerName: "Aisha Al-Mansoori", phone: "+974 5555 1234",
   addressLine1: "Villa 12, Street 30", area: "Doha", deliveryNotes: null, paymentMethod: "COD", paymentStatus: "PAID", status: "DELIVERED",
-  subtotalQar: 200, deliveryFeeQar: 0,
+  subtotalQar: 200, deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: "2026-10-28T09:00:00.000Z",
   items: [{ id: "i1", productName: "Areca Palm", sku: "SP-1", unitPriceQar: 100, quantity: 2 }],
 };
 

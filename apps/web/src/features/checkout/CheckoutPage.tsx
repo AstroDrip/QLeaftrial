@@ -12,7 +12,7 @@ import { submissionCopy } from "./submission-copy";
 import { DeliveryLines } from "./DeliveryLines";
 import { LocationPicker, type ResolvedPlace } from "./LocationPicker";
 import { emptyLocation, isConfirmed, locationPayload, unconfirm, type DeliveryLocationState, type LocationDetails } from "./delivery-location";
-import { deliveryChargeToConfirm } from "../cart/delivery-rules";
+import { newOrderRequiresDeliveryFeeConfirmation } from "../cart/delivery-rules";
 import { qatarPhoneInput } from "./qatar-phone";
 import { friendlyError } from "../../lib/friendly-error";
 
@@ -46,7 +46,7 @@ export function CheckoutPage() {
   const [form, setForm] = useState(initialForm);
   const items = useCartStore((state) => state.items);
   const fawran = form.payment === "fawran";
-  const feePending = deliveryChargeToConfirm(cartSubtotal(items));
+  const feePending = newOrderRequiresDeliveryFeeConfirmation(cartSubtotal(items));
   const startingPrices = items.some(isStartingPrice);
   // Either unknown means the customer must not be asked to transfer money yet.
   const amountPending = feePending || startingPrices;

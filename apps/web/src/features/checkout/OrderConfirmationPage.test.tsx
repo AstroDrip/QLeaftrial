@@ -36,7 +36,7 @@ describe("OrderConfirmationPage", () => {
     expect(screen.getByText("Golden Pothos")).toBeInTheDocument();
     // A product subtotal is not a finalized order total.
     expect(screen.getAllByText("370 QAR")).toHaveLength(1);
-    expect(screen.getByTestId("delivery-line")).toHaveTextContent("Free delivery");
+    expect(screen.getByTestId("delivery-line")).toHaveTextContent("Delivery available; final fee to be confirmed");
     expect(screen.queryByTestId("delivery-charge-notice")).not.toBeInTheDocument();
     expect(screen.queryByText(/Monstera/)).not.toBeInTheDocument();
   });

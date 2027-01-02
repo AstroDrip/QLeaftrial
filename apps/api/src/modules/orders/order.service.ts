@@ -9,7 +9,7 @@ import { getStoreSettings } from "../admin/store-settings.service.js";
 import { fawranRecipient } from "./fawran.js";
 import type { AcceptEditedOrderInput, ConfirmPricesInput, CreateOrderInput } from "./order.schemas.js";
 import type { OrderChange } from "./order-changes.js";
-import { deliveryChargeToConfirm } from "../../lib/delivery.js";
+import { deliveryFeeNeedsConfirmation, newOrderRequiresDeliveryFeeConfirmation } from "../../lib/delivery.js";
 import { isInQatar, municipalityAt, reverseGeocode } from "../../lib/geo/qatar.js";
 import { isQatarContactPhone } from "./qatar-phone.js";
 import { financiallyProtectedIds } from "./order-financial-history.js";
@@ -251,7 +251,7 @@ async function insertOrder(input: CreateOrderInput, idempotencyKey: string, fing
 
     const orderId = randomUUID();
     if(!Number.isSafeInteger(priced)||priced>2147483647)throw new ApiError(400,"VALIDATION_ERROR","Order total is too large");
-    await execute(`INSERT INTO public."Order" ("id","orderNumber","idempotencyKey","requestFingerprint","customerName","phone","email","addressLine1","area","deliveryNotes","paymentMethod","transactionReference","subtotalQar","deliveryFeeQar","deliveryChargePending","deliveryLocationManual","updatedAt","priceConfirmationPending") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14,$15,$16,$17)`, [orderId,orderNumber(),idempotencyKey,fingerprint,input.customerName,input.phone,input.email ?? null,input.addressLine1,(input.deliveryLocation&&municipalityAt(input.deliveryLocation.latitude,input.deliveryLocation.longitude)?.label)||input.area,input.deliveryNotes??null,input.paymentMethod,input.transactionReference??null,priced,deliveryChargeToConfirm(priced),!input.deliveryLocation&&input.deliveryLocationManual===true,new Date(),items.some(item=>item.priceToConfirm)],tx);
+    await execute(`INSERT INTO public."Order" ("id","orderNumber","idempotencyKey","requestFingerprint","customerName","phone","email","addressLine1","area","deliveryNotes","paymentMethod","transactionReference","subtotalQar","deliveryFeeQar","deliveryChargePending","deliveryLocationManual","updatedAt","priceConfirmationPending") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14,$15,$16,$17)`, [orderId,orderNumber(),idempotencyKey,fingerprint,input.customerName,input.phone,input.email ?? null,input.addressLine1,(input.deliveryLocation&&municipalityAt(input.deliveryLocation.latitude,input.deliveryLocation.longitude)?.label)||input.area,input.deliveryNotes??null,input.paymentMethod,input.transactionReference??null,priced,newOrderRequiresDeliveryFeeConfirmation(priced),!input.deliveryLocation&&input.deliveryLocationManual===true,new Date(),items.some(item=>item.priceToConfirm)],tx);
     for(const item of items)await insertOrderItem(tx,orderId,item);
     if(input.deliveryLocation)await insertLocation(tx,orderId,checkedLocation(input.deliveryLocation)!);
     const order=await readOrder(orderId,tx);
@@ -305,7 +305,7 @@ export async function updateOrderStatus(id: string, status: OrderStatusInput, ac
     if (persistedStatus === "CONFIRMED" && order.priceConfirmationPending) {
       throw new ApiError(409, "PRICE_CONFIRMATION_PENDING", "Confirm all outdoor plant surcharges before accepting this order");
     }
-    if (persistedStatus === "DELIVERED" && order.deliveryChargePending) {
+    if (persistedStatus === "DELIVERED" && deliveryFeeNeedsConfirmation(order)) {
       throw new ApiError(409, "DELIVERY_CHARGE_PENDING", "Confirm the delivery charge before marking this order delivered");
     }
 
@@ -324,11 +324,11 @@ export async function updateOrderStatus(id: string, status: OrderStatusInput, ac
   });
 }
 
-export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInput, actor: Actor) {
+export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInput, actor: Actor, preserveDeclined = false) {
   return transaction(async tx => {
     const order = await readAdminOrder(id,tx,true);
     if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
-    if (order.status !== "PENDING") {
+    if ((preserveDeclined ? order.status !== "CANCELLED" : order.status !== "PENDING")) {
       throw new ApiError(409, "ORDER_NOT_PENDING", "Only pending orders can be edited before acceptance");
     }
 
@@ -337,7 +337,14 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
     if (order.paymentStatus === "PAID") {
       throw new ApiError(409, "ORDER_PAYMENT_FINAL", "Use Accept without edits for a paid order");
     }
-    await updateLockedOrder(tx,id,{status:"CONFIRMED"});
+    if (preserveDeclined) {
+      const protectedIds = await financiallyProtectedIds([id],tx);
+      if (protectedIds.has(id) || order.sheetSyncedAt || order.paymentVerifiedAt || order.refundRequiredAt) {
+        throw new ApiError(409, "ORDER_PAYMENT_FINAL", "A declined order with accounting or payment history cannot be edited");
+      }
+    } else {
+      await updateLockedOrder(tx,id,{status:"CONFIRMED"});
+    }
 
     const editIds = input.items.map((item) => item.orderItemId);
     if (new Set(editIds).size !== editIds.length || input.items.length !== order.items.length) {
@@ -417,18 +424,19 @@ export async function acceptEditedOrder(id: string, input: AcceptEditedOrderInpu
     // A swapped-in outdoor plant can only be priced once it is on the order, so the edit is saved and the
     // order stays Pending until the surcharge is confirmed and it is accepted.
     const priceOpen = resultingLines.some(line=>line.priceUnconfirmed);
-    const status = priceOpen ? "PENDING" : "CONFIRMED";
+    const status = preserveDeclined ? "CANCELLED" : priceOpen ? "PENDING" : "CONFIRMED";
     // Changes saved earlier while the order waited stay in the customer's summary.
     const allChanges = [...(order.editSummary ? JSON.parse(order.editSummary) as OrderChange[] : []), ...changes];
-    const freeDelivery = subtotalQar >= FREE_DELIVERY_THRESHOLD_QAR;
-    await insertAudit(tx,auditRow(actor,"order.edit",order,{status:{from:"PENDING",to:status},subtotalQar:{from:order.subtotalQar,to:subtotalQar},changes:changes.length,...(freeDelivery&&order.deliveryFeeQar>0?{deliveryFeeQar:{from:order.deliveryFeeQar,to:0}}:{})}));
+    await insertAudit(tx,auditRow(actor,"order.edit",order,{status:{from:preserveDeclined?"CANCELLED":"PENDING",to:status},subtotalQar:{from:order.subtotalQar,to:subtotalQar},changes:changes.length}));
     await requestSheetSync(tx,id);
     await updateLockedOrder(tx,id,{status,subtotalQar,priceConfirmationPending:priceOpen,editSummary:allChanges.length?JSON.stringify(allChanges):null,
-      ...(freeDelivery
-        ? { deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: null, deliveryFeeConfirmedBy: null }
-        : order.deliveryFeeConfirmedAt ? {} : { deliveryChargePending: deliveryChargeToConfirm(subtotalQar) })});
+      ...(deliveryFeeNeedsConfirmation(order) ? { deliveryChargePending: true } : {})});
     return requireAdminOrder(id,tx);
   });
+}
+
+export async function editDeclinedOrder(id: string, input: AcceptEditedOrderInput, actor: Actor) {
+  return acceptEditedOrder(id,input,actor,true);
 }
 
 // The admin enters the delivery charge agreed with the customer (0 is allowed). It is added to the invoice total.
@@ -444,7 +452,7 @@ export async function confirmDeliveryFee(id: string, deliveryFeeQar: number, act
     }
     
     const previous: number | null = order.deliveryFeeConfirmedAt ? order.deliveryFeeQar : null;
-    if (previous === deliveryFeeQar) return requireAdminOrder(id,tx);
+    if (previous === deliveryFeeQar && !deliveryFeeNeedsConfirmation(order)) return requireAdminOrder(id,tx);
 
     await updateLockedOrder(tx,id,{deliveryFeeQar,deliveryChargePending:false,deliveryFeeConfirmedAt:new Date(),deliveryFeeConfirmedBy:actor.name});
     await insertAudit(tx,auditRow(actor,"order.deliveryFee",order,{from:previous,to:deliveryFeeQar}));
@@ -492,12 +500,9 @@ export async function confirmPrices(id: string, prices: ConfirmPricesInput["item
         tx,
       );
     }
-    const freeDelivery = subtotalQar >= FREE_DELIVERY_THRESHOLD_QAR;
     await updateLockedOrder(tx,id,{subtotalQar,priceConfirmationPending:false,
-      ...(freeDelivery
-        ? { deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: null, deliveryFeeConfirmedBy: null }
-        : order.deliveryFeeConfirmedAt ? {} : { deliveryChargePending: deliveryChargeToConfirm(subtotalQar) })});
-    await insertAudit(tx,auditRow(actor,"order.price",order,{subtotalQar:{from:order.subtotalQar,to:subtotalQar},...(freeDelivery&&order.deliveryFeeQar>0?{deliveryFeeQar:{from:order.deliveryFeeQar,to:0}}:{})}));
+      ...(deliveryFeeNeedsConfirmation(order) ? { deliveryChargePending: true } : {})});
+    await insertAudit(tx,auditRow(actor,"order.price",order,{subtotalQar:{from:order.subtotalQar,to:subtotalQar}}));
     await requestSheetSync(tx, id);
     return requireAdminOrder(id,tx);
   });
@@ -522,10 +527,10 @@ export async function updatePaymentStatus(
     }
     if (paymentStatus === "PAID") {
       if (order.status === "CANCELLED") throw new ApiError(409, "ORDER_CLOSED", "A declined order cannot be marked paid");
-      if (order.deliveryChargePending) {
+      if (deliveryFeeNeedsConfirmation(order)) {
         throw new ApiError(409, "DELIVERY_CHARGE_PENDING", "Confirm the delivery charge before marking this order paid");
       }
-      if (order.priceConfirmationPending) {
+      if (order.priceConfirmationPending || order.items.some((item) => item.priceToConfirm && !item.priceConfirmedAt)) {
         throw new ApiError(409, "PRICE_CONFIRMATION_PENDING", "Confirm the plant prices with the customer before marking this order paid");
       }
     }
@@ -542,7 +547,7 @@ export async function setOrderArchived(id: string, archived: boolean, actor: Act
   return transaction(async tx => {
     const order = await readAdminOrder(id,tx,true);
     if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
-    if (order.status !== "DELIVERED" || order.paymentStatus !== "PAID" || order.refundRequiredAt || order.deliveryChargePending) {
+    if (order.status !== "DELIVERED" || order.paymentStatus !== "PAID" || order.refundRequiredAt || deliveryFeeNeedsConfirmation(order)) {
       throw new ApiError(409, "ORDER_NOT_ARCHIVABLE", "Only paid delivered orders with final delivery charges and no refund follow-up can be archived or restored");
     }
     if (Boolean(order.archivedAt) === archived) return order;

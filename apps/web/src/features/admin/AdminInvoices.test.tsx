@@ -12,7 +12,7 @@ vi.mock("./admin-api", () => ({ adminApi: { orders: vi.fn(), products: vi.fn(), 
 function order(id: string, overrides: Partial<AdminOrder> = {}): AdminOrder {
   return {
     id, orderNumber: `QL-${id}`, customerName: `Customer ${id}`, phone: "+974 5555 1234", email: "c@example.com", addressLine1: "Villa 1, Street 30", area: "Doha",
-    paymentMethod: "COD", subtotalQar: 200, deliveryFeeQar: 0, status: "DELIVERED", paymentStatus: "PAID", createdAt: "2026-10-28T09:00:00Z", deliveryNotes: null, editChanges: [], invoiceToken: "token",
+    paymentMethod: "COD", subtotalQar: 200, deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: "2026-10-28T09:00:00.000Z", status: "DELIVERED", paymentStatus: "PAID", createdAt: "2026-10-28T09:00:00Z", deliveryNotes: null, editChanges: [], invoiceToken: "token",
     items: [{ id: `${id}-1`, productId: "p1", productName: "Areca Palm", sku: "SP-1", quantity: 2, unitPriceQar: 100 }], ...overrides,
   };
 }

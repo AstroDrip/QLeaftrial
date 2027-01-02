@@ -51,7 +51,7 @@ describe("CheckoutPage", () => {
     localStorage.clear();
   });
 
-  it("below 150 QAR, says delivery is available and invents no price", async () => {
+  it("shows delivery awaiting confirmation without inventing a price", async () => {
     useCartStore.setState({ items: [plant(20)] });
     renderCheckout();
 
@@ -84,7 +84,7 @@ describe("CheckoutPage", () => {
     expect(screen.getByLabelText(/transfer reference/i)).toHaveValue("");
   });
 
-  it("keeps delivery owner-confirmed at 149 and makes it free at 150 QAR", async () => {
+  it("requires delivery confirmation at different merchandise subtotals", async () => {
     useCartStore.setState({ items: [plant(149)] });
     renderCheckout();
     expect(await screen.findByTestId("delivery-line")).toBeInTheDocument();
@@ -93,9 +93,9 @@ describe("CheckoutPage", () => {
     useCartStore.setState({ items: [plant(75, 2)] });
     renderCheckout();
     await screen.findByText("Al Khor", { selector: "option" });
-    expect(screen.getByTestId("delivery-line")).toHaveTextContent("Free delivery");
+    expect(screen.getByTestId("delivery-line")).toHaveTextContent("Delivery available; final fee to be confirmed");
     const summary = screen.getByRole("heading", { name: "Order summary" }).parentElement!;
-    expect(summary).toHaveTextContent("Free delivery");
+    expect(summary).toHaveTextContent("Delivery available; final fee to be confirmed");
     expect(summary).toHaveTextContent("Product subtotal150 QAR");
   });
 
@@ -108,12 +108,12 @@ describe("CheckoutPage", () => {
     expect(screen.getByRole("button", { name: "Place order" })).toBeEnabled();
   });
 
-  it("offers free delivery on larger orders", async () => {
+  it("still requires delivery confirmation on larger orders", async () => {
     useCartStore.setState({ items: [plant(75, 2)] });
     renderCheckout();
 
     expect(await screen.findByTestId("delivery-line")).toBeInTheDocument();
-    expect(screen.getByTestId("delivery-line")).toHaveTextContent("Free delivery");
+    expect(screen.getByTestId("delivery-line")).toHaveTextContent("Delivery available; final fee to be confirmed");
   });
 
   it("places a small order without sending any delivery charge", async () => {

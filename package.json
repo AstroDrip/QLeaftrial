@@ -9,7 +9,7 @@
   "scripts": {
     "setup": "npm run dev:disposable -w @qleaves/api",
     "dev": "concurrently \"npm run dev -w @qleaves/api\" \"npm run dev -w @qleaves/web\"",
-    "test": "npm run test -w @qleaves/api && npm run test -w @qleaves/web",
+    "test": "npm run test -w @qleaves/api && npm run test:pg -w @qleaves/api && npm run test -w @qleaves/web",
     "typecheck": "npm run typecheck --workspaces && npm run typecheck:vercel",
     "typecheck:vercel": "tsc --noEmit --target ES2024 --module NodeNext --moduleResolution NodeNext --strict --esModuleInterop --skipLibCheck --types node api/index.ts",
     "build": "npm run build --workspaces",

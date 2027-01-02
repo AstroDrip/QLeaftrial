@@ -17,7 +17,7 @@ npm run setup
 
 ## Qatar storefront setup
 
-The admin dashboard stores the business registration and license identifiers, registered address, and customer-service contacts. Delivery is available. Orders below QAR 150 require delivery-fee confirmation before payment; orders at or above QAR 150 receive free delivery.
+The admin dashboard stores the business registration and license identifiers, registered address, and customer-service contacts. Delivery is available. Every order requires the shop to confirm its delivery charge before the final order total is settled.
 
 The site supports Arabic and English and uses `https://qleaves.qa` as its canonical domain. A deployment owner must verify domain registration and valid HTTPS. Payment options are Cash on Delivery and manual Account Transfer; the application does not automatically verify bank payments. Website changes do not establish regulatory compliance; confirm licensing, agricultural requirements, disclosures, and policy wording with official Qatar authorities or a qualified adviser.
 

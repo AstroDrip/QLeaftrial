@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
-    "test": "vitest run",
-    "test:pg": "vitest run --config vitest.pg.config.ts",
+    "test": "node scripts/run-vitest.mjs unit",
+    "test:pg": "node --import tsx scripts/run-vitest.mjs pg",
     "typecheck": "tsc --noEmit",
     "typecheck:tools": "tsc --noEmit -p tsconfig.tools.json",
     "build": "tsc",

@@ -1,5 +1,6 @@
 import { invoiceToken } from "./invoice-link.js";
 import { parseOrderChanges } from "./order-changes.js";
+import { deliveryFeeNeedsConfirmation } from "../../lib/delivery.js";
 import { municipalityAt, reverseGeocode } from "../../lib/geo/qatar.js";
 
 // The shape the admin screens receive: the stored change summary is parsed, and each order carries the
@@ -34,7 +35,7 @@ export function toAdminOrder<T extends { id: string; status?: string; items?: Ar
 
 type StoredOrder = {
   id: string; orderNumber: string; status: string; paymentMethod: string; paymentStatus: string; area: string;
-  subtotalQar: number; deliveryFeeQar: number; deliveryChargePending: boolean; priceConfirmationPending: boolean; createdAt: Date;
+  subtotalQar: number; deliveryFeeQar: number; deliveryChargePending: boolean; deliveryFeeConfirmedAt: Date | null; priceConfirmationPending: boolean; createdAt: Date;
   items: Array<{ productId: string; productName: string; quantity: number; unitPriceQar: number; priceToConfirm: boolean }>;
 };
 
@@ -50,7 +51,7 @@ export function toPublicOrder(order: StoredOrder) {
     area: order.area,
     subtotalQar: order.subtotalQar,
     deliveryFeeQar: order.deliveryFeeQar,
-    deliveryChargePending: order.deliveryChargePending,
+    deliveryChargePending: deliveryFeeNeedsConfirmation(order),
     priceConfirmationPending: order.priceConfirmationPending,
     createdAt: order.createdAt,
     items: order.items.map((item) => ({

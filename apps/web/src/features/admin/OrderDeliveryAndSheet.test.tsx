@@ -9,7 +9,7 @@ import { ApiClientError } from "../../lib/api-error";
 vi.mock("./admin-api", () => ({ adminApi: { retryNotification: vi.fn(), confirmDeliveryFee: vi.fn(), confirmPrices: vi.fn(), syncOrderToSheet: vi.fn(), reviewLink: vi.fn() } }));
 
 const order = (status: OrderNotification["status"] | null) => ({
-  id: "o1", orderNumber: "QL-1", status: "PENDING", deliveryFeeQar: 0,
+  id: "o1", orderNumber: "QL-1", status: "PENDING", deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: "2026-10-28T09:00:00.000Z",
   ...(status ? { notifications: [{ id: "n1", eventType: "ORDER_CREATED", status, attempts: 1 }] } : {}),
 }) as AdminOrder;
 
@@ -31,9 +31,9 @@ describe("order email status in admin", () => {
     expect(screen.getByTestId("order-email-status")).toHaveTextContent("بريد الطلبات غير مُعدّ");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     cleanup();
-    // Orders placed before emails existed show nothing.
-    const { container } = show(order(null));
-    expect(container).toBeEmptyDOMElement();
+    // Orders placed before emails existed show no email status.
+    show(order(null));
+    expect(screen.queryByTestId("order-email-status")).not.toBeInTheDocument();
   });
 
   it("offers to send a failed email again", async () => {
@@ -50,6 +50,8 @@ describe("order email status in admin", () => {
       orderNumber: "QL-2",
       status: "CONFIRMED",
       deliveryFeeQar: 0,
+      deliveryChargePending: false,
+      deliveryFeeConfirmedAt: "2026-10-28T09:00:00.000Z",
       priceConfirmationPending: true,
       items: [
         { id: "oi-1", productId: "p1", productName: "Olive Tree", sku: "OLV", quantity: 2, unitPriceQar: 300, priceToConfirm: true, priceSurchargeQar: 0 },
@@ -73,7 +75,7 @@ describe("order email status in admin", () => {
 
 describe("manual review links", () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
-  const delivered = { id: "o2", orderNumber: "QL-22", status: "DELIVERED", deliveryFeeQar: 0, customerName: "Maya", phone: "+974 5555 1234" } as AdminOrder;
+  const delivered = { id: "o2", orderNumber: "QL-22", status: "DELIVERED", deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: "2026-10-28T09:00:00.000Z", customerName: "Maya", phone: "+974 5555 1234" } as AdminOrder;
   it("only offers the control for delivered orders and then shows link expiry and normalized WhatsApp destination", async () => {
     show(order(null)); expect(screen.queryByTestId("review-link-control")).not.toBeInTheDocument();
     vi.mocked(adminApi.reviewLink).mockResolvedValue({ url: "https://qleaves.qa/review#token=abc", expiresAt: "2027-06-01T00:00:00.000Z" });

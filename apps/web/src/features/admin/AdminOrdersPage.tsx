@@ -7,6 +7,7 @@ import { useSiteLanguage } from "../../app/providers";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { OrderDeliveryAndSheet } from "./OrderDeliveryAndSheet";
 import { LocationStatusChip, OrderLocation } from "./OrderLocation";
+import { deliveryFeeNeedsConfirmation } from "../cart/delivery-rules";
 import {
   adminApi,
   type AdminOrder,
@@ -85,6 +86,7 @@ function OrderCard({
   onStatusChange,
   onPaymentChange,
   onAcceptEdited,
+  onEditDeclined,
   onDelete,
   onRestore,
   onArchive,
@@ -98,6 +100,7 @@ function OrderCard({
   onStatusChange: (id: string, status: string) => void;
   onPaymentChange: (id: string, paymentStatus: string) => void;
   onAcceptEdited: (id: string, items: EditedOrderLine[]) => void;
+  onEditDeclined: (id: string, items: EditedOrderLine[]) => void;
   onDelete: (id: string) => void;
   onRestore: (id: string, keepPayment: boolean) => void;
   onArchive: (id: string, archived: boolean) => void;
@@ -108,8 +111,11 @@ function OrderCard({
   const t = isArabic ? { hello: "مرحبًا", regarding: "بخصوص الطلب", accept: "قبول", decline: "رفض", complete: "إكمال", delete: "حذف", payment: "حالة الدفع للطلب", notify: "إشعار عبر واتساب", invoice: "الفاتورة", paid: "مدفوع", notPaid: "غير مدفوع", markPaid: "اضغط لتحديده كمدفوع", markNotPaid: "اضغط لتحديده كغير مدفوع" } : { hello: "Hello", regarding: "regarding order", accept: "Accept", decline: "Decline", complete: "Complete", delete: "Delete", payment: "Payment status for", notify: "Notify on WhatsApp", invoice: "Invoice", paid: "Paid", notPaid: "Not paid", markPaid: "Click to mark as paid", markNotPaid: "Click to mark as not paid" };
   const isPaid = order.paymentStatus === "PAID";
   const isPending = order.status === "PENDING";
+  const isDeclined = order.status === "CANCELLED";
+  const canEditDeclined = isDeclined && !isPaid && !order.hasFinancialHistory && !order.paymentVerifiedAt && !order.refundRequiredAt && !order.sheetSyncedAt;
   const isAccepted = acceptedStatuses.has(order.status);
-  const canArchive = order.status === "DELIVERED" && isPaid && !order.refundRequiredAt && !order.deliveryChargePending;
+  const deliveryPending = order.status !== "CANCELLED" && deliveryFeeNeedsConfirmation(order);
+  const canArchive = order.status === "DELIVERED" && isPaid && !order.refundRequiredAt && !deliveryPending;
   const canDelete = !order.hasFinancialHistory && !order.archivedAt && !isPaid && !order.paymentVerifiedAt && !order.refundRequiredAt && (order.status === "CANCELLED" || !order.sheetSyncedAt);
   const canRestore = order.status === "CANCELLED" && !order.sheetSyncedAt && (isPaid ? !!order.refundRequiredAt : !order.paymentVerifiedAt && !order.refundRequiredAt);
   const decline = () => {
@@ -125,8 +131,8 @@ function OrderCard({
 
   useEffect(() => {
     setDraft(initialDraft(order));
-    if (!isPending) setExpanded(false);
-  }, [itemFingerprint, isPending, order.id]);
+    if (!isPending && !canEditDeclined) setExpanded(false);
+  }, [itemFingerprint, isPending, canEditDeclined, order.id]);
 
   const draftById = useMemo(
     () => new Map(draft.map((line) => [line.orderItemId, line])),
@@ -175,7 +181,7 @@ function OrderCard({
           </p>
         </div>
         <div className="admin-order-card__total">
-          <strong>{order.subtotalQar + order.deliveryFeeQar} QAR{order.deliveryChargePending ? (isArabic ? " + التوصيل" : " + delivery") : ""}</strong>
+          <strong>{order.subtotalQar + order.deliveryFeeQar} QAR{deliveryPending ? (isArabic ? " + التوصيل" : " + delivery") : ""}</strong>
           <span>{paymentMethodLabel(order.paymentMethod, isArabic)}</span>
           {order.transactionReference ? <span>{isArabic ? "مرجع التحويل" : "Transfer reference"}: <bdi>{order.transactionReference}</bdi></span> : null}
           {order.paymentVerifiedAt ? <span>{isArabic ? "تم التحقق بواسطة" : "Verified by"} {order.paymentVerifiedBy} · {new Date(order.paymentVerifiedAt).toLocaleString(language, { timeZone: "Asia/Qatar" })}</span> : null}
@@ -202,7 +208,7 @@ function OrderCard({
         <p className="admin-order-note"><strong>Customer note:</strong> {order.deliveryNotes}</p>
       ) : null}
 
-      {isPending && !isPaid ? (
+      {(isPending || canEditDeclined) && !isPaid ? (
         <div className="admin-order-options">
           <button
             type="button"
@@ -323,17 +329,18 @@ function OrderCard({
               </div>
 
               <p className="admin-order-editor__hint">
-                {isArabic ? "راجع تفاصيل الطلب قبل قبوله." :
-                  "Review the order details before accepting it."}
+                {isDeclined
+                  ? (isArabic ? "احفظ تعديلات الطلب المرفوض دون تغيير حالته." : "Save declined-order edits without changing its status.")
+                  : (isArabic ? "راجع تفاصيل الطلب قبل قبوله." : "Review the order details before accepting it.")}
               </p>
 
               <button
                 type="button"
                 className="primary-button"
                 disabled={includedCount === 0 || acceptingEdited || isPaid}
-                onClick={() => onAcceptEdited(order.id, draft)}
+                onClick={() => isDeclined ? onEditDeclined(order.id, draft) : onAcceptEdited(order.id, draft)}
               >
-                {acceptingEdited ? "Accepting…" : `Accept included items · ${includedTotal} QAR`}
+                {acceptingEdited ? (isArabic ? "جارٍ الحفظ…" : "Saving…") : isDeclined ? (isArabic ? "حفظ تعديلات الطلب المرفوض" : "Save declined order edits") : `Accept included items · ${includedTotal} QAR`}
               </button>
             </div>
           ) : null}
@@ -364,7 +371,7 @@ function OrderCard({
 
         {isAccepted ? (() => {
           const deliveryBlockedByPrices = Boolean(order.priceConfirmationPending) || order.items.some((item) => item.priceToConfirm && !item.priceConfirmedAt);
-          const deliveryBlockedByFee = Boolean(order.deliveryChargePending);
+          const deliveryBlockedByFee = deliveryPending;
           return (
             <>
               <button type="button" className="primary-button primary-button--secondary" onClick={() => onStatusChange(order.id, "PENDING")}>{isArabic ? "إعادة إلى المعلق" : "Back to Pending"}</button>
@@ -427,9 +434,9 @@ function OrderCard({
           type="button"
           className={`admin-product-status-pill admin-product-status-pill--${isPaid ? "published" : "draft"}`}
           aria-pressed={isPaid}
-          disabled={order.status === "CANCELLED" || Boolean(order.archivedAt) || (!isPaid && (order.deliveryChargePending || order.priceConfirmationPending))}
+          disabled={order.status === "CANCELLED" || Boolean(order.archivedAt) || (!isPaid && (deliveryPending || order.priceConfirmationPending))}
           aria-label={`${t.payment} ${order.orderNumber}: ${isPaid ? t.paid : t.notPaid}`}
-          title={!isPaid && order.priceConfirmationPending ? (isArabic ? "أكد أسعار النباتات أولاً" : "Confirm plant prices first") : !isPaid && order.deliveryChargePending ? (isArabic ? "أكد رسوم التوصيل أولاً" : "Confirm delivery charge first") : isPaid ? t.markNotPaid : t.markPaid}
+          title={!isPaid && order.priceConfirmationPending ? (isArabic ? "أكد أسعار النباتات أولاً" : "Confirm plant prices first") : !isPaid && deliveryPending ? (isArabic ? "أكد رسوم التوصيل أولاً" : "Confirm delivery charge first") : isPaid ? t.markNotPaid : t.markPaid}
           onClick={() => {
             if (isPaid && !window.confirm(isArabic ? "هل تريد تصحيح حالة الدفع إلى غير مدفوع؟ هذا لا يرد أي مبلغ." : "Correct the payment record to Not paid? This does not issue a refund. Sales and Google Sheets will be reconciled.")) return;
             onPaymentChange(order.id, isPaid ? "PENDING" : "PAID");
@@ -452,7 +459,7 @@ function OrderCard({
               if (!currentPhone) throw new Error("Missing phone");
               let message = whatsappText({ order: current, language, origin: window.location.origin });
               if (current.paymentMethod === "FAWRAN" && current.paymentStatus === "PENDING" &&
-                  current.deliveryFeeConfirmedAt && !current.deliveryChargePending && !current.priceConfirmationPending && current.status !== "CANCELLED" &&
+                  !deliveryFeeNeedsConfirmation(current) && !current.priceConfirmationPending && current.status !== "CANCELLED" &&
                   current.status !== "DELIVERED" && !current.transactionReference) {
                 const recipient = (await adminApi.storefrontSettings()).fawran;
                 if (recipient) {
@@ -551,6 +558,19 @@ export function AdminOrdersPage() {
     onSettled: reconcileCommerceData,
   });
 
+  const editDeclined = useMutation({
+    mutationFn: ({ id, items }: { id: string; items: EditedOrderLine[] }) =>
+      adminApi.editDeclinedOrder(id, items),
+    onMutate: () => { setActionNotice(""); },
+    onSuccess: (updated) => {
+      updateCachedLists<AdminOrder>(queryClient, ["admin", "orders"], (current) =>
+        current.map((order) => order.id === updated.id ? updated : order),
+      );
+      setActionNotice(isArabic ? "حُفظت تعديلات الطلب المرفوض دون تغيير حالته" : "Declined-order edits saved; status remains declined");
+    },
+    onSettled: reconcileCommerceData,
+  });
+
   const updatePayment = useMutation({
     mutationFn: ({ id, paymentStatus }: { id: string; paymentStatus: string }) =>
       adminApi.updatePaymentStatus(id, paymentStatus),
@@ -629,6 +649,7 @@ export function AdminOrdersPage() {
   const mutationError =
     update.error
     ?? acceptEdited.error
+    ?? editDeclined.error
     ?? updatePayment.error
     ?? deleteOrder.error
     ?? archiveOrder.error
@@ -650,6 +671,7 @@ export function AdminOrdersPage() {
             onClick={() => {
               update.reset();
               acceptEdited.reset();
+              editDeclined.reset();
               updatePayment.reset();
               deleteOrder.reset();
               restoreOrder.reset();
@@ -662,7 +684,7 @@ export function AdminOrdersPage() {
         </div>
       ) : null}
 
-      {actionNotice && !mutationError && ![update, acceptEdited, updatePayment, archiveOrder, restoreOrder, deleteOrder, deleteVisibleOrders].some(mutation => mutation.isPending) ? <p role="status" className="admin-product-save-status">{actionNotice} <button type="button" onClick={() => setActionNotice("")}>{isArabic ? "إغلاق" : "Dismiss notice"}</button></p> : null}
+      {actionNotice && !mutationError && ![update, acceptEdited, editDeclined, updatePayment, archiveOrder, restoreOrder, deleteOrder, deleteVisibleOrders].some(mutation => mutation.isPending) ? <p role="status" className="admin-product-save-status">{actionNotice} <button type="button" onClick={() => setActionNotice("")}>{isArabic ? "إغلاق" : "Dismiss notice"}</button></p> : null}
       <div className="admin-order-toolbar">
         <OrderStatusTabs
           label={t.status}
@@ -732,11 +754,12 @@ export function AdminOrdersPage() {
             onPaymentChange={(id, paymentStatus) =>
               updatePayment.mutate({ id, paymentStatus })}
             onAcceptEdited={(id, items) => acceptEdited.mutate({ id, items })}
+            onEditDeclined={(id, items) => editDeclined.mutate({ id, items })}
             onRestore={(id, keepPayment) => restoreOrder.mutate({ id, keepPayment })}
             onArchive={(id, archived) => archiveOrder.mutate({ id, archived })}
             archiving={archiveOrder.isPending}
             acceptingEdited={
-              acceptEdited.isPending && acceptEdited.variables?.id === order.id
+              (acceptEdited.isPending || editDeclined.isPending) && (acceptEdited.variables?.id === order.id || editDeclined.variables?.id === order.id)
             }
             onDelete={(id) => {
               const selected = filteredOrders.find((item) => item.id === id);

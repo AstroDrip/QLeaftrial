@@ -107,18 +107,17 @@ export function whatsappText({ order, language, origin, pending }: MessageInput)
           : (ar ? "الدفع بانتظار التأكيد." : "Payment is awaiting confirmation.");
   const paymentLine = `${method} · ${payment}`;
   const total = order.subtotalQar + order.deliveryFeeQar;
+  const deliveryPending = deliveryFeeNeedsConfirmation(order);
   // Sent while a starting price is still open: ask the customer to agree the height and price.
   const priceNote = order.priceConfirmationPending
     ? (ar ? "أسعار النباتات الخارجية أعلاه هي أسعار البداية. سنؤكد معك الطول المتوفر والسعر النهائي." : "Outdoor plant prices above are starting prices. We will confirm the available height and final price with you.")
     : null;
   // While an outdoor price is open, no figure may read as the final total.
-  const amount = order.deliveryChargePending
+  const amount = deliveryPending
     ? (ar ? `قيمة المنتجات ${order.subtotalQar} ر.ق. والتوصيل متاح؛ سيتم تأكيد الرسوم.` : `Product subtotal: ${order.subtotalQar} QAR. Delivery is available; the final fee will be confirmed.`)
     : order.priceConfirmationPending
       ? (ar ? `الإجمالي المبدئي: ${total} ر.ق (ليس نهائيًا)` : `Starting total: ${total} QAR (not final)`)
-      : order.subtotalQar >= FREE_DELIVERY_THRESHOLD_QAR && order.deliveryFeeQar === 0
-        ? (ar ? `إجمالي الطلب: ${total} ر.ق. التوصيل مجاني.` : `Order total: ${total} QAR. Delivery is free.`)
-        : (ar ? `إجمالي الطلب: ${total} ر.ق` : `Order total: ${total} QAR`);
+      : (ar ? `إجمالي الطلب: ${total} ر.ق` : `Order total: ${total} QAR`);
 
   if (order.status === "CANCELLED") {
     const outcome = paid
@@ -129,13 +128,13 @@ export function whatsappText({ order, language, origin, pending }: MessageInput)
 
   if (order.status === "PENDING") {
     if (!pending?.changes.length) {
-      const open = order.deliveryChargePending || order.priceConfirmationPending;
+      const open = deliveryPending || order.priceConfirmationPending;
       const received = open
         ? (ar ? `مرحبًا ${order.customerName}، استلمنا طلبك ${order.orderNumber} وسنؤكده قريبًا.` : `Hello ${order.customerName}, we have received your order ${order.orderNumber} and will confirm it shortly.`)
         : t.received(order.customerName, order.orderNumber, total);
       return [received, ...(open ? [amount] : []), ...(priceNote ? [priceNote] : []), paymentLine].join("\n");
     }
-    return [t.updating(order.customerName, order.orderNumber), ...bullets(pending.changes), ...(order.priceConfirmationPending ? [] : [t.newTotal(pending.total + order.deliveryFeeQar)]), ...(priceNote ? [priceNote] : []), "", t.confirmReply].join("\n");
+    return [t.updating(order.customerName, order.orderNumber), ...bullets(pending.changes), ...(deliveryPending || order.priceConfirmationPending ? [] : [t.newTotal(pending.total + order.deliveryFeeQar)]), ...(priceNote ? [priceNote] : []), "", t.confirmReply].join("\n");
   }
 
   const status = order.status === "DELIVERED"
@@ -146,4 +145,4 @@ export function whatsappText({ order, language, origin, pending }: MessageInput)
   lines.push(t.support, "", `${t.invoice} ${invoiceUrl(order, origin)}`);
   return lines.join("\n");
 }
-import { FREE_DELIVERY_THRESHOLD_QAR } from "../cart/delivery-rules";
+import { deliveryFeeNeedsConfirmation } from "../cart/delivery-rules";

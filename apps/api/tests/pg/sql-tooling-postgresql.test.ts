@@ -1,4 +1,5 @@
-import { describe, expect, inject, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
 import pg from "pg";
 import argon2 from "argon2";
 import { startDisposablePostgres } from "../../scripts/disposable-postgres.js";
@@ -7,11 +8,12 @@ import { addReleasePreviewFixtures } from "../../scripts/release1-preview-data.j
 import { schemaCheckConnection } from "../../scripts/check-production-schema.js";
 import { migrationStatus } from "../../scripts/db-status.js";
 import { readSchemaManifest,schemaDifferences } from "../../scripts/pg-schema-manifest.js";
-import "./global-setup.js";
+import { PG_TEST_CONTEXT_FILE } from "./global-setup.js";
 import { sampleProducts } from "../../scripts/sample-products.js";
 import { e2eProducts } from "../../scripts/e2e-data.js";
 
-const pgTestUrl = inject("pgTestUrl");
+const context = JSON.parse(readFileSync(PG_TEST_CONTEXT_FILE, "utf8")) as { url: string };
+const pgTestUrl = context.url;
 
 describe("direct PostgreSQL operational tooling",()=>{
   it("creates isolated browser fixtures, validates hierarchy, preserves UTC dates, and rejects reseeding",async()=>{

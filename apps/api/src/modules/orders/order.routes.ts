@@ -12,6 +12,7 @@ import {
 } from "./order.schemas.js";
 import {
   acceptEditedOrder,
+  editDeclinedOrder,
   createOrder,
   dashboardStats,
   deleteOrder,
@@ -170,6 +171,13 @@ orderRouter.post("/admin/orders/:id/accept-edited", async (req, res) => {
   const order = await acceptEditedOrder(req.params.id, parsed.data, actorFrom(res.locals));
   res.json(toAdminOrder(order));
   afterResponse("order-changed", () => deliverForOrder(order.id));
+});
+
+orderRouter.post("/admin/orders/:id/edit-declined", async (req, res) => {
+  const parsed = acceptEditedOrderSchema.safeParse(req.body);
+  if (!parsed.success) throw new ApiError(400, "VALIDATION_ERROR", "Invalid edited order");
+  const order = await editDeclinedOrder(req.params.id, parsed.data, actorFrom(res.locals));
+  res.json(toAdminOrder(order));
 });
 
 orderRouter.patch("/admin/orders/:id/delivery-fee", async (req, res) => {

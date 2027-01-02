@@ -18,7 +18,7 @@ describe("orders and admin operations", () => {
     }));
     expect(response.status).toBe(201);
     expect(response.body).toEqual(expect.objectContaining({ orderNumber: expect.stringMatching(/^QL-/), subtotalQar: product.priceQar * 2 }));
-    expect(response.body).toMatchObject({ status: "PENDING", deliveryChargePending: false });
+    expect(response.body).toMatchObject({ status: "PENDING", deliveryChargePending: true });
     expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[response.body.id])).toMatchObject([{ productId: product.id, quantity: 2, unitPriceQar: product.priceQar }]);
   });
 
@@ -138,7 +138,7 @@ describe("orders and admin operations", () => {
     expect(accepted.body.items).toHaveLength(2);
 
     const stored = await attachOne(requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[created.body.id]),withItems);
-    expect(stored).toMatchObject({ status: "CONFIRMED", subtotalQar: 700, deliveryChargePending: false });
+    expect(stored).toMatchObject({ status: "CONFIRMED", subtotalQar: 700, deliveryChargePending: true });
     expect(stored.items).toHaveLength(2);
     expect(stored.items).toEqual(expect.arrayContaining([
       expect.objectContaining({ productId: housePlant.id, quantity: 1, unitPriceQar: 180 }),
@@ -203,6 +203,23 @@ describe("orders and admin operations", () => {
     expect(repeated.body.status).toBe("CANCELLED");
     expect(await rows<OrderItemRow>("SELECT * FROM public.\"OrderItem\" WHERE \"orderId\" IS NOT DISTINCT FROM $1",[created.body.id])).toEqual(lines);
     expect(await fixtureCount("SELECT count(*) FROM public.\"AdminAuditLog\" WHERE \"orderId\" IS NOT DISTINCT FROM $1 AND \"action\" IS NOT DISTINCT FROM $2",[created.body.id,"order.status"])).toBe(2);
+  });
+
+  it("edits an eligible declined order without restoring it", async () => {
+    const product = await seededProduct("house-plant");
+    const agent = await loggedInAgent();
+    const created = await request(createApp()).post("/api/v1/orders").set("Idempotency-Key", `test-${crypto.randomUUID()}`).send(validOrder({
+      items: [{ productId: product.id, quantity: 2 }],
+    }));
+    await agent.patch(`/api/v1/admin/orders/${created.body.id}/status`).send({ status: "declined" }).expect(200);
+    const declined = (await agent.get("/api/v1/admin/orders")).body.items.find((order: { id: string }) => order.id === created.body.id);
+    const edited = await agent.post(`/api/v1/admin/orders/${created.body.id}/edit-declined`).send({
+      items: [{ orderItemId: declined.items[0].id, included: true, productId: product.id, quantity: 1 }],
+    }).expect(200);
+    expect(edited.body).toMatchObject({ status: "CANCELLED", subtotalQar: product.priceQar, items: [{ productId: product.id, quantity: 1 }] });
+    const stored = await requireRow<OrderRow>("SELECT * FROM public.\"Order\" WHERE \"id\" IS NOT DISTINCT FROM $1 LIMIT 1",[created.body.id]);
+    expect(stored).toMatchObject({ status: "CANCELLED", subtotalQar: product.priceQar });
+    expect(await fixtureCount("SELECT count(*) FROM public.\"AdminAuditLog\" WHERE \"orderId\" IS NOT DISTINCT FROM $1 AND \"action\" IS NOT DISTINCT FROM $2",[created.body.id,"order.edit"])).toBe(1);
   });
 
   it("bulk deletes terminal orders atomically and rejects mixed non-terminal selections", async () => {

@@ -92,7 +92,7 @@ describe("order email notifications", () => {
   it("shows the confirmed pin's address parts, in Arabic or English, and marks the ones that are missing", () => {
     const email = renderOrderEmail({
       id: "o1", orderNumber: "QL-20261115-TEST01", createdAt: new Date("2026-11-15T09:30:00Z"), customerName: "نورة الكواري", phone: "+97455550000", email: "",
-      addressLine1: "مبنى 14، شارع 840، منطقة 38", area: "Doha", paymentMethod: "COD", paymentStatus: "PENDING", subtotalQar: 200, deliveryFeeQar: 0, deliveryChargePending: false,
+      addressLine1: "مبنى 14، شارع 840، منطقة 38", area: "Doha", paymentMethod: "COD", paymentStatus: "PENDING", subtotalQar: 200, deliveryFeeQar: 0, deliveryChargePending: false, deliveryFeeConfirmedAt: new Date("2026-11-15T09:30:00Z"),
       items: [{ productName: "Peace Lily", quantity: 1, unitPriceQar: 200 }],
       deliveryLocation: { latitude: 25.2867, longitude: 51.5333, formattedAddress: "Souq Waqif, Qatar", area: "سوق واقف", zone: "38", street: "شارع 840", building: "14", unit: null, landmark: null },
     }, "ORDER_CREATED");
